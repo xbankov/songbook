@@ -72,7 +72,14 @@ function parseChordPro(text: string, semitones: number) {
   const sections: RenderedSection[] = []
   let currentSection: RenderedSection = { label: null, title: null, lines: [] }
   // Title, artist, capo and key come from the song's fields only (#37).
-  const meta = { title: props.title, artist: props.artist, capo: props.capo ?? 0, key: props.songKey ?? null }
+  const meta = {
+    title: props.title,
+    artist: props.artist,
+    capo: props.capo ?? 0,
+    key: props.songKey ?? null as string | null,
+    startingNote: null as string | null,
+    rhythm: null as string | null,
+  }
 
   for (const raw of lines) {
     const stripped = raw.trim()
@@ -81,7 +88,9 @@ function parseChordPro(text: string, semitones: number) {
       const colon = content.indexOf(':')
       const tag = colon >= 0 ? content.slice(0, colon).trim() : content
       const val = colon >= 0 ? content.slice(colon + 1).trim() : ''
-      if (tag.startsWith('start_of_')) {
+      if (tag === 'starting_note') meta.startingNote = val
+      else if (tag === 'rhythm') meta.rhythm = val
+      else if (tag.startsWith('start_of_')) {
         if (currentSection.lines.length > 0) sections.push(currentSection)
         currentSection = { label: tag.slice(9), title: val || null, lines: [] }
       } else if (tag.startsWith('end_of_')) {
@@ -306,9 +315,11 @@ onBeforeUnmount(() => {
     <div class="song-header">
       <h1 class="song-title">{{ parsed.title }}</h1>
       <h2 class="song-artist">{{ parsed.artist }}</h2>
-      <div v-if="parsed.capo || parsed.key || suggestedKey" class="song-meta">
+      <div v-if="parsed.capo || parsed.key || parsed.startingNote || parsed.rhythm || suggestedKey" class="song-meta">
         <span v-if="parsed.capo">Capo: {{ parsed.capo }}</span>
         <span v-if="parsed.key">Key: {{ transposeChord(parsed.key, transpose) }}</span>
+        <span v-if="parsed.startingNote">Starting note: {{ parsed.startingNote }}</span>
+        <span v-if="parsed.rhythm">Rhythm: {{ parsed.rhythm }}</span>
         <span v-if="suggestedKey && suggestedKey !== parsed.key" class="suggested-key">Suggested: {{ suggestedKey }}</span>
       </div>
     </div>

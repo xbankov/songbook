@@ -247,6 +247,8 @@ class SongModel(BaseModel):
     artist: str
     capo: int = 0
     key: str | None = None
+    starting_note: str | None = None
+    rhythm: str | None = None
 
     def __str__(self) -> str:
         lines = [f"{{title: {self.title}}}", f"{{artist: {self.artist}}}"]
@@ -254,6 +256,10 @@ class SongModel(BaseModel):
             lines.append(f"{{capo: {self.capo}}}")
         if self.key:
             lines.append(f"{{key: {self.key}}}")
+        if self.starting_note:
+            lines.append(f"{{starting_note: {self.starting_note}}}")
+        if self.rhythm:
+            lines.append(f"{{rhythm: {self.rhythm}}}")
         for section in self.sections:
             lines.append(str(section))
         return "\n\n".join(lines)
@@ -264,6 +270,8 @@ class SongModel(BaseModel):
         artist = "Unknown"
         capo = 0
         key = None
+        starting_note = None
+        rhythm = None
         text = text.replace("\r", "")
         lines = text.split("\n")
         sections = []
@@ -284,6 +292,10 @@ class SongModel(BaseModel):
                     capo = int(content) if content and content.isdigit() else 0
                 elif tag == "key":
                     key = content or key
+                elif tag == "starting_note":
+                    starting_note = content or starting_note
+                elif tag == "rhythm":
+                    rhythm = content or rhythm
                 elif tag.startswith("start_of_"):
                     if current_lines:
                         sections.append(Section.from_chordpro("\n".join(current_lines)))
@@ -303,7 +315,15 @@ class SongModel(BaseModel):
                 current_lines.append(line)
         if current_lines:
             sections.append(Section.from_chordpro("\n".join(current_lines)))
-        return cls(sections=sections, title=title, artist=artist, capo=capo, key=key)
+        return cls(
+            sections=sections,
+            title=title,
+            artist=artist,
+            capo=capo,
+            key=key,
+            starting_note=starting_note,
+            rhythm=rhythm,
+        )
 
     def transpose(self, interval: int) -> "SongModel":
         key = self.key
@@ -312,12 +332,20 @@ class SongModel(BaseModel):
                 key = str(Chord.parse(key).transpose(interval))
             except Exception:
                 key = self.key
+        starting_note = self.starting_note
+        if starting_note:
+            try:
+                starting_note = str(Chord.parse(starting_note).transpose(interval))
+            except Exception:
+                starting_note = self.starting_note
         return SongModel(
             sections=[s.transpose(interval) for s in self.sections],
             title=self.title,
             artist=self.artist,
             capo=self.capo,
             key=key,
+            starting_note=starting_note,
+            rhythm=self.rhythm,
         )
 
 

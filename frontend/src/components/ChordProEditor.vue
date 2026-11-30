@@ -108,7 +108,7 @@ function scrollHighlighter(e: Event) {
       </div>
     </div>
     <div class="editor-hint">
-      ChordPro format: <code>[Chord]lyrics</code>. Tags: <code>{title:}</code>, <code>{artist:}</code>, <code>{start_of_verse}</code>, <code>{start_of_chorus}</code>
+      ChordPro format: <code>[Chord]lyrics</code>. Tags: <code>{title:}</code>, <code>{artist:}</code>, <code>{capo:}</code>, <code>{key:}</code>, <code>{starting_note:}</code>, <code>{rhythm:}</code>, <code>{start_of_verse}</code>, <code>{start_of_chorus}</code>
     </div>
   </div>
 </template>

@@ -62,6 +62,10 @@ def _build_song_data(song: SongModel) -> dict:
         meta_parts.append(f"Capo: {song.capo}")
     if song.key:
         meta_parts.append(f"Key: {song.key}")
+    if song.starting_note:
+        meta_parts.append(f"Starting note: {song.starting_note}")
+    if song.rhythm:
+        meta_parts.append(f"Rhythm: {song.rhythm}")
     return {
         "title": song.title,
         "artist": song.artist,
@@ -86,6 +90,10 @@ def _render_song_fpdf(pdf, song: SongModel, settings: Settings):
         meta_parts.append(f"Capo: {song.capo}")
     if song.key:
         meta_parts.append(f"Key: {song.key}")
+    if song.starting_note:
+        meta_parts.append(f"Starting note: {song.starting_note}")
+    if song.rhythm:
+        meta_parts.append(f"Rhythm: {song.rhythm}")
     if meta_parts:
         pdf.set_font("DejaVu", "", 8)
         pdf.set_text_color(136, 136, 136)
