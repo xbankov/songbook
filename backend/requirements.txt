@@ -1,17 +1,17 @@
 # Web framework
-fastapi==0.163.1
+fastapi==0.165.0
 uvicorn[standard]==0.54.0
-python-multipart==0.0.33
+python-multipart==0.0.34
 
 # Database
-sqlalchemy[asyncio]==2.1.8
+sqlalchemy[asyncio]==2.1.9
 asyncpg==0.32.0
 alembic==1.20.1
 
 # Auth
 bcrypt==5.0.0
 python-jose[cryptography]==3.5.0
-python-multipart==0.0.33
+python-multipart==0.0.34
 
 # Celery
 celery[redis]==5.7.0
@@ -27,7 +27,7 @@ fpdf2==2.9.0
 weasyprint==70.0
 
 # Pydantic
-pydantic==2.14.3
+pydantic==2.14.4
 pydantic-settings==2.16.3
 
 # MusicBrainz API
