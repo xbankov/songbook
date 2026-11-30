@@ -1,0 +1,381 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import * as alphaTab from '@coderline/alphatab'
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024
+const ACCEPTED_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp']
+
+const scoreElement = ref<HTMLDivElement | null>(null)
+const fileName = ref('')
+const scoreTitle = ref('')
+const scoreArtist = ref('')
+const trackLabel = ref('')
+const error = ref('')
+const loading = ref(false)
+const hasScore = ref(false)
+const playerReady = ref(false)
+const playing = ref(false)
+const position = ref(0)
+const duration = ref(0)
+
+let api: alphaTab.AlphaTabApi | null = null
+
+const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
+const positionLabel = computed(() => `${formatTime(position.value)} / ${formatTime(duration.value)}`)
+
+function formatTime(milliseconds: number): string {
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '0:00'
+  const totalSeconds = Math.floor(milliseconds / 1000)
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`
+}
+
+function resetScoreState() {
+  hasScore.value = false
+  playing.value = false
+  position.value = 0
+  duration.value = 0
+  scoreTitle.value = ''
+  scoreArtist.value = ''
+  trackLabel.value = ''
+}
+
+function setError(message: string) {
+  error.value = message
+  loading.value = false
+}
+
+async function handleFile(file: File) {
+  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
+  if (!ACCEPTED_EXTENSIONS.includes(extension)) {
+    setError('Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).')
+    return
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    setError('That file is too large. The limit is 10 MB.')
+    return
+  }
+  if (!api) {
+    setError('The tab player is still starting. Try again in a moment.')
+    return
+  }
+
+  error.value = ''
+  loading.value = true
+  fileName.value = file.name
+  api.stop()
+  resetScoreState()
+
+  try {
+    const data = await file.arrayBuffer()
+    if (!api.load(data)) {
+      setError('This file could not be read as a Guitar Pro tab.')
+    }
+  } catch {
+    setError('This file could not be read as a Guitar Pro tab.')
+  }
+}
+
+async function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) await handleFile(file)
+}
+
+function togglePlay() {
+  if (!api || !hasScore.value || !playerReady.value) return
+  api.playPause()
+}
+
+function stop() {
+  api?.stop()
+  playing.value = false
+  position.value = 0
+}
+
+onMounted(() => {
+  if (!scoreElement.value) return
+
+  try {
+    api = new alphaTab.AlphaTabApi(scoreElement.value, {
+      core: {
+        fontDirectory: `${import.meta.env.BASE_URL}font/`,
+      },
+      display: {
+        layoutMode: alphaTab.LayoutMode.Page,
+        scale: 0.9,
+      },
+      player: {
+        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+        soundFont: `${import.meta.env.BASE_URL}soundfont/sonivox.sf2`,
+        enableCursor: true,
+        scrollElement: scoreElement.value,
+      },
+    })
+
+    api.playerReady.on(() => {
+      playerReady.value = true
+    })
+    api.player?.soundFontLoadFailed.on((soundFontError: Error) => {
+      setError(`Could not load the soundfont: ${soundFontError.message}`)
+    })
+    api.scoreLoaded.on((score) => {
+      loading.value = false
+      hasScore.value = true
+      scoreTitle.value = score.title || ''
+      scoreArtist.value = score.artist || ''
+      const firstTrack = score.tracks[0]
+      trackLabel.value = firstTrack
+        ? score.tracks.length > 1
+          ? `${firstTrack.name} (first of ${score.tracks.length} tracks)`
+          : firstTrack.name
+        : ''
+    })
+    api.playerStateChanged.on((args) => {
+      playing.value = args.state === alphaTab.synth.PlayerState.Playing
+      if (args.stopped) position.value = 0
+    })
+    api.playerPositionChanged.on((args) => {
+      position.value = args.currentTime
+      duration.value = args.endTime
+    })
+    api.playerFinished.on(() => {
+      playing.value = false
+      position.value = 0
+    })
+    api.error.on((tabError) => {
+      setError(`Could not load that tab: ${tabError.message}`)
+    })
+  } catch {
+    setError('This browser could not start the tab player.')
+  }
+})
+
+onBeforeUnmount(() => {
+  api?.destroy()
+  api = null
+})
+</script>
+
+<template>
+  <section class="tab-player">
+    <header class="tab-player-header">
+      <h1>Guitar Pro tab player</h1>
+      <p>
+        Open a Guitar Pro file from this device and play it in the browser. The file stays local and is
+        not uploaded.
+      </p>
+    </header>
+
+    <section class="tool-card" aria-labelledby="tab-player-title">
+      <div class="tool-heading">
+        <div>
+          <h2 id="tab-player-title">Load a tab</h2>
+          <p>GP3–GP8 files, up to 10 MB. The first track is shown.</p>
+        </div>
+        <span class="tool-badge">Local only</span>
+      </div>
+
+      <label class="file-drop" for="tab-file">
+        <span class="file-drop-title">{{ fileName || 'Choose a Guitar Pro file' }}</span>
+        <span class="file-drop-hint">.gp3, .gp4, .gp5, .gpx, .gp</span>
+        <input
+          id="tab-file"
+          class="file-input"
+          type="file"
+          accept=".gp3,.gp4,.gp5,.gpx,.gp"
+          aria-label="Guitar Pro file"
+          @change="onFileChange"
+        />
+      </label>
+
+      <p v-if="error" class="tool-error" role="alert">{{ error }}</p>
+      <p v-else-if="loading" class="tool-status" role="status">Loading the tab…</p>
+      <p v-else-if="!hasScore" class="tool-status">No file loaded yet.</p>
+
+      <div v-if="hasScore" class="player">
+        <div class="score-meta">
+          <strong>{{ scoreTitle || fileName }}</strong>
+          <span v-if="scoreArtist">{{ scoreArtist }}</span>
+          <span v-if="trackLabel">{{ trackLabel }}</span>
+        </div>
+        <div class="player-controls">
+          <button
+            class="btn-primary"
+            type="button"
+            :disabled="!playerReady"
+            @click="togglePlay"
+          >
+            {{ playLabel }}
+          </button>
+          <button class="btn-secondary" type="button" @click="stop">Stop</button>
+          <span class="player-time">{{ positionLabel }}</span>
+          <span v-if="!playerReady" class="player-hint" role="status">Loading the soundfont…</span>
+        </div>
+      </div>
+
+      <div ref="scoreElement" class="score" :class="{ 'score-empty': !hasScore }" />
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.tab-player {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.tab-player-header h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+.tab-player-header p {
+  margin: 0;
+  color: var(--text-muted);
+}
+.tool-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+.tool-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.tool-heading h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+.tool-heading p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.tool-badge {
+  flex: none;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+}
+.file-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 1rem 0;
+  padding: 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+}
+.file-drop:hover,
+.file-drop:focus-within {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.file-drop-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.file-drop-hint {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.tool-error {
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+.tool-status,
+.player-hint {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.score-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+.score-meta span {
+  color: var(--text-muted);
+}
+.player-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+.player-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+.btn-primary,
+.btn-secondary {
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 0.45rem 0.9rem;
+}
+.btn-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #000;
+  font-weight: 600;
+}
+.btn-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.btn-secondary {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+.btn-secondary:hover,
+.btn-primary:not(:disabled):hover {
+  filter: brightness(1.1);
+}
+.score {
+  width: 100%;
+  min-height: 160px;
+  margin-top: 1rem;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: #000;
+}
+.score-empty {
+  min-height: 120px;
+  background: transparent;
+  border-style: dashed;
+}
+</style>

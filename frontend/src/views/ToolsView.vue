@@ -143,6 +143,21 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
         }}
       </p>
     </section>
+
+    <section class="tool-card" aria-labelledby="tab-player-title">
+      <div class="tool-heading">
+        <div>
+          <h2 id="tab-player-title">Guitar Pro tab player</h2>
+          <p>Open a local GP3–GP8 file and play the first track in your browser.</p>
+        </div>
+        <span class="tool-badge">Local only</span>
+      </div>
+      <p class="tool-hint">
+        Renders notation and tablature with alphaTab and a bundled general-MIDI soundfont. The
+        file is not uploaded.
+      </p>
+      <router-link class="btn-primary tool-link" to="/tools/tab-player">Open tab player</router-link>
+    </section>
   </section>
 </template>
 
@@ -321,6 +336,11 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
   margin: 0.85rem 0 0;
   color: var(--text-muted);
   font-size: 0.8rem;
+}
+.tool-link {
+  display: inline-block;
+  margin-top: 1rem;
+  text-decoration: none;
 }
 @media (max-width: 560px) {
   .tool-card {
