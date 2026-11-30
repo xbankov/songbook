@@ -201,7 +201,7 @@ Migration is **not** a Phase 0 criterion; it is a pre-1.0.0 release gate.
 | 16 | ~~#50 Import pisnicky-akordy.cz~~ (done) | M | The other site this circle uses |
 | 17 | #20 Harden Supermusic import (~~#133 anti-bot stub → clear error~~ done) | M | Song pages sit behind a JS proof-of-work challenge we will not solve; paste is the fallback |
 | 18 | #46 Direct lookup by name (narrow to extra sources) | S | UG flow already exists |
-| 19 | ~~#28 Import/export a Git repo~~ (dropped) | L | A Git mirror adds complexity without enough value; use the ChordPro bulk export for backups |
+| 19 | ~~#28 Import/export a Git repo~~ (dropped) | L | A Git mirror adds complexity without enough value. ChordPro export is a portable song export; full backups use the database dump/restore |
 
 **In progress — #151 Import v2 epic (lists, playlists, bookmarks, refresh).**
 A container for the import rework: reference → match → acquisition → review →
@@ -411,6 +411,8 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
 
 - #47 Browser bookmarks import — web apps can’t read bookmarks; needs an extension
   or a bookmark-file upload. Park.
+- #28 Git repository import/export — dropped. ChordPro export is a portable song
+  export, not a full restore; full backups stay with the database dump/restore.
 - #48 UG playlist import — ToS/technical fragility. Park.
 - #52 Browser extension — out of scope for a self-hosted web app. Park.
 - #49 Auto-transcribe — research project. Park.
@@ -654,4 +656,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-17 | Auto-deploy: tagged releases are rolled out to the home server by a self-hosted runner (submodule + own Compose project); guide in docs/deployment.md §5 |
 | 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |
 | 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
-| 2026-11-30 | #28 dropped: no Git import/export. Bulk ChordPro export already covers backups and the extra GitHub integration is not worth the complexity |
+| 2026-11-30 | #28 dropped: no Git import/export. ChordPro export is a portable song export; full backups stay with the database dump/restore |
