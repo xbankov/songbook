@@ -103,7 +103,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Song view: chords above lyrics, styling, 2 columns, autoscroll (#38) | Done |
 | Play/sing view (#41, #140) | Done — the song page has a Performance toggle: full screen, adjustable text size, current-line highlight moved by tap, arrows, Space or PageUp/PageDown (page-turner pedals), smooth shared autoscroll (#144), screen wake lock. `/songs/:id/play` redirects with `?performance=1`. Record mode stays with #42 |
 | Songbooks: CRUD, add/remove, PDF (#24) | Done — delete/rename, reorder, per-entry transpose/columns, TOC; metadata → #89; the chord chart was removed in #143. The songbook PDF uses each entry's column setting (fixed in #96) |
-| Import by URL + UG search/pick/import (#46, #51, #132) | Done for UG: chords merged into lyrics, sections and capo kept, one polite fetch path (#132), no page chrome or footnotes in the body (#149), and search rows show version, rating, key and difficulty (#161); supermusic blocks automated access (#133) |
+| Import by URL + UG search/pick/import (#46, #51, #132) | Done for UG: chords merged into lyrics, sections and capo kept, one polite fetch path (#132), no page chrome or footnotes in the body (#149), and search rows show version, rating, key and difficulty (#161); supermusic and pisnicky-akordy.cz block automated access (#133, #50), so paste is the fallback |
 | Bulk import (#29) | Done — paste, plus files/one zip with a dry run and selective import |
 | Export (#54) | Done — single, selected, and all songs as ChordPro/text/ABC/LilyPond; per-songbook export is **ChordPro only** |
 | Print (#55, #56, #57, #58, #59) | Done — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
@@ -198,7 +198,7 @@ Migration is **not** a Phase 0 criterion; it is a pre-1.0.0 release gate.
 | 15a | ~~#132 UG import: merge chords into lyrics, keep sections and capo~~ (done) | M | UG is the main import source |
 | 15b | ~~#149 UG import: strip the tab header, textual capo and footnote/tab blocks~~ (done) | S | Imports still carried page chrome |
 | 15c | ~~#161 Import search: version, rating, key, difficulty and source link~~ (done) | S | Ten identical rows cannot be told apart |
-| 16 | #50 Import pisnicky-akordy.cz | M | The other site this circle uses |
+| 16 | ~~#50 Import pisnicky-akordy.cz~~ (done) | M | The other site this circle uses |
 | 17 | #20 Harden Supermusic import (~~#133 anti-bot stub → clear error~~ done) | M | Song pages sit behind a JS proof-of-work challenge we will not solve; paste is the fallback |
 | 18 | #46 Direct lookup by name (narrow to extra sources) | S | UG flow already exists |
 | 19 | #28 Import/export a Git repo | L | Data ownership and versioned backups |
@@ -653,3 +653,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-18 | #142 done: clickable chords with a server-shape diagram and common variant reference in above, inline and performance modes |
 | 2026-11-17 | Auto-deploy: tagged releases are rolled out to the home server by a self-hosted runner (submodule + own Compose project); guide in docs/deployment.md §5 |
 | 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |
+| 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
