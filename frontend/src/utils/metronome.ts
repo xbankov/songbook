@@ -57,14 +57,17 @@ function defaultStorage(): Storage | undefined {
 }
 
 export function saveSettings(
-  settings: MetronomeSettings,
+  settings: Partial<MetronomeSettings>,
   storage: Storage | undefined = defaultStorage(),
-): void {
-  if (!storage) return
+): boolean {
+  if (!storage) return false
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    const latest = loadSettings(storage)
+    storage.setItem(STORAGE_KEY, JSON.stringify({ ...latest, ...settings }))
+    return true
   } catch {
     // Private browsing or a full quota: keep the current session working.
+    return false
   }
 }
 

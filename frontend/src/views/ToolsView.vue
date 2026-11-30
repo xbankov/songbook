@@ -11,6 +11,8 @@ const {
   isRunning,
   activeBeat,
   isSupported,
+  error,
+  persistenceError,
   setBpm,
   nudgeBpm,
   setVolume,
@@ -51,6 +53,7 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
       <p v-if="!isSupported" class="tool-error" role="alert">
         This browser does not support the Web Audio API, so the metronome cannot play.
       </p>
+      <p v-if="error" class="tool-error" role="alert">{{ error }}</p>
 
       <div class="tempo">
         <span class="tempo-value">{{ bpm }}</span>
@@ -132,7 +135,12 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
       </div>
 
       <p class="tool-hint" role="status" aria-live="polite">
-        {{ isRunning ? `Running at ${bpm} BPM` : 'Stopped' }}. Settings are saved on this device.
+        {{ isRunning ? `Running at ${bpm} BPM` : 'Stopped' }}.
+        {{
+          persistenceError
+            ? 'Settings could not be saved on this device.'
+            : 'Settings are saved on this device.'
+        }}
       </p>
     </section>
   </section>

@@ -6,12 +6,17 @@ import {
   loadSettings,
   saveSettings,
   tapsToBpm,
+  type MetronomeSettings,
 } from '../utils/metronome'
 
 const LOOKAHEAD_SECONDS = 0.1
 const SCHEDULER_MS = 25
 const CLICK_SECONDS = 0.06
 const TAP_RESET_MS = 2000
+const RESUME_ERROR =
+  'The browser blocked audio playback. Press Start again or check the site sound settings.'
+const BACKGROUND_ERROR =
+  'Audio stopped when the tab was in the background. Press Start again.'
 
 type AudioContextConstructor = typeof AudioContext
 
@@ -32,6 +37,8 @@ export function useMetronome() {
   const isRunning = ref(false)
   const activeBeat = ref(-1)
   const isSupported = ref(audioContextConstructor() !== null)
+  const error = ref('')
+  const persistenceError = ref(false)
 
   let context: AudioContext | null = null
   let scheduler: number | null = null
@@ -39,6 +46,8 @@ export function useMetronome() {
   let nextNoteTime = 0
   let beatIndex = 0
   let taps: number[] = []
+  let starting = false
+  let startToken = 0
   const pulses: { time: number; beat: number }[] = []
   const sources = new Set<OscillatorNode>()
 
@@ -83,11 +92,6 @@ export function useMetronome() {
         return null
       }
     }
-    if (context.state === 'suspended') {
-      void context.resume().catch(() => {
-        // The browser refused audio; the UI can still show the metronome.
-      })
-    }
     return context
   }
 
@@ -110,9 +114,21 @@ export function useMetronome() {
     oscillator.onended = () => sources.delete(oscillator)
   }
 
+  function rebaseIfLate(audio: AudioContext) {
+    if (nextNoteTime >= audio.currentTime) return
+    const interval = 60 / bpm.value
+    const skipped = Math.ceil((audio.currentTime - nextNoteTime) / interval)
+    nextNoteTime += skipped * interval
+    beatIndex = (beatIndex + skipped) % beats.value
+  }
+
   function schedule() {
     if (!context) return
+    // The tab may have been throttled while hidden. Drop the overdue beats
+    // instead of firing them together, then continue on the current beat.
+    rebaseIfLate(context)
     while (nextNoteTime < context.currentTime + LOOKAHEAD_SECONDS) {
+      beatIndex %= beats.value
       const beat = beatIndex
       scheduleClick(nextNoteTime, beat)
       pulses.push({ time: nextNoteTime, beat })
@@ -130,10 +146,33 @@ export function useMetronome() {
     animation = requestAnimationFrame(animate)
   }
 
-  function start() {
-    if (isRunning.value) return
+  async function start() {
+    if (isRunning.value || starting) return
+    starting = true
+    const token = ++startToken
+    error.value = ''
     const audio = ensureContext()
-    if (!audio) return
+    if (!audio) {
+      starting = false
+      return
+    }
+    if (audio.state !== 'running') {
+      try {
+        await audio.resume()
+      } catch {
+        if (token === startToken) {
+          starting = false
+          error.value = RESUME_ERROR
+        }
+        return
+      }
+    }
+    if (token !== startToken) return
+    starting = false
+    if (audio.state !== 'running') {
+      error.value = RESUME_ERROR
+      return
+    }
     isRunning.value = true
     beatIndex = 0
     pulses.length = 0
@@ -146,6 +185,8 @@ export function useMetronome() {
   }
 
   function stop() {
+    startToken += 1
+    starting = false
     isRunning.value = false
     if (scheduler !== null) {
       window.clearInterval(scheduler)
@@ -169,19 +210,52 @@ export function useMetronome() {
 
   function toggle() {
     if (isRunning.value) stop()
-    else start()
+    else void start()
   }
 
-  watch([bpm, beats, accent, volume], () => {
-    saveSettings({
-      bpm: bpm.value,
-      beats: beats.value,
-      accent: accent.value,
-      volume: volume.value,
-    })
+  function resumeAfterBackground() {
+    if (!isRunning.value || document.visibilityState !== 'visible') return
+    const audio = context
+    if (!audio || audio.state === 'running' || audio.state === 'closed') return
+    void audio
+      .resume()
+      .then(() => {
+        if (!isRunning.value || context !== audio) return
+        beatIndex = 0
+        pulses.length = 0
+        nextNoteTime = audio.currentTime + 0.06
+        error.value = ''
+      })
+      .catch(() => {
+        error.value = BACKGROUND_ERROR
+        stop()
+      })
+  }
+
+  watch(beats, (value) => {
+    beatIndex %= value
+    pulses.length = 0
+    if (activeBeat.value >= value) activeBeat.value = -1
   })
 
+  watch([bpm, beats, accent, volume], (values, previous) => {
+    const changed: Partial<MetronomeSettings> = {}
+    if (values[0] !== previous[0]) changed.bpm = values[0]
+    if (values[1] !== previous[1]) changed.beats = values[1]
+    if (values[2] !== previous[2]) changed.accent = values[2]
+    if (values[3] !== previous[3]) changed.volume = values[3]
+    if (!Object.keys(changed).length) return
+    persistenceError.value = !saveSettings(changed)
+  })
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', resumeAfterBackground)
+  }
+
   onBeforeUnmount(() => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', resumeAfterBackground)
+    }
     stop()
     if (context) {
       void context.close()
@@ -197,6 +271,8 @@ export function useMetronome() {
     isRunning,
     activeBeat,
     isSupported,
+    error,
+    persistenceError,
     setBpm,
     nudgeBpm,
     setBeats,
