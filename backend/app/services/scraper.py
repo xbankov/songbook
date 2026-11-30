@@ -2,7 +2,8 @@ import logging
 from urllib.parse import urlparse
 
 import requests
-from app.services import ultimate_guitar
+from app.services import pisnicky, ultimate_guitar
+from app.services.import_errors import SongImportError
 from app.services.music_theory import SongModel
 from bs4 import BeautifulSoup
 
@@ -17,10 +18,6 @@ SUPERMUSIC_BLOCKED = (
 
 # Statuses an anti-bot layer answers with instead of the page.
 BLOCKED_STATUSES = {403, 429, 503}
-
-
-class SongImportError(Exception):
-    """A URL could not be turned into a song; the message is shown to the user."""
 
 
 def fetch_url(url: str) -> str:
@@ -85,11 +82,36 @@ def is_supermusic_url(url: str) -> bool:
     )
 
 
+def parse_pisnicky_html(html: str) -> SongModel:
+    return pisnicky.parse_pisnicky_html(html)
+
+
+def scrape_pisnicky(url: str) -> SongModel:
+    try:
+        html = fetch_url(url)
+    except requests.HTTPError as e:
+        logger.error(f"pisnicky-akordy.cz refused {url}: {e}")
+        if e.response is not None and e.response.status_code in BLOCKED_STATUSES:
+            raise SongImportError(pisnicky.BLOCKED) from e
+        raise SongImportError("Could not download that pisnicky-akordy.cz page.") from e
+    except requests.RequestException as e:
+        logger.error(f"Failed to fetch pisnicky-akordy.cz URL: {url}: {e}")
+        raise SongImportError("Could not download that pisnicky-akordy.cz page.") from e
+    return parse_pisnicky_html(html)
+
+
+def is_pisnicky_url(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host == "pisnicky-akordy.cz" or host.endswith(".pisnicky-akordy.cz")
+
+
 def detect_source(url: str) -> str:
     if ultimate_guitar.is_ultimate_guitar_url(url):
         return "ultimate-guitar"
     elif is_supermusic_url(url):
         return "supermusic"
+    elif is_pisnicky_url(url):
+        return "pisnicky-akordy"
     return "unknown"
 
 
@@ -100,10 +122,13 @@ def import_from_url(url: str) -> SongModel:
         song = scrape_ultimate_guitar(url)
     elif source == "supermusic":
         song = scrape_supermusic(url)
+    elif source == "pisnicky-akordy":
+        song = scrape_pisnicky(url)
     else:
         logger.warning(f"Unsupported URL: {url}")
         raise SongImportError(
-            "Unsupported site: import works for Ultimate Guitar and supermusic URLs."
+            "Unsupported site: import works for Ultimate Guitar, supermusic "
+            "and pisnicky-akordy.cz URLs."
         )
     if not has_lyrics(song):
         raise SongImportError("No song text found at that URL.")

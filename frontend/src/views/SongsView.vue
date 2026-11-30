@@ -388,7 +388,7 @@ async function importSearchResult(url: string) {
     <AppNotice v-if="notice" :type="notice.type" :message="notice.message" />
 
     <div v-if="showImport" class="import-bar">
-      <input v-model="importUrl" placeholder="Ultimate Guitar or supermusic.sk URL..." class="search-input" />
+      <input v-model="importUrl" placeholder="Ultimate Guitar, supermusic.sk or pisnicky-akordy.cz URL..." class="search-input" />
       <button @click="doImport" class="btn-primary">Import Song</button>
     </div>
 

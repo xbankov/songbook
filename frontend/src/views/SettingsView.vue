@@ -164,7 +164,7 @@ async function restoreBackup(filename: string) {
 
     <section class="section">
       <h2>Import</h2>
-      <p>Paste a URL from <strong>Ultimate Guitar</strong> or <strong>supermusic.sk</strong> on the Songs page to import a song.</p>
+      <p>Paste a URL from <strong>Ultimate Guitar</strong>, <strong>supermusic.sk</strong> or <strong>pisnicky-akordy.cz</strong> on the Songs page to import a song. If a site shows a browser check, copy the song text and paste it instead.</p>
     </section>
 
     <section class="section">
