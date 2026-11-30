@@ -194,6 +194,26 @@ class TestSongModel:
         song = SongModel.from_chordpro(text)
         assert song.title == "Test Song"
         assert song.artist == "Test Artist"
+
+    def test_starting_note_and_rhythm_round_trip(self):
+        text = (
+            "{title: Test Song}\n{artist: Artist}\n"
+            "{starting_note: G}\n{rhythm: boom-chick}\n[G]Hello"
+        )
+        song = SongModel.from_chordpro(text)
+        assert song.starting_note == "G"
+        assert song.rhythm == "boom-chick"
+        rendered = str(song)
+        assert "{starting_note: G}" in rendered
+        assert "{rhythm: boom-chick}" in rendered
+
+    def test_transpose_moves_starting_note_with_chords(self):
+        song = SongModel.from_chordpro(
+            "{title: Test}\n{artist: Artist}\n{starting_note: G}\n[G]Hello"
+        )
+        transposed = song.transpose(2)
+        assert transposed.starting_note == "A"
+        assert "[A]" in str(transposed)
         assert len(song.sections) >= 1
 
     def test_from_chordpro_with_sections(self):

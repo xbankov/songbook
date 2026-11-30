@@ -97,6 +97,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Clickable chord reference (#142) | Done — every chord opens a popover with the server shape and common variants in above, inline and performance modes |
 | Chord inside a word `bri[C]ght` (#15) | Done — regression test in `test_music_theory.py` |
 | Title/artist/capo/key fields (#37) | Done — the fields are the source of truth. Saving strips `{title}`/`{artist}`/`{capo}`/`{key}` from the body; every export and the song view use the fields; ChordPro exports add the tags back. Existing bodies are not rewritten; old tags are ignored until the next save |
+| Expand ChordPro (#44) | Done — optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed (starting note) and shown in the song header/PDF; `capo`/`key` are fields |
 | Song view: chords above lyrics, styling, 2 columns, autoscroll (#38/#41) | Mostly done |
 | Songbooks: CRUD, add/remove, PDF (#24, #89) | Done — delete/rename, reorder, per-entry transpose/columns, TOC, and metadata (author/date/genre/difficulty). The per-songbook chord chart was removed in #143; the songbook PDF uses each entry's column setting (fixed in #96) |
 | Song view: chords above lyrics, styling, 2 columns, autoscroll (#38) | Done |
@@ -178,9 +179,7 @@ Migration is **not** a Phase 0 criterion; it is a pre-1.0.0 release gate.
 
 ### Phase 2 — Print and export
 
-**Status:** #54, #56, #57, #58 done (plus #55, #59, #143); only #44 remains
-(needs a spec for "starting note" and "rhythmic pattern"; `capo`/`key` already
-exist).
+**Status:** done (#54, #56, #57, #58, #44, plus #55, #59, #143).
 
 | # | Issue | Size | Why |
 | --- | --- | --- | --- |
@@ -188,7 +187,7 @@ exist).
 | 11 | #56 Print buttons (single/selected/book) | M | The main workflow |
 | 12 | #57 Chord signs in print/PDF | S | Chords should look like chords |
 | 13 | #58 Print looks (margins, headings, page numbers) | S | Polish |
-| 14 | #44 Expand ChordPro tags | S | Starting note/rhythm are the only gaps |
+| 14 | ~~#44 Expand ChordPro tags~~ (done) | S | Optional starting note/rhythm directives |
 | 14a | ~~#143 Remove the end-of-songbook chord chart~~ (done) | S | Redundant once chords are clickable; shorter printed books |
 
 ### Phase 3 — Import ecosystem
@@ -653,3 +652,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-18 | #141 done: suggested-key panel with confidence, method, chord evidence, and an apply action that creates a version |
 | 2026-11-18 | #142 done: clickable chords with a server-shape diagram and common variant reference in above, inline and performance modes |
 | 2026-11-17 | Auto-deploy: tagged releases are rolled out to the home server by a self-hosted runner (submodule + own Compose project); guide in docs/deployment.md §5 |
+| 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |

@@ -363,6 +363,26 @@ test.describe('Songbook UI', () => {
     expect(chordRow?.indexOf('C')).toBe(3)
   })
 
+  test('shows starting note and rhythm metadata', async ({ page }) => {
+    await mockApi(page)
+    const body = [
+      '{title: Test Song}',
+      '{artist: Test Artist}',
+      '{starting_note: G}',
+      '{rhythm: boom-chick}',
+      '{start_of_verse}',
+      '[G]Hello',
+      '{end_of_verse}',
+    ].join('\n')
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({ json: { ...song, body } }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+    await expect(page.locator('.song-meta')).toContainText('Starting note: G')
+    await expect(page.locator('.song-meta')).toContainText('Rhythm: boom-chick')
+  })
+
   test('shows the title and artist from the song fields', async ({ page }) => {
     await mockApi(page)
     await page.route(`**/api/songs/${song.id}`, (route) =>
