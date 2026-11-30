@@ -110,6 +110,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Library pagination (#27) | Done |
 | Version rows + list/get APIs (#45) | Done — history + restore; authors/forks/favourites/permalink split to #88 |
 | Audio record/upload/playback (#42) | Partial — no record mode/privacy |
+| Practice tools (#159, #182) | Metronome done. The Guitar Pro tab player is a local-only first slice (`/tools/tab-player`): alphaTab renders GP3–GP8 and plays the first track with the bundled Sonivox soundfont. Per-song tabs, track controls, and the tuner/circle of fifths remain |
 | YouTube link (#25) | Done — one link per song in song metadata (no new version); the privacy-enhanced player loads only on request |
 | Tags model + API filter (#26) | Done — tag-based difficulty/genre filters, alphabet, badges |
 | Auth (#68) | Done — every router except `auth` depends on `require_auth`. Public by design: `/api/health`, `/api/auth/login`, and the API docs (`/api/docs`, `/api/openapi.json`); new routes on the `auth` router are public unless they add `require_auth` themselves |
@@ -126,7 +127,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Print & export | Print one/selected/all; clean multi-page PDF; ChordPro downloads | #54, #56, #57, #58, #44 |
 | Import ecosystem | Reliable import from the sites people actually use | #29, #50, #20, #46 |
 | Catalog & acquisition (design) | Know which songs exist vs. which you have; a reviewable acquisition queue | #78 — epic, decisions pending (§8) |
-| Performance mode | Full-screen sing/play view and recordings | #41, #42, #43, #25, #159 |
+| Performance mode | Full-screen sing/play view and recordings | #41, #42, #43, #25, #159, #182 |
 | Mobile offline | Phone app with pre-downloaded songs and two-way sync | #70, #71 |
 | Multi-user (Immich-style) | Users, roles, ownership, sharing, API keys — **after** the single-user product is liked | #72, #73, #74, #75 |
 | AI lab (parked) | LLM parsing, annotations, translations, recommendations | #34, #1, #36, #40, #39, #35, #62, #49, #53, #156, #157 |
@@ -234,7 +235,10 @@ The #140/#141/#142/#144 follow-ups are done.
 
 **Standalone track — #159 Practice toolbox:** the metronome is done (`/tools`:
 Web Audio look-ahead scheduler, tap tempo, accent/beats, persisted settings);
-the tuner and circle of fifths remain.
+the tuner and circle of fifths remain. The Guitar Pro tab player (#182) has a
+local-only first slice at `/tools/tab-player`: alphaTab renders GP3–GP8 and
+plays the first track with the bundled Sonivox soundfont. It does not store
+tabs on a song yet; that is the next slice.
 
 ### Phase 5 — Mobile offline (single-user)
 
@@ -618,6 +622,7 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-18 | #141: the suggested-key panel explains confidence/method/chord evidence and applies the key as a normal edit, creating a version row | agent (user asked to continue the roadmap) |
 | 2026-11-18 | #142: the chord reference uses the server's open-position shape (same rule as the removed chart) and stays read-only; it is one popover shared by above/inline/performance modes | agent (user asked to continue the roadmap) |
 | 2026-11-17 | Releases are `v*` tags on `main`; production runs on the home server from the private `home-server` repo (submodule + own Compose project) and a self-hosted runner deploys the newest tag with a pre-deploy `pg_dump` and a health-check rollback | agent (user chose in session) |
+| 2026-12-01 | #182 first slice is local-only: the browser renders GP3–GP8 with alphaTab and plays the first track with the bundled Sonivox soundfont; no upload or per-song storage yet | agent (user asked to start super small) |
 
 ---
 
@@ -662,3 +667,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
 | 2026-11-30 | #28 dropped: no Git import/export. ChordPro export is a portable song export; full backups stay with the database dump/restore |
 | 2026-11-30 | #159 metronome done: `/tools` with a Web Audio look-ahead scheduler, tap tempo, accent/beats, visual pulse, and localStorage settings; tuner and circle of fifths remain |
+| 2026-12-01 | #182 first slice: `/tools/tab-player` uses alphaTab to render GP3–GP8 and play the first track with the bundled Sonivox soundfont; linked from Tools; per-song tabs remain |

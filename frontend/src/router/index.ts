@@ -62,6 +62,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/ToolsView.vue'),
   },
   {
+    path: '/tools/tab-player',
+    name: 'TabPlayer',
+    component: () => import('../views/TabPlayerView.vue'),
+  },
+  {
     path: '/settings',
     name: 'Settings',
     component: () => import('../views/SettingsView.vue'),
