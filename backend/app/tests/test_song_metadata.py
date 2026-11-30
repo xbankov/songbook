@@ -13,11 +13,13 @@ from app.models.song import Song, SongVersion
 from app.services.auth import create_access_token
 from app.services.converters import (
     absorb_chordpro_metadata,
+    chordpro_body,
     ensure_chordpro_metadata,
     song_model_from_fields,
     split_chordpro_metadata,
     transpose_chordpro_body,
 )
+from app.services.music_theory import SongModel
 from fastapi.testclient import TestClient
 
 CLEAN_BODY = "{start_of_verse}\n[G]Hello [C]world\n{end_of_verse}"
@@ -392,3 +394,21 @@ def test_bulk_export_chordpro_keeps_other_directives():
     assert response.text.startswith("{title: New Title}\n{artist: New Artist}")
     assert "{comment: Banjo kicks off}" in response.text
     assert "{tempo: 120}" in response.text
+
+
+def test_stored_body_keeps_starting_note_and_rhythm():
+    song = SongModel.from_chordpro(
+        "{title: T}\n{starting_note: G}\n{rhythm: boom-chick}\n[G]Hi"
+    )
+
+    body = chordpro_body(song)
+
+    assert "{starting_note: G}" in body
+    assert "{rhythm: boom-chick}" in body
+    assert "[G]Hi" in body
+
+
+def test_transpose_body_moves_starting_note():
+    body = transpose_chordpro_body("{starting_note: G}\n[G]Hi", 2)
+
+    assert body == "{starting_note: A}\n[A]Hi"

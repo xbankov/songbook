@@ -10,6 +10,10 @@ def chordpro_to_text(song: SongModel) -> str:
         lines.append(f"Capo: {song.capo}")
     if song.key:
         lines.append(f"Key: {song.key}")
+    if song.starting_note:
+        lines.append(f"Starting note: {song.starting_note}")
+    if song.rhythm:
+        lines.append(f"Rhythm: {song.rhythm}")
     lines.append("")
     for section in song.sections:
         if section.label and section.label != "verse":
@@ -137,7 +141,17 @@ def transpose_chordpro_body(body: str, interval: int) -> str:
     def replace_key(match: re.Match) -> str:
         return f"{{key: {transpose_key(match.group(1).strip(), interval)}}}"
 
+    def replace_starting_note(match: re.Match) -> str:
+        note = transpose_key(match.group(1).strip(), interval)
+        return f"{{starting_note: {note}}}"
+
     body = re.sub(r"\{key:\s*([^}]+)\}", replace_key, body, flags=re.IGNORECASE)
+    body = re.sub(
+        r"\{starting_note:\s*([^}]+)\}",
+        replace_starting_note,
+        body,
+        flags=re.IGNORECASE,
+    )
     return re.sub(r"\[([^\]]+)\]", replace_chord, body)
 
 
@@ -263,8 +277,14 @@ def song_model_from_row(song: Any) -> SongModel:
 
 
 def chordpro_body(model: SongModel) -> str:
-    """Serialize a model's sections as a stored body, without metadata tags."""
-    return "\n\n".join(str(section) for section in model.sections)
+    """Serialize sections plus optional directives that are not song fields."""
+    lines = []
+    if model.starting_note:
+        lines.append(f"{{starting_note: {model.starting_note}}}")
+    if model.rhythm:
+        lines.append(f"{{rhythm: {model.rhythm}}}")
+    lines.extend(str(section) for section in model.sections)
+    return "\n\n".join(lines)
 
 
 def ensure_chordpro_metadata(

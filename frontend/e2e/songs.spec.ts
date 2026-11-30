@@ -365,6 +365,9 @@ test.describe('Songbook UI', () => {
 
   test('shows starting note and rhythm metadata', async ({ page }) => {
     await mockApi(page)
+    await page.route('**/api/settings', (route) =>
+      route.fulfill({ json: { ...settings, transpose: 2 } }),
+    )
     const body = [
       '{title: Test Song}',
       '{artist: Test Artist}',
@@ -379,7 +382,7 @@ test.describe('Songbook UI', () => {
     )
 
     await page.goto(`/songs/${song.id}`)
-    await expect(page.locator('.song-meta')).toContainText('Starting note: G')
+    await expect(page.locator('.song-meta')).toContainText('Starting note: A')
     await expect(page.locator('.song-meta')).toContainText('Rhythm: boom-chick')
   })
 
