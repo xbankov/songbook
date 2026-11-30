@@ -126,7 +126,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Print & export | Print one/selected/all; clean multi-page PDF; ChordPro downloads | #54, #56, #57, #58, #44 |
 | Import ecosystem | Reliable import from the sites people actually use | #29, #50, #20, #46 |
 | Catalog & acquisition (design) | Know which songs exist vs. which you have; a reviewable acquisition queue | #78 — epic, decisions pending (§8) |
-| Performance mode | Full-screen sing/play view and recordings | #41, #42, #43, #25 |
+| Performance mode | Full-screen sing/play view and recordings | #41, #42, #43, #25, #159 |
 | Mobile offline | Phone app with pre-downloaded songs and two-way sync | #70, #71 |
 | Multi-user (Immich-style) | Users, roles, ownership, sharing, API keys — **after** the single-user product is liked | #72, #73, #74, #75 |
 | AI lab (parked) | LLM parsing, annotations, translations, recommendations | #34, #1, #36, #40, #39, #35, #62, #49, #53, #156, #157 |
@@ -231,6 +231,10 @@ The issue itself recommends starting only after the Alembic baseline (#69).
 
 **Remaining in this phase:** #21 (recordings/attachments), the large item.
 The #140/#141/#142/#144 follow-ups are done.
+
+**Standalone track — #159 Practice toolbox:** the metronome is done (`/tools`:
+Web Audio look-ahead scheduler, tap tempo, accent/beats, persisted settings);
+the tuner and circle of fifths remain.
 
 ### Phase 5 — Mobile offline (single-user)
 
@@ -657,3 +661,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |
 | 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
 | 2026-11-30 | #28 dropped: no Git import/export. ChordPro export is a portable song export; full backups stay with the database dump/restore |
+| 2026-11-30 | #159 metronome done: `/tools` with a Web Audio look-ahead scheduler, tap tempo, accent/beats, visual pulse, and localStorage settings; tuner and circle of fifths remain |
