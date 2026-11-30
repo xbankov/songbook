@@ -58,7 +58,7 @@ def serve(monkeypatch):
     """Make fetch_url return the given HTML instead of using the network."""
 
     def _serve(html: str):
-        monkeypatch.setattr(scraper, "fetch_url", lambda url: html)
+        monkeypatch.setattr(scraper, "fetch_url", lambda url, *args, **kwargs: html)
 
     return _serve
 
@@ -137,7 +137,7 @@ def test_unreadable_song_text_is_a_400_not_a_500(serve, session, path):
 
 
 def _fail_with(error):
-    def fetch(url):
+    def fetch(url, *args, **kwargs):
         raise error
 
     return fetch
