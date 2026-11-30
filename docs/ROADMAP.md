@@ -124,7 +124,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Foundations | Auth boundary, parser and print correctness, UI bug fixes | #68, #51, #15, #55, #33 |
 | Library & songbooks | Find, filter, paginate, curate, restore versions | #26, #27, #24, #45 |
 | Print & export | Print one/selected/all; clean multi-page PDF; ChordPro downloads | #54, #56, #57, #58, #44 |
-| Import ecosystem | Reliable import from the sites people actually use | #29, #50, #20, #46, #28 |
+| Import ecosystem | Reliable import from the sites people actually use | #29, #50, #20, #46 |
 | Catalog & acquisition (design) | Know which songs exist vs. which you have; a reviewable acquisition queue | #78 — epic, decisions pending (§8) |
 | Performance mode | Full-screen sing/play view and recordings | #41, #42, #43, #25 |
 | Mobile offline | Phone app with pre-downloaded songs and two-way sync | #70, #71 |
@@ -183,7 +183,7 @@ Migration is **not** a Phase 0 criterion; it is a pre-1.0.0 release gate.
 
 | # | Issue | Size | Why |
 | --- | --- | --- | --- |
-| 10 | #54 Download ChordPro for one/selected/all | S | Data ownership; also feeds #28 |
+| 10 | #54 Download ChordPro for one/selected/all | S | Data ownership; also feeds #29 |
 | 11 | #56 Print buttons (single/selected/book) | M | The main workflow |
 | 12 | #57 Chord signs in print/PDF | S | Chords should look like chords |
 | 13 | #58 Print looks (margins, headings, page numbers) | S | Polish |
@@ -201,7 +201,7 @@ Migration is **not** a Phase 0 criterion; it is a pre-1.0.0 release gate.
 | 16 | ~~#50 Import pisnicky-akordy.cz~~ (done) | M | The other site this circle uses |
 | 17 | #20 Harden Supermusic import (~~#133 anti-bot stub → clear error~~ done) | M | Song pages sit behind a JS proof-of-work challenge we will not solve; paste is the fallback |
 | 18 | #46 Direct lookup by name (narrow to extra sources) | S | UG flow already exists |
-| 19 | #28 Import/export a Git repo | L | Data ownership and versioned backups |
+| 19 | ~~#28 Import/export a Git repo~~ (dropped) | L | A Git mirror adds complexity without enough value; use the ChordPro bulk export for backups |
 
 **In progress — #151 Import v2 epic (lists, playlists, bookmarks, refresh).**
 A container for the import rework: reference → match → acquisition → review →
@@ -654,3 +654,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-17 | Auto-deploy: tagged releases are rolled out to the home server by a self-hosted runner (submodule + own Compose project); guide in docs/deployment.md §5 |
 | 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |
 | 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
+| 2026-11-30 | #28 dropped: no Git import/export. Bulk ChordPro export already covers backups and the extra GitHub integration is not worth the complexity |
