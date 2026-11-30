@@ -88,8 +88,8 @@ function parseChordPro(text: string, semitones: number) {
       const colon = content.indexOf(':')
       const tag = colon >= 0 ? content.slice(0, colon).trim() : content
       const val = colon >= 0 ? content.slice(colon + 1).trim() : ''
-      if (tag === 'starting_note') meta.startingNote = val
-      else if (tag === 'rhythm') meta.rhythm = val
+      if (tag === 'starting_note') { if (val) meta.startingNote = val }
+      else if (tag === 'rhythm') { if (val) meta.rhythm = val }
       else if (tag.startsWith('start_of_')) {
         if (currentSection.lines.length > 0) sections.push(currentSection)
         currentSection = { label: tag.slice(9), title: val || null, lines: [] }
@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
       <div v-if="parsed.capo || parsed.key || parsed.startingNote || parsed.rhythm || suggestedKey" class="song-meta">
         <span v-if="parsed.capo">Capo: {{ parsed.capo }}</span>
         <span v-if="parsed.key">Key: {{ transposeChord(parsed.key, transpose) }}</span>
-        <span v-if="parsed.startingNote">Starting note: {{ parsed.startingNote }}</span>
+        <span v-if="parsed.startingNote">Starting note: {{ transposeChord(parsed.startingNote, transpose) }}</span>
         <span v-if="parsed.rhythm">Rhythm: {{ parsed.rhythm }}</span>
         <span v-if="suggestedKey && suggestedKey !== parsed.key" class="suggested-key">Suggested: {{ suggestedKey }}</span>
       </div>
