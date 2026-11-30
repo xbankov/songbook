@@ -42,10 +42,36 @@ _REPEAT_MARK = re.compile(r"(?:x\d+|\d+x)", re.IGNORECASE)
 # Chord suffixes the song model understands. Rejecting arbitrary words here
 # keeps a lyric such as "Ahoj" from being read as an A chord with a "hoj"
 # quality.
-_QUALITY = re.compile(
-    r"^(?:maj|min|mi|m|dim|aug|sus|add|dom|no|°|ø|\+|-|[#b]|\d+|/|\(|\))*$",
-    re.IGNORECASE,
+_QUALITY_WORDS = (
+    "maj",
+    "min",
+    "dim",
+    "aug",
+    "sus",
+    "add",
+    "dom",
+    "mi",
+    "no",
+    "m",
 )
+_QUALITY_CHARS = set("#b0123456789/()+-°ø")
+
+
+def _valid_quality(suffix: str) -> bool:
+    """True for a chord-quality suffix such as ``m7b5`` or ``sus4``."""
+    lowered = suffix.lower()
+    index = 0
+    while index < len(lowered):
+        if lowered[index] in _QUALITY_CHARS:
+            index += 1
+            continue
+        for word in _QUALITY_WORDS:
+            if lowered.startswith(word, index):
+                index += len(word)
+                break
+        else:
+            return False
+    return True
 
 
 def _normalise_root(note: str) -> str:
@@ -106,7 +132,7 @@ def normalise_chord(token: str) -> str | None:
         return None
     root, accidental, suffix = match.groups()
     suffix = _normalise_suffix(suffix)
-    if not _QUALITY.fullmatch(suffix):
+    if not _valid_quality(suffix):
         return None
     note = _normalise_root(f"{root}{accidental}")
     name = f"{note}{suffix}"
