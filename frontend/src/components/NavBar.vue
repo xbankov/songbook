@@ -27,6 +27,7 @@ async function logout() {
         <template v-if="auth.isAuthenticated">
           <router-link to="/songs" class="nav-link">Songs</router-link>
           <router-link to="/songbooks" class="nav-link">Songbooks</router-link>
+          <router-link to="/tools" class="nav-link">Tools</router-link>
           <router-link to="/songs/new" class="nav-link">Add Song</router-link>
           <router-link to="/settings" class="nav-link">Settings</router-link>
           <button @click="toggle" class="nav-btn theme-btn" :title="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">

@@ -57,6 +57,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import('../views/SongbookDetailView.vue'),
   },
   {
+    path: '/tools',
+    name: 'Tools',
+    component: () => import('../views/ToolsView.vue'),
+  },
+  {
     path: '/settings',
     name: 'Settings',
     component: () => import('../views/SettingsView.vue'),
