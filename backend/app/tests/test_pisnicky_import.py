@@ -1,5 +1,6 @@
 """Import pisnicky-akordy.cz song pages (#50)."""
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -65,7 +66,7 @@ def session():
 
 @pytest.fixture
 def serve(monkeypatch):
-    monkeypatch.setattr(scraper, "fetch_url", lambda url: SONG_HTML)
+    monkeypatch.setattr(scraper, "fetch_url", lambda url, *args, **kwargs: SONG_HTML)
 
 
 def _post(path: str, url: str = PISNICKY_URL):
@@ -96,19 +97,32 @@ def test_parses_title_artist_and_body():
         ("As", "Ab"),
         ("H", "B"),
         ("B", "Bb"),
+        ("Ces", "B"),
+        ("Fes", "E"),
+        ("His", "C"),
+        ("Cb", "B"),
+        ("Fb", "E"),
+        ("B#", "C"),
         ("Ami", "Am"),
         ("Ami7", "Am7"),
         ("Esmi", "Ebm"),
         ("Fis", "F#"),
         ("Asus4", "Asus4"),
         ("Esus4", "Esus4"),
+        ("Aisus4", "A#sus4"),
+        ("Fisus4", "F#sus4"),
         ("Asmi", "Abm"),
         ("E7", "E7"),
+        ("Cadd9", "Cadd9"),
+        ("G7sus4", "G7sus4"),
+        ("Hm7b5", "Bm7b5"),
         ("D/F#", "D/F#"),
         ("C,", "C"),
         ("|:", None),
         ("x2", None),
         ("N.C.", None),
+        ("Ahoj", None),
+        ("Dneska", None),
     ],
 )
 def test_normalise_chord(token, expected):
@@ -123,6 +137,20 @@ def test_chord_list_is_dropped_from_the_top():
     assert parse_song_text("Es, As,\n\nEs    As\nHello world") == (
         "[Eb]Hello [Ab]world"
     )
+
+
+def test_a_lyric_word_is_not_a_chord():
+    assert parse_song_text("Ahoj") == "Ahoj"
+
+
+def test_literal_brackets_in_lyrics_are_escaped():
+    assert parse_song_text("Hello [world]") == "Hello (world)"
+    page = (
+        "<div id='songheader'><h1>T</h1><h2>A</h2></div>"
+        "<div id='songtext'><pre>Hello [world]</pre></div>"
+    )
+
+    assert "(world)" in str(parse_pisnicky_html(page))
 
 
 def test_challenge_stub_is_reported_as_blocked():
@@ -175,10 +203,13 @@ def test_import_endpoints_save_inline_chords(serve, session, path):
 def test_blocked_status_suggests_paste(session, monkeypatch):
     response = requests.Response()
     response.status_code = 403
+    response.headers["cf-mitigated"] = "challenge"
     monkeypatch.setattr(
         scraper,
         "fetch_url",
-        lambda url: (_ for _ in ()).throw(requests.HTTPError(response=response)),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            requests.HTTPError(response=response)
+        ),
     )
 
     response = _post("/api/songs/import")
@@ -186,3 +217,95 @@ def test_blocked_status_suggests_paste(session, monkeypatch):
     assert response.status_code == 400
     assert response.json()["detail"] == BLOCKED
     assert session.added == []
+
+
+def test_origin_outage_is_not_reported_as_a_challenge(session, monkeypatch):
+    response = requests.Response()
+    response.status_code = 503
+    monkeypatch.setattr(
+        scraper,
+        "fetch_url",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            requests.HTTPError(response=response)
+        ),
+    )
+
+    response = _post("/api/songs/import")
+
+    assert response.status_code == 400
+    assert "Could not download" in response.json()["detail"]
+    assert BLOCKED not in response.json()["detail"]
+    assert session.added == []
+
+
+class _FakeResponse:
+    def __init__(self, status_code=200, headers=None, chunks=()):
+        self.status_code = status_code
+        self.headers = headers or {}
+        self.encoding = "utf-8"
+        self._chunks = list(chunks)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, chunk_size=65536):
+        yield from self._chunks
+
+
+def test_fetch_url_rejects_a_redirect_to_an_internal_host(monkeypatch):
+    page = _FakeResponse(302, {"location": "http://169.254.169.254/latest"})
+    monkeypatch.setattr(scraper.requests, "get", lambda *args, **kwargs: page)
+
+    with pytest.raises(SongImportError, match="unsupported host"):
+        scraper.fetch_url(PISNICKY_URL, ("pisnicky-akordy.cz",))
+
+
+def test_fetch_url_rejects_oversized_pages(monkeypatch):
+    monkeypatch.setattr(scraper, "MAX_PAGE_BYTES", 10)
+    page = _FakeResponse(200, chunks=[b"0123456789ABC"])
+    monkeypatch.setattr(scraper.requests, "get", lambda *args, **kwargs: page)
+
+    with pytest.raises(SongImportError, match="too large"):
+        scraper.fetch_url(PISNICKY_URL, ("pisnicky-akordy.cz",))
+
+
+def test_fetch_url_reads_a_reachable_page(monkeypatch):
+    page = _FakeResponse(200, chunks=[b"<pre>[G]Hello</pre>"])
+    monkeypatch.setattr(scraper.requests, "get", lambda *args, **kwargs: page)
+
+    assert scraper.fetch_url(PISNICKY_URL, ("pisnicky-akordy.cz",)) == (
+        "<pre>[G]Hello</pre>"
+    )
+
+
+def test_logged_url_escapes_control_characters(caplog, monkeypatch):
+    monkeypatch.setattr(
+        scraper,
+        "fetch_url",
+        lambda *args, **kwargs: (_ for _ in ()).throw(requests.ConnectionError("down")),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="app.services.scraper"):
+        with pytest.raises(SongImportError):
+            import_from_url("https://pisnicky-akordy.cz/a\nFORGED")
+
+    assert "\nFORGED" not in caplog.text
+    assert "\\nFORGED" in caplog.text
+
+
+def test_parser_failure_is_logged(caplog, monkeypatch):
+    monkeypatch.setattr(
+        scraper, "fetch_url", lambda url, *args, **kwargs: "<html>No song</html>"
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app.services.scraper"):
+        with pytest.raises(SongImportError, match="No song text"):
+            import_from_url(PISNICKY_URL)
+
+    assert "parse failed" in caplog.text

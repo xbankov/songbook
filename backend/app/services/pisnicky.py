@@ -26,26 +26,37 @@ _NOTE_ALIASES = {
     "As": "Ab",
     "Des": "Db",
     "Ges": "Gb",
-    "Ces": "Cb",
-    "Fes": "Fb",
+    "Ces": "H",
+    "Fes": "E",
     "Fis": "F#",
     "Cis": "C#",
     "Gis": "G#",
     "Dis": "D#",
     "Ais": "A#",
-    "His": "B#",
+    "His": "C",
 }
 _ROOT = re.compile(r"^([A-H])([#b]?)(.*)$")
 _TOKEN = re.compile(r"\S+")
 _CHORD_LINE_LEFTOVER = re.compile(r"[\s|:,;.\-–—()\[\]*xX0-9]*")
 _REPEAT_MARK = re.compile(r"(?:x\d+|\d+x)", re.IGNORECASE)
+# Chord suffixes the song model understands. Rejecting arbitrary words here
+# keeps a lyric such as "Ahoj" from being read as an A chord with a "hoj"
+# quality.
+_QUALITY = re.compile(
+    r"^(?:maj|min|mi|m|dim|aug|sus|add|dom|no|°|ø|\+|-|[#b]|\d+|/|\(|\))*$",
+    re.IGNORECASE,
+)
 
 
 def _normalise_root(note: str) -> str:
     """Normalise a bare note name used by the site."""
-    for alias, standard in _NOTE_ALIASES.items():
-        if note == alias:
-            return standard
+    note = _NOTE_ALIASES.get(note, note)
+    if note == "Cb":
+        return "B"
+    if note == "Fb":
+        return "E"
+    if note == "B#":
+        return "C"
     if note.startswith("H"):
         # H is B natural in Czech notation.
         return "B" + note[1:]
@@ -65,12 +76,16 @@ def _normalise_suffix(suffix: str) -> str:
 
 def _replace_alias(token: str) -> str:
     for alias, standard in _NOTE_ALIASES.items():
-        if token.startswith(alias):
-            remainder = token[len(alias) :]
-            # "Asus4"/"Esus4" are A/E sus chords, not A-flat/E-flat.
-            if alias.endswith("s") and remainder.startswith("u"):
+        if not token.startswith(alias):
+            continue
+        remainder = token[len(alias) :]
+        if alias.endswith("s") and remainder.startswith("u"):
+            if alias in ("As", "Es"):
+                # "Asus4"/"Esus4" are A/E sus chords, not A-flat/E-flat.
                 continue
-            return standard + remainder
+            # "Aisus4"/"Fisus4": the alias's final "s" is the start of "sus4".
+            return standard + "s" + remainder
+        return standard + remainder
     return token
 
 
@@ -90,8 +105,11 @@ def normalise_chord(token: str) -> str | None:
     if match is None:
         return None
     root, accidental, suffix = match.groups()
+    suffix = _normalise_suffix(suffix)
+    if not _QUALITY.fullmatch(suffix):
+        return None
     note = _normalise_root(f"{root}{accidental}")
-    name = f"{note}{_normalise_suffix(suffix)}"
+    name = f"{note}{suffix}"
     if bass:
         name = f"{name}/{bass}"
     try:
@@ -136,9 +154,13 @@ def _is_lyric(line: str) -> bool:
     return bool(line.strip()) and not _is_chord_line(line)
 
 
+def _plain(text: str) -> str:
+    """Keep literal source brackets from being read as ChordPro chords."""
+    return text.replace("[", "(").replace("]", ")")
+
+
 def _merge_chord_line(chords: str, lyrics: str) -> str:
-    lyrics = lyrics.expandtabs().replace("[", "(").replace("]", ")")
-    merged = lyrics
+    merged = _plain(lyrics.expandtabs())
     for column, name in reversed(_chord_positions(chords)):
         if column > len(merged):
             merged = merged.ljust(column)
@@ -174,7 +196,7 @@ def parse_song_text(text: str) -> str:
             out.append(_chord_only_line(line))
             index += 1
             continue
-        out.append(line.rstrip())
+        out.append(_plain(line.rstrip()))
         index += 1
     return "\n".join(out).strip("\n")
 
