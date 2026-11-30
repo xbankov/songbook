@@ -115,20 +115,79 @@ test.describe('Practice tools', () => {
     await expect(bpm).toHaveValue('60')
 
     const tap = page.getByRole('button', { name: 'Tap tempo' })
-    for (let index = 0; index < 4; index += 1) {
+    const taps: number[] = []
+    for (let index = 0; index < 3; index += 1) {
       await tap.click()
-      if (index < 3) await page.waitForTimeout(500)
+      taps.push(await page.evaluate(() => performance.now()))
+      if (index < 2) await page.waitForTimeout(400)
     }
 
+    const intervals = taps.slice(1).map((time, index) => time - taps[index])
+    const average = intervals.reduce((total, interval) => total + interval, 0) / intervals.length
+    const expected = 60000 / average
     const tapped = Number(await bpm.inputValue())
-    expect(tapped).toBeGreaterThanOrEqual(80)
-    expect(tapped).toBeLessThanOrEqual(160)
-    expect(tapped).not.toBe(60)
+    expect(Math.abs(tapped - expected)).toBeLessThanOrEqual(12)
 
     const saved = await page.evaluate(() =>
       JSON.parse(localStorage.getItem('metronome:settings') ?? '{}'),
     )
     expect(saved.beats).toBe(3)
     expect(saved.accent).toBe(false)
+  })
+
+  test('keeps the pulse inside a shortened measure', async ({ page }) => {
+    await installFakeAudio(page)
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start' }).click()
+    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
+
+    await page.getByLabel('Beats per measure').selectOption('2')
+
+    await expect(page.locator('.beat-dot')).toHaveCount(2)
+    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
+  })
+
+  test('merges settings changed in two tabs', async ({ context }) => {
+    const first = await context.newPage()
+    const second = await context.newPage()
+    await installFakeAudio(first)
+    await installFakeAudio(second)
+    await mockApi(first)
+    await mockApi(second)
+    await first.goto('/tools')
+    await second.goto('/tools')
+
+    const bpm = first.getByLabel('Tempo (BPM)')
+    await bpm.fill('140')
+    await bpm.blur()
+    await expect(first.locator('.tempo-value')).toHaveText('140')
+
+    await second.getByLabel('Beats per measure').selectOption('3')
+    await expect(second.locator('.beat-dot')).toHaveCount(3)
+
+    await first.reload()
+    await expect(first.locator('.tempo-value')).toHaveText('140')
+    await expect(first.getByLabel('Beats per measure')).toHaveValue('3')
+  })
+
+  test('warns when settings cannot be saved', async ({ page }) => {
+    await installFakeAudio(page)
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'metronome:settings') throw new Error('quota exhausted')
+        return original.call(this, key, value)
+      }
+    })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    const bpm = page.getByLabel('Tempo (BPM)')
+    await bpm.fill('140')
+    await bpm.blur()
+
+    await expect(page.getByRole('status')).toContainText('could not be saved')
   })
 })
