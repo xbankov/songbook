@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "predev": "node scripts/copy-alphatab-assets.mjs",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
+    "pretest:e2e": "node scripts/copy-alphatab-assets.mjs",
     "lint": "eslint . --ext .vue,.ts"
   },
   "dependencies": {
