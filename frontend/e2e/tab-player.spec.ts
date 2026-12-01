@@ -39,8 +39,12 @@ test.describe('Guitar Pro tab player', () => {
     await track.selectOption('1')
 
     await expect(page.locator('.score-meta')).toContainText('Bass (track 2 of 2)')
+    const settings = page.locator('.playback-settings')
+    await expect(settings).toHaveAttribute('data-track', '1')
+
     await page.getByLabel('Seek').fill('1000')
     await expect(page.getByLabel('Seek')).toHaveValue('1000')
+    await expect(settings).toHaveAttribute('data-position', '1000')
   })
 
   test('changes playback speed, volume and looping', async ({ page }) => {
