@@ -24,6 +24,9 @@ const playing = ref(false)
 const position = ref(0)
 const duration = ref(0)
 const storedSource = ref(false)
+const playbackSpeed = ref(1)
+const masterVolume = ref(0.8)
+const looping = ref(false)
 
 let api: alphaTab.AlphaTabApi | null = null
 let playerTimer: number | null = null
@@ -143,6 +146,13 @@ function stop() {
   position.value = 0
 }
 
+function applyPlaybackSettings() {
+  if (!api) return
+  api.playbackSpeed = playbackSpeed.value
+  api.masterVolume = masterVolume.value
+  api.isLooping = looping.value
+}
+
 function clearPlayerTimer() {
   if (playerTimer !== null) {
     window.clearTimeout(playerTimer)
@@ -189,6 +199,7 @@ function createPlayer() {
       },
     })
 
+    applyPlaybackSettings()
     startPlayerTimer()
 
     api.playerReady.on(() => {
@@ -251,6 +262,8 @@ function retryPlayer() {
     void loadStoredTab()
   }
 }
+
+watch([playbackSpeed, masterVolume, looping], applyPlaybackSettings)
 
 watch(
   () => [route.query.song, route.query.tab],
@@ -343,6 +356,36 @@ onBeforeUnmount(() => {
           <button class="btn-secondary" type="button" @click="stop">Stop</button>
           <span class="player-time">{{ positionLabel }}</span>
           <span v-if="!playerReady" class="player-hint" role="status">Loading the soundfont…</span>
+        </div>
+        <div class="playback-settings">
+          <label class="setting">
+            <span>Speed</span>
+            <input
+              v-model.number="playbackSpeed"
+              type="range"
+              min="0.5"
+              max="1.5"
+              step="0.05"
+              aria-label="Playback speed"
+            />
+            <span class="setting-value">{{ Math.round(playbackSpeed * 100) }}%</span>
+          </label>
+          <label class="setting">
+            <span>Volume</span>
+            <input
+              v-model.number="masterVolume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              aria-label="Master volume"
+            />
+            <span class="setting-value">{{ Math.round(masterVolume * 100) }}%</span>
+          </label>
+          <label class="setting setting-check">
+            <input v-model="looping" type="checkbox" />
+            Loop
+          </label>
         </div>
       </div>
 
@@ -468,6 +511,34 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
+}
+.playback-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.setting input[type='range'] {
+  width: 7rem;
+  accent-color: var(--accent);
+}
+.setting-value {
+  min-width: 2.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.setting-check {
+  gap: 0.3rem;
+}
+.setting-check input {
+  accent-color: var(--accent);
 }
 .btn-primary,
 .btn-secondary {

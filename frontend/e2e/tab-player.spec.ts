@@ -26,6 +26,26 @@ test.describe('Guitar Pro tab player', () => {
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
   })
 
+  test('changes playback speed, volume and looping', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Guitar Pro file').setInputFiles('e2e/fixtures/open-string-study.gp')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({
+      timeout: 20_000,
+    })
+
+    await page.getByLabel('Playback speed').fill('1.25')
+    await expect(page.getByText('125%')).toBeVisible()
+
+    await page.getByLabel('Master volume').fill('0.5')
+    await expect(page.getByText('50%')).toBeVisible()
+
+    const loop = page.getByLabel('Loop')
+    await expect(loop).not.toBeChecked()
+    await loop.check()
+    await expect(loop).toBeChecked()
+  })
+
   test('rejects a file that is not a Guitar Pro tab', async ({ page }) => {
     await mockApi(page)
     await page.goto('/tools/tab-player')
