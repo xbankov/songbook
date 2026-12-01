@@ -30,10 +30,19 @@ const looping = ref(false)
 const appliedSpeed = ref(1)
 const appliedVolume = ref(0.8)
 const appliedLooping = ref(false)
-const tracks = ref<{ index: number; name: string }[]>([])
+type TrackState = {
+  index: number
+  name: string
+  muted: boolean
+  solo: boolean
+}
+
+const tracks = ref<TrackState[]>([])
 const selectedTrack = ref(0)
 const appliedTrack = ref(0)
 const appliedPosition = ref(0)
+const muteCalls = ref(0)
+const soloCalls = ref(0)
 let loadedScore: alphaTab.model.Score | null = null
 
 let api: alphaTab.AlphaTabApi | null = null
@@ -61,6 +70,8 @@ function resetScoreState() {
   trackLabel.value = ''
   tracks.value = []
   selectedTrack.value = 0
+  muteCalls.value = 0
+  soloCalls.value = 0
   loadedScore = null
 }
 
@@ -159,19 +170,26 @@ function stop() {
   position.value = 0
 }
 
-function applyTrackSelection(index: number) {
-  if (!api || !loadedScore) return
+function updateTrackLabel(index: number) {
+  if (!loadedScore) return
   const selected = loadedScore.tracks[index]
   if (!selected) return
-  loadedScore.tracks.forEach((track, trackIndex) => {
-    api?.changeTrackMute([track], trackIndex !== index)
-  })
   const name = selected.name || `Track ${index + 1}`
   trackLabel.value =
     loadedScore.tracks.length > 1
       ? `${name} (track ${index + 1} of ${loadedScore.tracks.length})`
       : name
-  appliedTrack.value = api.tracks[0]?.index ?? index
+  appliedTrack.value = api?.tracks[0]?.index ?? index
+}
+
+function applyTrackAudioState() {
+  if (!api || !loadedScore) return
+  tracks.value.forEach((state) => {
+    const track = loadedScore?.tracks[state.index]
+    if (!track) return
+    api?.changeTrackMute([track], state.muted)
+    api?.changeTrackSolo([track], state.solo)
+  })
 }
 
 function selectTrack(index: number) {
@@ -180,7 +198,26 @@ function selectTrack(index: number) {
   if (!track) return
   selectedTrack.value = index
   api.renderTracks([track])
-  applyTrackSelection(index)
+  updateTrackLabel(index)
+  applyTrackAudioState()
+}
+
+function toggleMute(state: TrackState) {
+  if (!api || !loadedScore) return
+  const track = loadedScore.tracks[state.index]
+  if (!track) return
+  state.muted = !state.muted
+  api.changeTrackMute([track], state.muted)
+  muteCalls.value += 1
+}
+
+function toggleSolo(state: TrackState) {
+  if (!api || !loadedScore) return
+  const track = loadedScore.tracks[state.index]
+  if (!track) return
+  state.solo = !state.solo
+  api.changeTrackSolo([track], state.solo)
+  soloCalls.value += 1
 }
 
 function seek() {
@@ -271,9 +308,12 @@ function createPlayer() {
       tracks.value = score.tracks.map((track, index) => ({
         index,
         name: track.name || `Track ${index + 1}`,
+        muted: false,
+        solo: false,
       }))
       selectedTrack.value = 0
-      applyTrackSelection(0)
+      updateTrackLabel(0)
+      applyTrackAudioState()
     })
     api.playerStateChanged.on((args) => {
       playing.value = args.state === alphaTab.synth.PlayerState.Playing
@@ -470,6 +510,40 @@ onBeforeUnmount(() => {
             Loop
           </label>
         </div>
+        <div
+          v-if="tracks.length > 1"
+          class="track-mixer"
+          role="group"
+          aria-label="Track mixer"
+          :data-mute-calls="muteCalls"
+          :data-solo-calls="soloCalls"
+          :data-mutes="tracks.filter((track) => track.muted).map((track) => track.index).join(',')"
+          :data-solos="tracks.filter((track) => track.solo).map((track) => track.index).join(',')"
+        >
+          <div v-for="track in tracks" :key="track.index" class="track-mixer-row">
+            <span class="track-mixer-name">{{ track.name }}</span>
+            <button
+              class="mixer-btn"
+              :class="{ active: track.muted }"
+              type="button"
+              :aria-pressed="track.muted"
+              :aria-label="`Mute ${track.name}`"
+              @click="toggleMute(track)"
+            >
+              Mute
+            </button>
+            <button
+              class="mixer-btn"
+              :class="{ active: track.solo }"
+              type="button"
+              :aria-pressed="track.solo"
+              :aria-label="`Solo ${track.name}`"
+              @click="toggleSolo(track)"
+            >
+              Solo
+            </button>
+          </div>
+        </div>
       </div>
 
       <div ref="scoreElement" class="score" :class="{ 'score-empty': !hasScore }" />
@@ -630,6 +704,39 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   color: var(--text);
   font-size: 0.8rem;
+}
+.track-mixer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.track-mixer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.track-mixer-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mixer-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.mixer-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1a1a1a;
+  font-weight: 700;
 }
 .btn-primary,
 .btn-secondary {

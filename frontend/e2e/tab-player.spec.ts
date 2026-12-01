@@ -34,7 +34,7 @@ test.describe('Guitar Pro tab player', () => {
       timeout: 20_000,
     })
 
-    const track = page.getByLabel('Track')
+    const track = page.getByLabel('Track', { exact: true })
     await expect(track).toHaveValue('0')
     await track.selectOption('1')
 
@@ -45,6 +45,33 @@ test.describe('Guitar Pro tab player', () => {
     await page.getByLabel('Seek').fill('1000')
     await expect(page.getByLabel('Seek')).toHaveValue('1000')
     await expect(settings).toHaveAttribute('data-position', '1000')
+  })
+
+  test('mutes and solos tracks', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Guitar Pro file').setInputFiles('e2e/fixtures/two-track-study.gp')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({
+      timeout: 20_000,
+    })
+
+    await expect(page.locator('.score-meta strong')).toHaveText('Two Track Study', {
+      timeout: 20_000,
+    })
+    const mixer = page.getByRole('group', { name: 'Track mixer' })
+    await expect(mixer).toBeVisible()
+
+    const muteGuitar = page.getByRole('button', { name: 'Mute Guitar' })
+    await muteGuitar.click()
+    await expect(muteGuitar).toHaveAttribute('aria-pressed', 'true')
+    await expect(mixer).toHaveAttribute('data-mute-calls', '1')
+    await expect(mixer).toHaveAttribute('data-mutes', '0')
+
+    const soloBass = page.getByRole('button', { name: 'Solo Bass' })
+    await soloBass.click()
+    await expect(soloBass).toHaveAttribute('aria-pressed', 'true')
+    await expect(mixer).toHaveAttribute('data-solo-calls', '1')
+    await expect(mixer).toHaveAttribute('data-solos', '1')
   })
 
   test('changes playback speed, volume and looping', async ({ page }) => {
