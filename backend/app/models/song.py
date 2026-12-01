@@ -5,13 +5,16 @@ from app.config import settings
 from app.database import Base
 from app.models.tag import song_tags
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
@@ -45,6 +48,13 @@ class Song(Base):
         back_populates="song",
         lazy="selectin",
         cascade="all, delete-orphan",
+    )
+    tabs = relationship(
+        "SongTab",
+        back_populates="song",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="SongTab.created_at",
     )
     songbook_entries = relationship(
         "SongbookEntry",
@@ -87,3 +97,44 @@ class SongVersion(Base):
     def author(self) -> str:
         # Single-user: every version belongs to the configured user.
         return settings.auth_username
+
+
+class SongTab(Base):
+    """A Guitar Pro file attached to a song (#182)."""
+
+    __tablename__ = "song_tabs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    song_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("songs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    filename = Column(String(512), nullable=False)
+    format = Column(String(16), nullable=False)
+    size = Column(Integer, nullable=False)
+    checksum = Column(String(64), nullable=False)
+    storage_name = Column(String(255), nullable=False)
+    is_default = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        UniqueConstraint("storage_name", name="uq_song_tabs_storage_name"),
+        # At most one default tab per song. The API clears the old default
+        # before setting a new one.
+        Index(
+            "uq_song_tabs_default",
+            "song_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
+
+    song = relationship("Song", back_populates="tabs")
