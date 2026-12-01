@@ -103,3 +103,19 @@ class SongVersionOut(BaseModel):
 class SongWithVersions(BaseModel):
     song: SongOut
     versions: list[SongVersionOut]
+
+
+class SongTabOut(BaseModel):
+    id: UUID
+    song_id: UUID
+    filename: str
+    format: str
+    size: int
+    is_default: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SongTabDefaultUpdate(BaseModel):
+    is_default: bool
