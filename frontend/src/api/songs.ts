@@ -231,3 +231,17 @@ export function downloadSongTab(
 ): Promise<void> {
   return downloadFile(songTabFileUrl(id, tabId), filename)
 }
+
+
+export interface SongSource {
+  id: string
+  song_id: string
+  source_type: string
+  source_url: string | null
+  fetched_at: string
+  parser_version: string | null
+}
+
+export function listSongSources(id: string): Promise<SongSource[]> {
+  return apiGet(`/api/songs/${id}/sources`)
+}

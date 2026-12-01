@@ -119,3 +119,14 @@ class SongTabOut(BaseModel):
 
 class SongTabDefaultUpdate(BaseModel):
     is_default: bool
+
+
+class SongSourceOut(BaseModel):
+    id: UUID
+    song_id: UUID
+    source_type: str
+    source_url: str | None
+    fetched_at: datetime
+    parser_version: str | None
+
+    model_config = {"from_attributes": True}

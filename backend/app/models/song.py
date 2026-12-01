@@ -57,6 +57,13 @@ class Song(Base):
         passive_deletes=True,
         order_by="SongTab.created_at",
     )
+    sources = relationship(
+        "SongSource",
+        back_populates="song",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="SongSource.fetched_at",
+    )
     songbook_entries = relationship(
         "SongbookEntry",
         back_populates="song",
@@ -140,3 +147,32 @@ class SongTab(Base):
     )
 
     song = relationship("Song", back_populates="tabs")
+
+
+class SongSource(Base):
+    """Where a song came from, for provenance and refresh (#152)."""
+
+    __tablename__ = "song_sources"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    song_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("songs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source_type = Column(String(32), nullable=False)
+    source_url = Column(String(2048), nullable=True)
+    fetched_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    content_hash = Column(String(64), nullable=True)
+    parser_version = Column(String(32), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("song_id", "source_url", name="uq_song_source_url"),
+    )
+
+    song = relationship("Song", back_populates="sources")

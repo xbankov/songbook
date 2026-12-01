@@ -1,13 +1,16 @@
+import hashlib
 import os
 import uuid
+from datetime import datetime, timezone
 
 from app.database import get_db
-from app.models.song import Song, SongVersion
+from app.models.song import Song, SongSource, SongVersion
 from app.models.tag import Tag, song_tags
 from app.schemas.song import (
     SongCreate,
     SongIdsRequest,
     SongOut,
+    SongSourceOut,
     SongUpdate,
     SongVersionOut,
     YoutubeLinkUpdate,
@@ -35,7 +38,7 @@ from app.services.converters import (
     transpose_key,
 )
 from app.services.http import content_disposition
-from app.services.scraper import SongImportError, import_from_url
+from app.services.scraper import SongImportError, detect_source, import_from_url
 from app.services.settings import get_or_create_settings as get_global_settings
 from app.services.tags import resolve_tags
 from app.services.youtube import canonical_youtube_url
@@ -179,9 +182,34 @@ async def import_song(url: str, db: AsyncSession = Depends(get_db)):
         body=song.body,
     )
     db.add(version)
+    db.add(
+        SongSource(
+            song_id=song.id,
+            source_type=detect_source(url),
+            source_url=url,
+            fetched_at=datetime.now(timezone.utc),
+            content_hash=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            parser_version="1",
+        )
+    )
     await db.flush()
     await db.refresh(song)
     return song
+
+
+@router.get("/{song_id}/sources", response_model=list[SongSourceOut])
+async def list_song_sources(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Song).where(Song.id == song_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
+        )
+    result = await db.execute(
+        select(SongSource)
+        .where(SongSource.song_id == song_id)
+        .order_by(SongSource.fetched_at.desc(), SongSource.id.asc())
+    )
+    return result.scalars().all()
 
 
 @router.get("/{song_id}", response_model=SongOut)
