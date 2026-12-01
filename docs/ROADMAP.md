@@ -625,7 +625,7 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-18 | #142: the chord reference uses the server's open-position shape (same rule as the removed chart) and stays read-only; it is one popover shared by above/inline/performance modes | agent (user asked to continue the roadmap) |
 | 2026-11-17 | Releases are `v*` tags on `main`; production runs on the home server from the private `home-server` repo (submodule + own Compose project) and a self-hosted runner deploys the newest tag with a pre-deploy `pg_dump` and a health-check rollback | agent (user chose in session) |
 | 2026-12-01 | #182 first slice is local-only: the browser renders GP3–GP8 with alphaTab and plays the first track with the bundled Sonivox soundfont; no upload or per-song storage yet | agent (user asked to start super small) |
-| 2026-12-01 | #182 tab storage: per-song `song_tabs` rows, bytes as `bytea` so database backups include them; files are capped at 10 MB and one tab is default. Mutations lock the song row to serialize default changes | agent (user asked to continue #182) |
+| 2026-12-01 | #182 tab storage: per-song `song_tabs` rows for user-supplied GP3–GP8 files, bytes as `bytea` so database backups include them; private to the instance, auth on every route, no public links or bundled tabs; 10 MB per file, 20 tabs per song, checksum dedupe, one default. Mutations lock the song row | agent (user asked to continue #182) |
 
 ---
 
