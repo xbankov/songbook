@@ -27,24 +27,34 @@ const notice = ref('')
 const deletingId = ref<string | null>(null)
 const settingDefaultId = ref<string | null>(null)
 let loadRequest = 0
+let defaultRequest = 0
 
-async function loadTabs() {
+async function loadTabs(): Promise<boolean> {
   const request = ++loadRequest
   loading.value = true
   error.value = ''
   try {
     const result = await listSongTabs(props.songId)
-    if (request !== loadRequest) return
+    if (request !== loadRequest) return false
     tabs.value = result
+    return true
   } catch (e: unknown) {
-    if (request !== loadRequest) return
+    if (request !== loadRequest) return false
+    tabs.value = []
     error.value = e instanceof Error ? e.message : 'Could not load tabs'
+    return false
   } finally {
     if (request === loadRequest) loading.value = false
   }
 }
 
-watch(() => props.songId, loadTabs, { immediate: true })
+watch(
+  () => props.songId,
+  () => {
+    void loadTabs()
+  },
+  { immediate: true },
+)
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -84,7 +94,7 @@ async function upload(file: File) {
   notice.value = ''
   try {
     await uploadSongTab(props.songId, file)
-    await loadTabs()
+    if (!(await loadTabs())) return
     notice.value = `Added ${file.name}`
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not upload the tab'
@@ -101,17 +111,23 @@ async function onFileChange(event: Event) {
 }
 
 async function makeDefault(tab: SongTab) {
+  if (settingDefaultId.value !== null) return
+  const request = ++defaultRequest
   settingDefaultId.value = tab.id
   error.value = ''
   notice.value = ''
   try {
     await setDefaultSongTab(props.songId, tab.id)
-    await loadTabs()
+    if (!(await loadTabs())) return
+    if (request !== defaultRequest) return
     notice.value = `${tab.filename} is now the default tab`
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Could not set the default tab'
+    if (request === defaultRequest) {
+      error.value =
+        e instanceof Error ? e.message : 'Could not set the default tab'
+    }
   } finally {
-    settingDefaultId.value = null
+    if (request === defaultRequest) settingDefaultId.value = null
   }
 }
 
@@ -122,7 +138,7 @@ async function remove(tab: SongTab) {
   notice.value = ''
   try {
     await deleteSongTab(props.songId, tab.id)
-    await loadTabs()
+    if (!(await loadTabs())) return
     notice.value = `Deleted ${tab.filename}`
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not delete the tab'
@@ -190,7 +206,7 @@ async function download(tab: SongTab) {
             v-if="!tab.is_default"
             class="btn-secondary"
             type="button"
-            :disabled="settingDefaultId === tab.id"
+            :disabled="settingDefaultId !== null"
             @click="makeDefault(tab)"
           >
             {{ settingDefaultId === tab.id ? 'Saving…' : 'Set default' }}
@@ -344,6 +360,11 @@ async function download(tab: SongTab) {
   }
   .tab-actions {
     justify-content: flex-start;
+  }
+}
+@media print {
+  .tabs-section {
+    display: none;
   }
 }
 </style>

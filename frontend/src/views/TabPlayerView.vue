@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import * as alphaTab from '@coderline/alphatab'
 
@@ -23,6 +23,7 @@ const playerTimedOut = ref(false)
 const playing = ref(false)
 const position = ref(0)
 const duration = ref(0)
+const storedSource = ref(false)
 
 let api: alphaTab.AlphaTabApi | null = null
 let playerTimer: number | null = null
@@ -56,6 +57,7 @@ function setError(message: string) {
 
 async function handleFile(file: File) {
   const requestId = ++loadRequest
+  storedSource.value = false
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
     setError('Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).')
@@ -101,6 +103,7 @@ async function loadStoredTab() {
   const songId = route.query.song
   const tabId = route.query.tab
   if (typeof songId !== 'string' || typeof tabId !== 'string') return
+  storedSource.value = true
   if (!api) {
     setError('The tab player could not start.')
     return
@@ -240,7 +243,25 @@ function retryPlayer() {
   resetScoreState()
   fileName.value = ''
   createPlayer()
+  if (
+    typeof route.query.song === 'string' &&
+    typeof route.query.tab === 'string'
+  ) {
+    void loadStoredTab()
+  }
 }
+
+watch(
+  () => [route.query.song, route.query.tab],
+  () => {
+    if (
+      typeof route.query.song === 'string' &&
+      typeof route.query.tab === 'string'
+    ) {
+      void loadStoredTab()
+    }
+  },
+)
 
 onMounted(() => {
   createPlayer()
@@ -259,7 +280,11 @@ onBeforeUnmount(() => {
   <section class="tab-player">
     <header class="tab-player-header">
       <h1>Guitar Pro tab player</h1>
-      <p>
+      <p v-if="storedSource">
+        Open the tab stored with this song and play it with the bundled soundfont. It stays in your
+        private library.
+      </p>
+      <p v-else>
         Open a Guitar Pro file from this device and play it in the browser. The file stays local and is
         not uploaded.
       </p>
@@ -271,7 +296,7 @@ onBeforeUnmount(() => {
           <h2 id="tab-player-title">Load a tab</h2>
           <p>GP3–GP8 files, up to 10 MB. The first track is shown.</p>
         </div>
-        <span class="tool-badge">Local only</span>
+        <span class="tool-badge">{{ storedSource ? 'Private' : 'Local only' }}</span>
       </div>
 
       <label class="file-drop" for="tab-file">
