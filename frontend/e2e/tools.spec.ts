@@ -52,6 +52,84 @@ async function installFakeAudio(page: Page) {
   })
 }
 
+/** A fake microphone whose analyser returns a steady sine wave. */
+async function installFakeTuner(
+  page: Page,
+  { frequency = 440, amplitude = 0.5, deny = false } = {},
+) {
+  await page.addInitScript(
+    ({ frequency, amplitude, deny }) => {
+      const state = { frequency, amplitude, phase: 0 }
+      ;(window as unknown as { __tunerState: typeof state }).__tunerState = state
+      const stream = { getTracks: () => [{ stop() {} }] }
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: {
+          getUserMedia: async () => {
+            if (deny) {
+              const error = new Error('denied')
+              error.name = 'NotAllowedError'
+              throw error
+            }
+            return stream
+          },
+        },
+        configurable: true,
+      })
+
+      class FakeAnalyser {
+        fftSize = 2048
+        frequencyBinCount = 1024
+        getFloatTimeDomainData(buffer: Float32Array) {
+          const current = (
+            window as unknown as {
+              __tunerState: { frequency: number; amplitude: number; phase: number }
+            }
+          ).__tunerState
+          for (let index = 0; index < buffer.length; index += 1) {
+            buffer[index] =
+              current.amplitude *
+              Math.sin(
+                (2 * Math.PI * current.frequency * (current.phase + index)) / 48000,
+              )
+          }
+          current.phase += buffer.length
+        }
+        connect() {}
+        disconnect() {}
+      }
+
+      class FakeSource {
+        connect() {}
+        disconnect() {}
+      }
+
+      class FakeAudioContext {
+        sampleRate = 48000
+        state = 'running'
+        destination = {}
+        createMediaStreamSource() {
+          return new FakeSource()
+        }
+        createAnalyser() {
+          return new FakeAnalyser()
+        }
+        resume() {
+          return Promise.resolve()
+        }
+        close() {
+          return Promise.resolve()
+        }
+      }
+
+      Object.defineProperty(window, 'AudioContext', {
+        value: FakeAudioContext,
+        configurable: true,
+      })
+    },
+    { frequency, amplitude, deny },
+  )
+}
+
 test.describe('Practice tools', () => {
   test('opens the tools page from the nav and starts the metronome', async ({ page }) => {
     await installFakeAudio(page)
@@ -62,21 +140,18 @@ test.describe('Practice tools', () => {
 
     await expect(page).toHaveURL(/\/tools$/)
     await expect(page.getByRole('heading', { name: 'Practice tools' })).toBeVisible()
-    const metronome = page.locator('.tool-card').filter({
-      has: page.getByRole('heading', { name: 'Metronome' }),
-    })
-    await expect(metronome.locator('.beat-dot')).toHaveCount(4)
+    await expect(page.locator('.beat-dot')).toHaveCount(4)
 
-    await metronome.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
 
-    await expect(metronome.getByRole('button', { name: 'Stop' })).toBeVisible()
-    await expect(metronome.getByRole('status')).toContainText('Running at 100 BPM')
-    await expect(metronome.locator('.beat-dot').first()).toHaveClass(/active/)
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('Running at 100 BPM')
+    await expect(page.locator('.beat-dot').first()).toHaveClass(/active/)
 
-    await metronome.getByRole('button', { name: 'Stop' }).click()
+    await page.getByRole('button', { name: 'Stop', exact: true }).click()
 
-    await expect(metronome.getByRole('button', { name: 'Start' })).toBeVisible()
-    await expect(metronome.getByRole('status')).toContainText('Stopped')
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+    await expect(page.getByRole('status')).toContainText('Stopped')
   })
 
   test('changes the tempo and remembers it after a reload', async ({ page }) => {
@@ -143,16 +218,13 @@ test.describe('Practice tools', () => {
     await mockApi(page)
     await page.goto('/tools')
 
-    const metronome = page.locator('.tool-card').filter({
-      has: page.getByRole('heading', { name: 'Metronome' }),
-    })
-    await metronome.getByRole('button', { name: 'Start' }).click()
-    await expect(metronome.locator('.beat-dot.active')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
 
-    await metronome.getByLabel('Beats per measure').selectOption('2')
+    await page.getByLabel('Beats per measure').selectOption('2')
 
-    await expect(metronome.locator('.beat-dot')).toHaveCount(2)
-    await expect(metronome.locator('.beat-dot.active')).toHaveCount(1)
+    await expect(page.locator('.beat-dot')).toHaveCount(2)
+    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
   })
 
   test('merges settings changed in two tabs', async ({ context }) => {
@@ -315,5 +387,100 @@ test.describe('Practice tools', () => {
     expect(settingsPut).not.toBeNull()
     expect(settingsPut).toHaveProperty('font', 'DejaVu')
     expect(settingsPut).not.toHaveProperty('transpose')
+  })
+
+  test('tunes an A4 and reports when it is in tune', async ({ page }) => {
+    await installFakeTuner(page, { frequency: 440 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tuner-note')).toHaveText('A4')
+    await expect(page.locator('.tuner-frequency')).toHaveText('440.0 Hz')
+    await expect(page.locator('.tuner-cents')).toHaveText('In tune')
+
+    await page.getByRole('button', { name: 'Stop tuner' }).click()
+    await expect(page.getByRole('button', { name: 'Start tuner' })).toBeVisible()
+  })
+
+  test('shows cents and highlights the nearest guitar string', async ({ page }) => {
+    await installFakeTuner(page, { frequency: 332 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByLabel('Instrument').selectOption('guitar')
+    await expect(page.locator('.tuner-string')).toHaveCount(6)
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tuner-note')).toHaveText('E4')
+    await expect(page.locator('.tuner-cents')).toContainText('+12')
+    await expect(page.locator('.tuner-string.active')).toHaveText('E4')
+
+    await page.evaluate(() => {
+      ;(
+        window as unknown as { __tunerState: { frequency: number } }
+      ).__tunerState.frequency = 440
+    })
+    await expect(page.locator('.tuner-note')).toHaveText('A4')
+    await expect(page.locator('.tuner-string.active')).toHaveCount(0)
+  })
+
+  test('honours the A4 reference', async ({ page }) => {
+    await installFakeTuner(page, { frequency: 442 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+    await expect(page.locator('.tuner-cents')).toContainText('+7')
+
+    const a4 = page.getByLabel('A4 reference')
+    await a4.evaluate((element) => {
+      const input = element as HTMLInputElement
+      input.value = '442'
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+    await expect(page.locator('.tuner-cents')).toHaveText('In tune')
+  })
+
+  test('reports denied microphone access', async ({ page }) => {
+    await installFakeTuner(page, { deny: true })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tool-error')).toContainText(
+      'Microphone access was denied',
+    )
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  })
+
+  test('shows a clear no-signal state', async ({ page }) => {
+    await installFakeTuner(page, { amplitude: 0 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tuner-waiting')).toHaveText('Listening… play a note')
+  })
+
+  test('shows the open strings for each instrument preset', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools')
+
+    const instrument = page.getByLabel('Instrument')
+    for (const [preset, count] of [
+      ['guitar', 6],
+      ['ukulele', 4],
+      ['mandolin', 4],
+      ['banjo', 5],
+    ] as const) {
+      await instrument.selectOption(preset)
+      await expect(page.locator('.tuner-string')).toHaveCount(count)
+    }
   })
 })
