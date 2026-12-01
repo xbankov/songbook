@@ -38,6 +38,15 @@ app.add_middleware(
 )
 
 
+def tab_upload_is_too_large(content_length: str | None) -> bool:
+    if content_length is None:
+        return False
+    if not content_length.isdigit():
+        return True
+    # Multipart boundaries add a little overhead beyond the 10 MB file cap.
+    return int(content_length) > MAX_TAB_BYTES + 1024 * 1024
+
+
 @app.middleware("http")
 async def guard_tab_upload(request: Request, call_next):
     """Reject tab uploads before FastAPI parses/spools the multipart body."""
@@ -60,10 +69,7 @@ async def guard_tab_upload(request: Request, call_next):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    length = request.headers.get("content-length")
-    if length is not None and (
-        not length.isdigit() or int(length) > MAX_TAB_BYTES + 1024 * 1024
-    ):
+    if tab_upload_is_too_large(request.headers.get("content-length")):
         return JSONResponse(
             {"detail": "That file is too large. The limit is 10 MB."},
             status_code=413,

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from app.database import get_db
-from app.main import app
+from app.main import MAX_TAB_BYTES, app, tab_upload_is_too_large
 from app.models.song import Song, SongTab
 from app.services.auth import create_access_token
 from fastapi.testclient import TestClient
@@ -288,3 +288,10 @@ def test_tab_upload_requires_auth_before_the_body_is_parsed():
     )
 
     assert response.status_code == 401
+
+
+def test_tab_upload_length_guard():
+    assert not tab_upload_is_too_large(None)
+    assert not tab_upload_is_too_large(str(MAX_TAB_BYTES + 100))
+    assert tab_upload_is_too_large(str(MAX_TAB_BYTES + 1024 * 1024 + 1))
+    assert tab_upload_is_too_large("not-a-number")
