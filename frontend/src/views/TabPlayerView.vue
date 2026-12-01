@@ -14,11 +14,14 @@ const error = ref('')
 const loading = ref(false)
 const hasScore = ref(false)
 const playerReady = ref(false)
+const playerTimedOut = ref(false)
 const playing = ref(false)
 const position = ref(0)
 const duration = ref(0)
 
 let api: alphaTab.AlphaTabApi | null = null
+let playerTimer: number | null = null
+let loadRequest = 0
 
 const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
 const positionLabel = computed(() => `${formatTime(position.value)} / ${formatTime(duration.value)}`)
@@ -47,6 +50,7 @@ function setError(message: string) {
 }
 
 async function handleFile(file: File) {
+  const requestId = ++loadRequest
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
   if (!ACCEPTED_EXTENSIONS.includes(extension)) {
     setError('Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).')
@@ -69,11 +73,15 @@ async function handleFile(file: File) {
 
   try {
     const data = await file.arrayBuffer()
-    if (!api.load(data)) {
+    if (requestId !== loadRequest || !api) return
+    const started = api.load(data, [0])
+    if (started === false) {
       setError('This file could not be read as a Guitar Pro tab.')
     }
   } catch {
-    setError('This file could not be read as a Guitar Pro tab.')
+    if (requestId === loadRequest) {
+      setError('This file could not be read as a Guitar Pro tab.')
+    }
   }
 }
 
@@ -95,8 +103,33 @@ function stop() {
   position.value = 0
 }
 
-onMounted(() => {
+function clearPlayerTimer() {
+  if (playerTimer !== null) {
+    window.clearTimeout(playerTimer)
+    playerTimer = null
+  }
+}
+
+function startPlayerTimer() {
+  clearPlayerTimer()
+  playerTimer = window.setTimeout(() => {
+    if (playerReady.value) return
+    playerTimedOut.value = true
+    setError(
+      'The soundfont is taking too long to load. Check your connection and retry.',
+    )
+  }, 15_000)
+}
+
+function createPlayer() {
   if (!scoreElement.value) return
+
+  clearPlayerTimer()
+  api?.destroy()
+  api = null
+  scoreElement.value.replaceChildren()
+  playerReady.value = false
+  playerTimedOut.value = false
 
   try {
     api = new alphaTab.AlphaTabApi(scoreElement.value, {
@@ -115,10 +148,19 @@ onMounted(() => {
       },
     })
 
+    startPlayerTimer()
+
     api.playerReady.on(() => {
       playerReady.value = true
+      clearPlayerTimer()
+      if (playerTimedOut.value) {
+        playerTimedOut.value = false
+        error.value = ''
+      }
     })
     api.player?.soundFontLoadFailed.on((soundFontError: Error) => {
+      playerTimedOut.value = true
+      clearPlayerTimer()
       setError(`Could not load the soundfont: ${soundFontError.message}`)
     })
     api.scoreLoaded.on((score) => {
@@ -151,9 +193,22 @@ onMounted(() => {
   } catch {
     setError('This browser could not start the tab player.')
   }
-})
+}
+
+function retryPlayer() {
+  playerTimedOut.value = false
+  playerReady.value = false
+  error.value = ''
+  resetScoreState()
+  fileName.value = ''
+  createPlayer()
+}
+
+onMounted(createPlayer)
 
 onBeforeUnmount(() => {
+  loadRequest += 1
+  clearPlayerTimer()
   api?.destroy()
   api = null
 })
@@ -194,6 +249,14 @@ onBeforeUnmount(() => {
       <p v-if="error" class="tool-error" role="alert">{{ error }}</p>
       <p v-else-if="loading" class="tool-status" role="status">Loading the tab…</p>
       <p v-else-if="!hasScore" class="tool-status">No file loaded yet.</p>
+      <button
+        v-if="playerTimedOut"
+        class="btn-secondary retry-btn"
+        type="button"
+        @click="retryPlayer"
+      >
+        Retry player
+      </button>
 
       <div v-if="hasScore" class="player">
         <div class="score-meta">
@@ -305,6 +368,9 @@ onBeforeUnmount(() => {
 .tool-error {
   color: var(--danger);
   font-size: 0.85rem;
+}
+.retry-btn {
+  margin-top: 0.5rem;
 }
 .tool-status,
 .player-hint {
