@@ -1,13 +1,16 @@
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
+import { DEFAULT_A4, detectPitch, frequencyToNote } from '../utils/tuner'
 
-import {
-  clampA4,
-  detectPitch,
-  frequencyToReading,
-  noteName,
-  TUNER_PRESETS,
-  type PitchReading,
-} from '../utils/tuner'
+export type TunerStatus =
+  | 'idle'
+  | 'requesting'
+  | 'listening'
+  | 'denied'
+  | 'unsupported'
+  | 'error'
+
+const ANALYSIS_MS = 50
+const SIGNAL_TIMEOUT_MS = 800
 
 type AudioContextConstructor = typeof AudioContext
 
@@ -19,181 +22,206 @@ function audioContextConstructor(): AudioContextConstructor | null {
   return window.AudioContext ?? windowWithWebkit.webkitAudioContext ?? null
 }
 
+function supportAvailable(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    audioContextConstructor() !== null
+  )
+}
+
+function permissionDenied(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name
+  return name === 'NotAllowedError' || name === 'SecurityError'
+}
+
 export function useTuner() {
-  const isListening = ref(false)
-  const reading = ref<PitchReading | null>(null)
+  const status = ref<TunerStatus>('idle')
   const error = ref('')
-  const a4 = ref(440)
-  const presetId = ref('guitar')
-  const isSupported = ref(
-    audioContextConstructor() !== null &&
-      typeof navigator !== 'undefined' &&
-      !!navigator.mediaDevices?.getUserMedia,
-  )
+  const frequency = ref<number | null>(null)
+  const note = ref('')
+  const cents = ref<number | null>(null)
+  const clarity = ref(0)
+  const hasSignal = ref(false)
+  const a4 = ref(DEFAULT_A4)
+  const isSupported = ref(supportAvailable())
 
-  const preset = computed(
-    () => TUNER_PRESETS.find((item) => item.id === presetId.value) ?? TUNER_PRESETS[0],
-  )
-  const note = computed(() => (reading.value ? noteName(reading.value) : ''))
-  const cents = computed(() => reading.value?.cents ?? 0)
-  const frequency = computed(() => reading.value?.frequency ?? 0)
-  const closestString = computed(() => {
-    if (!reading.value || !preset.value.notes.length) return ''
-    const target = note.value
-    let best = ''
-    let bestDistance = Number.POSITIVE_INFINITY
-    for (const candidate of preset.value.notes) {
-      const distance = Math.abs(noteToMidi(candidate) - noteToMidi(target))
-      if (distance < bestDistance) {
-        bestDistance = distance
-        best = candidate
-      }
-    }
-    return bestDistance <= 2 ? best : ''
-  })
-
-  let context: AudioContext | null = null
   let stream: MediaStream | null = null
+  let context: AudioContext | null = null
   let source: MediaStreamAudioSourceNode | null = null
   let analyser: AnalyserNode | null = null
   let buffer: Float32Array<ArrayBuffer> | null = null
-  let animation: number | null = null
+  let frame: number | null = null
   let lastAnalysis = 0
+  let lastSignal = 0
+  let recent: number[] = []
+  let startToken = 0
 
-  function cleanup() {
-    if (animation !== null) {
-      cancelAnimationFrame(animation)
-      animation = null
-    }
-    if (source) {
-      try {
-        source.disconnect()
-      } catch {
-        // Already disconnected.
-      }
-      source = null
-    }
-    if (stream) {
-      for (const track of stream.getTracks()) track.stop()
-      stream = null
-    }
-    analyser = null
-    buffer = null
-    lastAnalysis = 0
-    if (context) {
-      void context.close().catch(() => {})
-      context = null
-    }
-    isListening.value = false
-    reading.value = null
+  function setA4(value: number) {
+    const next = Number.isFinite(value)
+      ? Math.min(450, Math.max(430, Math.round(value * 2) / 2))
+      : DEFAULT_A4
+    a4.value = next
+    if (frequency.value !== null) updateNote(frequency.value)
   }
 
-  function loop(timestamp = performance.now()) {
-    if (!isListening.value || !analyser || !buffer || !context) return
-    // ~20 analyses per second is plenty for a tuner and keeps mobile CPUs cool.
-    if (timestamp - lastAnalysis >= 50) {
-      lastAnalysis = timestamp
-      analyser.getFloatTimeDomainData(buffer)
-      const detected = detectPitch(buffer, context.sampleRate)
-      reading.value = detected ? frequencyToReading(detected, a4.value) : null
+  function updateNote(value: number) {
+    const detected = frequencyToNote(value, a4.value)
+    frequency.value = value
+    note.value = detected.name
+    cents.value = detected.cents
+  }
+
+  function smooth(value: number): number {
+    recent.push(value)
+    if (recent.length > 3) recent.shift()
+    const sorted = [...recent].sort((left, right) => left - right)
+    return sorted[Math.floor(sorted.length / 2)]
+  }
+
+  function loop() {
+    frame = null
+    if (status.value !== 'listening' || !analyser || !context || !buffer) return
+    const now = performance.now()
+    if (now - lastAnalysis >= ANALYSIS_MS) {
+      lastAnalysis = now
+      try {
+        analyser.getFloatTimeDomainData(buffer)
+        const pitch = detectPitch(buffer, context.sampleRate)
+        if (pitch) {
+          lastSignal = now
+          hasSignal.value = true
+          clarity.value = pitch.clarity
+          updateNote(smooth(pitch.frequency))
+        } else if (now - lastSignal > SIGNAL_TIMEOUT_MS) {
+          hasSignal.value = false
+          frequency.value = null
+          note.value = ''
+          cents.value = null
+          clarity.value = 0
+          recent = []
+        }
+      } catch {
+        error.value = 'The microphone stopped responding. Press Start again.'
+        stop()
+        status.value = 'error'
+        return
+      }
     }
-    animation = requestAnimationFrame(loop)
+    frame = requestAnimationFrame(loop)
   }
 
   async function start() {
+    if (status.value === 'requesting' || status.value === 'listening') return
     error.value = ''
-    if (!isSupported.value) {
-      error.value = 'This browser does not support microphone pitch detection.'
+    if (!supportAvailable()) {
+      isSupported.value = false
+      status.value = 'unsupported'
       return
     }
-    if (isListening.value) return
+    status.value = 'requesting'
+    const token = ++startToken
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      })
+    } catch (err) {
+      status.value = permissionDenied(err) ? 'denied' : 'error'
+      error.value = permissionDenied(err)
+        ? 'Microphone access was denied. Allow it in your browser settings and try again.'
+        : 'Could not start the microphone. Check that a microphone is connected and try again.'
+      return
+    }
+    if (token !== startToken) {
+      for (const track of stream.getTracks()) track.stop()
+      stream = null
+      return
+    }
 
     try {
       const Constructor = audioContextConstructor()
-      if (!Constructor) {
-        error.value = 'This browser does not support the Web Audio API.'
+      if (!Constructor) throw new Error('Web Audio is unavailable')
+      context = new Constructor()
+      if (context.state === 'suspended') await context.resume()
+      if (token !== startToken) {
+        stop()
         return
       }
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      context = new Constructor()
-      await context.resume()
       source = context.createMediaStreamSource(stream)
       analyser = context.createAnalyser()
       analyser.fftSize = 2048
       source.connect(analyser)
       buffer = new Float32Array(analyser.fftSize)
-      isListening.value = true
-      animation = requestAnimationFrame(loop)
-    } catch (e: unknown) {
-      cleanup()
-      const name = e instanceof DOMException ? e.name : ''
+      recent = []
+      lastAnalysis = 0
+      lastSignal = performance.now()
+      hasSignal.value = false
+      frequency.value = null
+      note.value = ''
+      cents.value = null
+      clarity.value = 0
+      status.value = 'listening'
+      frame = requestAnimationFrame(loop)
+    } catch (err) {
+      stop()
+      status.value = 'error'
       error.value =
-        name === 'NotAllowedError' || name === 'SecurityError'
-          ? 'Microphone permission was denied. Allow it in the browser and try again.'
-          : 'Could not access the microphone.'
+        err instanceof Error
+          ? err.message
+          : 'Could not start the microphone. Try again.'
     }
   }
 
   function stop() {
-    cleanup()
-  }
-
-  function toggle() {
-    if (isListening.value) stop()
-    else void start()
-  }
-
-  function setA4(value: number) {
-    a4.value = clampA4(value)
-  }
-
-  function setPreset(value: string) {
-    if (TUNER_PRESETS.some((item) => item.id === value)) presetId.value = value
+    startToken += 1
+    if (frame !== null) {
+      cancelAnimationFrame(frame)
+      frame = null
+    }
+    if (source) {
+      source.disconnect()
+      source = null
+    }
+    if (analyser) {
+      analyser.disconnect()
+      analyser = null
+    }
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop()
+      stream = null
+    }
+    if (context) {
+      void context.close()
+      context = null
+    }
+    buffer = null
+    recent = []
+    hasSignal.value = false
+    frequency.value = null
+    note.value = ''
+    cents.value = null
+    clarity.value = 0
+    status.value = 'idle'
   }
 
   onBeforeUnmount(stop)
 
   return {
-    isListening,
-    reading,
+    status,
     error,
-    a4,
-    presetId,
-    preset,
+    frequency,
     note,
     cents,
-    frequency,
-    closestString,
+    clarity,
+    hasSignal,
+    a4,
     isSupported,
+    setA4,
     start,
     stop,
-    toggle,
-    setA4,
-    setPreset,
   }
-}
-
-function noteToMidi(note: string): number {
-  const match = /^([A-G][#b]?)(-?\d+)$/.exec(note)
-  if (!match) return 0
-  const names: Record<string, number> = {
-    C: 0,
-    'C#': 1,
-    Db: 1,
-    D: 2,
-    'D#': 3,
-    Eb: 3,
-    E: 4,
-    F: 5,
-    'F#': 6,
-    Gb: 6,
-    G: 7,
-    'G#': 8,
-    Ab: 8,
-    A: 9,
-    'A#': 10,
-    Bb: 10,
-    B: 11,
-  }
-  return (Number(match[2]) + 1) * 12 + (names[match[1]] ?? 0)
 }

@@ -1,132 +1,177 @@
-export const NOTE_NAMES = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B',
-] as const
-
-export interface PitchReading {
+export interface Pitch {
   frequency: number
+  clarity: number
+}
+
+export interface DetectedNote {
   name: string
+  pitchClass: string
   octave: number
   cents: number
-  targetFrequency: number
+  target: number
 }
 
 export interface TunerPreset {
   id: string
-  name: string
+  label: string
   notes: string[]
 }
 
+export const MIN_FREQUENCY = 50
+export const MAX_FREQUENCY = 1200
+export const DEFAULT_A4 = 440
+const YIN_THRESHOLD = 0.2
+const MIN_RMS = 0.01
+const MIN_CLARITY = 0.5
+const MAX_STRING_OFFSET = 100
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const PITCH_CLASS: Record<string, number> = {
+  C: 0,
+  'C#': 1,
+  Db: 1,
+  D: 2,
+  'D#': 3,
+  Eb: 3,
+  E: 4,
+  F: 5,
+  'F#': 6,
+  Gb: 6,
+  G: 7,
+  'G#': 8,
+  Ab: 8,
+  A: 9,
+  'A#': 10,
+  Bb: 10,
+  B: 11,
+}
+
 export const TUNER_PRESETS: TunerPreset[] = [
-  { id: 'chromatic', name: 'Chromatic', notes: [] },
-  { id: 'guitar', name: 'Guitar', notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
-  { id: 'ukulele', name: 'Ukulele', notes: ['G4', 'C4', 'E4', 'A4'] },
-  { id: 'mandolin', name: 'Mandolin', notes: ['G3', 'D4', 'A4', 'E5'] },
-  { id: 'banjo', name: 'Banjo', notes: ['G4', 'D3', 'G3', 'B3', 'D4'] },
+  { id: 'chromatic', label: 'Chromatic', notes: [] },
+  { id: 'guitar', label: 'Guitar', notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
+  { id: 'ukulele', label: 'Ukulele', notes: ['G4', 'C4', 'E4', 'A4'] },
+  { id: 'mandolin', label: 'Mandolin', notes: ['G3', 'D4', 'A4', 'E5'] },
+  { id: 'banjo', label: 'Banjo', notes: ['G4', 'D3', 'G3', 'B3', 'D4'] },
 ]
 
-export function clampA4(value: number): number {
-  if (!Number.isFinite(value)) return 440
-  return Math.min(450, Math.max(430, Math.round(value)))
-}
-
 /**
- * YIN pitch detector for a monophonic instrument.
- * Returns null for silence or a pitch outside the supported 60–1000 Hz range.
+ * Detect the fundamental with the YIN cumulative-mean normalized difference.
+ * Returns null for silence, noise, or a pitch outside the tuner range.
  */
 export function detectPitch(
-  buffer: Float32Array,
+  buffer: Float32Array<ArrayBufferLike>,
   sampleRate: number,
-): number | null {
-  const size = buffer.length
-  if (size < 32 || !Number.isFinite(sampleRate) || sampleRate <= 0) return null
+): Pitch | null {
+  const length = buffer.length
+  if (!length || !sampleRate) return null
 
   let mean = 0
-  for (let index = 0; index < size; index += 1) mean += buffer[index]
-  mean /= size
+  for (let index = 0; index < length; index += 1) mean += buffer[index]
+  mean /= length
 
-  let energy = 0
-  for (let index = 0; index < size; index += 1) {
+  let sumSquares = 0
+  const centered = new Float32Array(length)
+  for (let index = 0; index < length; index += 1) {
     const value = buffer[index] - mean
-    energy += value * value
+    centered[index] = value
+    sumSquares += value * value
   }
-  if (Math.sqrt(energy / size) < 0.01) return null
+  const rms = Math.sqrt(sumSquares / length)
+  if (rms < MIN_RMS) return null
 
-  const minLag = Math.max(2, Math.floor(sampleRate / 1000))
-  const maxLag = Math.min(Math.floor(sampleRate / 60), Math.floor(size / 2))
-  if (maxLag <= minLag) return null
+  const maxTau = Math.min(
+    Math.floor(length / 2),
+    Math.floor(sampleRate / MIN_FREQUENCY),
+  )
+  const minTau = Math.max(2, Math.floor(sampleRate / MAX_FREQUENCY))
+  if (maxTau <= minTau) return null
 
-  const difference = new Float32Array(maxLag + 1)
-  for (let lag = 1; lag <= maxLag; lag += 1) {
-    let total = 0
-    for (let index = 0; index < size - lag; index += 1) {
-      const delta = buffer[index] - mean - (buffer[index + lag] - mean)
-      total += delta * delta
+  const yin = new Float32Array(maxTau + 1)
+  for (let tau = 1; tau <= maxTau; tau += 1) {
+    let difference = 0
+    for (let index = 0; index < length - tau; index += 1) {
+      const delta = centered[index] - centered[index + tau]
+      difference += delta * delta
     }
-    difference[lag] = total
+    yin[tau] = difference
   }
 
-  const cumulative = new Float32Array(maxLag + 1)
-  cumulative[0] = 1
-  let running = 0
-  for (let lag = 1; lag <= maxLag; lag += 1) {
-    running += difference[lag]
-    cumulative[lag] = running === 0 ? 1 : (difference[lag] * lag) / running
+  yin[0] = 1
+  let runningSum = 0
+  for (let tau = 1; tau <= maxTau; tau += 1) {
+    runningSum += yin[tau]
+    yin[tau] = (yin[tau] * tau) / (runningSum || 1)
   }
 
-  let lag = minLag
-  while (lag <= maxLag) {
-    if (cumulative[lag] < 0.15) {
-      while (lag + 1 <= maxLag && cumulative[lag + 1] < cumulative[lag]) {
-        lag += 1
-      }
+  let tauEstimate = -1
+  for (let tau = minTau; tau <= maxTau; tau += 1) {
+    if (yin[tau] < YIN_THRESHOLD) {
+      while (tau + 1 <= maxTau && yin[tau + 1] < yin[tau]) tau += 1
+      tauEstimate = tau
       break
     }
-    lag += 1
   }
-  if (lag > maxLag) return null
+  if (tauEstimate === -1) return null
 
-  const left = cumulative[lag - 1]
-  const centre = cumulative[lag]
-  const right = cumulative[lag + 1] ?? centre
-  const denominator = 2 * (2 * centre - left - right)
-  const shift = denominator === 0 ? 0 : (right - left) / denominator
-  const frequency = sampleRate / (lag + shift)
-
-  if (!Number.isFinite(frequency) || frequency < 60 || frequency > 1000) {
+  const s0 = yin[tauEstimate - 1] ?? yin[tauEstimate]
+  const s1 = yin[tauEstimate]
+  const s2 = yin[tauEstimate + 1] ?? s1
+  const denominator = 2 * (s0 - 2 * s1 + s2)
+  const shift = denominator === 0 ? 0 : (s0 - s2) / denominator
+  const tau = tauEstimate + Math.max(-1, Math.min(1, shift))
+  const frequency = sampleRate / tau
+  const clarity = Math.max(0, Math.min(1, 1 - s1))
+  if (
+    frequency < MIN_FREQUENCY ||
+    frequency > MAX_FREQUENCY ||
+    clarity < MIN_CLARITY
+  ) {
     return null
   }
-  return frequency
+  return { frequency, clarity }
 }
 
-export function frequencyToReading(
-  frequency: number,
-  a4 = 440,
-): PitchReading {
+export function frequencyToNote(frequency: number, a4 = DEFAULT_A4): DetectedNote {
   const midi = 69 + 12 * Math.log2(frequency / a4)
-  const nearest = Math.round(midi)
-  const cents = Math.round((midi - nearest) * 100)
-  const name = NOTE_NAMES[((nearest % 12) + 12) % 12]
-  const octave = Math.floor(nearest / 12) - 1
-  const targetFrequency = a4 * 2 ** ((nearest - 69) / 12)
-  return { frequency, name, octave, cents, targetFrequency }
+  const rounded = Math.round(midi)
+  const target = a4 * 2 ** ((rounded - 69) / 12)
+  const cents = 1200 * Math.log2(frequency / target)
+  const pitchClass = NOTE_NAMES[((rounded % 12) + 12) % 12]
+  const octave = Math.floor(rounded / 12) - 1
+  return {
+    name: `${pitchClass}${octave}`,
+    pitchClass,
+    octave,
+    cents,
+    target,
+  }
 }
 
-export function noteName(reading: PitchReading): string {
-  return `${reading.name}${reading.octave}`
+export function noteToFrequency(note: string, a4 = DEFAULT_A4): number {
+  const match = note.match(/^([A-G][#b]?)(-?\d+)$/)
+  if (!match) return 0
+  const pitchClass = PITCH_CLASS[match[1]]
+  if (pitchClass === undefined) return 0
+  const octave = Number(match[2])
+  const midi = (octave + 1) * 12 + pitchClass
+  return a4 * 2 ** ((midi - 69) / 12)
 }
 
-export function formatCents(cents: number): string {
-  if (cents === 0) return '0¢'
-  return `${cents > 0 ? '+' : ''}${cents}¢`
+export function nearestString(
+  frequency: number | null,
+  notes: string[],
+  a4 = DEFAULT_A4,
+): string | null {
+  if (frequency === null || !notes.length) return null
+  let best: string | null = null
+  let bestCents = Infinity
+  for (const note of notes) {
+    const target = noteToFrequency(note, a4)
+    if (!target) continue
+    const cents = Math.abs(1200 * Math.log2(frequency / target))
+    if (cents < bestCents) {
+      bestCents = cents
+      best = note
+    }
+  }
+  return bestCents <= MAX_STRING_OFFSET ? best : null
 }

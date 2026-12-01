@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import CircleOfFifths from '../components/CircleOfFifths.vue'
+import Tuner from '../components/Tuner.vue'
 import { useMetronome } from '../composables/useMetronome'
 import { useTuner } from '../composables/useTuner'
 import { MAX_BEATS, MAX_BPM, MIN_BEATS, MIN_BPM } from '../utils/metronome'
@@ -168,6 +169,8 @@ const a4Input = computed({
         }}
       </p>
     </section>
+
+    <Tuner />
 
     <section class="tool-card" aria-labelledby="tab-player-title">
       <div class="tool-heading">
