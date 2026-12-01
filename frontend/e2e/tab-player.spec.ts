@@ -26,6 +26,23 @@ test.describe('Guitar Pro tab player', () => {
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
   })
 
+  test('switches tracks and seeks', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Guitar Pro file').setInputFiles('e2e/fixtures/two-track-study.gp')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({
+      timeout: 20_000,
+    })
+
+    const track = page.getByLabel('Track')
+    await expect(track).toHaveValue('0')
+    await track.selectOption('1')
+
+    await expect(page.locator('.score-meta')).toContainText('Bass (track 2 of 2)')
+    await page.getByLabel('Seek').fill('1000')
+    await expect(page.getByLabel('Seek')).toHaveValue('1000')
+  })
+
   test('changes playback speed, volume and looping', async ({ page }) => {
     await mockApi(page)
     await page.goto('/tools/tab-player')
