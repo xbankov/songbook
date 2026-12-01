@@ -24,6 +24,7 @@ from fastapi import (
 )
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 router = APIRouter(prefix="/api/songs/{song_id}/tabs", tags=["tabs"])
 
@@ -43,10 +44,17 @@ async def _require_song(
         )
 
 
-async def _get_tab(db: AsyncSession, song_id: uuid.UUID, tab_id: uuid.UUID) -> SongTab:
-    result = await db.execute(
-        select(SongTab).where(SongTab.song_id == song_id, SongTab.id == tab_id)
-    )
+async def _get_tab(
+    db: AsyncSession,
+    song_id: uuid.UUID,
+    tab_id: uuid.UUID,
+    *,
+    include_content: bool = False,
+) -> SongTab:
+    query = select(SongTab).where(SongTab.song_id == song_id, SongTab.id == tab_id)
+    if not include_content:
+        query = query.options(defer(SongTab.content))
+    result = await db.execute(query)
     tab = result.scalar_one_or_none()
     if tab is None:
         raise HTTPException(
@@ -61,6 +69,7 @@ async def list_tabs(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(SongTab)
         .where(SongTab.song_id == song_id)
+        .options(defer(SongTab.content))
         .order_by(
             SongTab.is_default.desc(),
             SongTab.created_at.asc(),
@@ -79,6 +88,11 @@ async def upload_tab(
     await _require_song(db, song_id, lock=True)
 
     original_name = os.path.basename((file.filename or "").strip()) or "tab.gp"
+    if "\x00" in original_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The file name contains invalid characters.",
+        )
     if len(original_name) > 512:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -179,6 +193,7 @@ async def delete_tab(
         result = await db.execute(
             select(SongTab)
             .where(SongTab.song_id == song_id)
+            .options(defer(SongTab.content))
             .order_by(SongTab.created_at.asc(), SongTab.id.asc())
             .limit(1)
         )
@@ -196,7 +211,7 @@ async def download_tab(
     tab_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    tab = await _get_tab(db, song_id, tab_id)
+    tab = await _get_tab(db, song_id, tab_id, include_content=True)
     return Response(
         content=tab.content,
         media_type="application/octet-stream",
