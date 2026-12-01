@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import CircleOfFifths from '../components/CircleOfFifths.vue'
 import { useMetronome } from '../composables/useMetronome'
 import { MAX_BEATS, MAX_BPM, MIN_BEATS, MIN_BPM } from '../utils/metronome'
 
@@ -158,6 +159,8 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
       </p>
       <router-link class="btn-primary tool-link" to="/tools/tab-player">Open tab player</router-link>
     </section>
+
+    <CircleOfFifths />
   </section>
 </template>
 
