@@ -37,6 +37,7 @@ test.describe('Song Guitar Pro tabs', () => {
     await page.getByRole('link', { name: 'Play' }).click()
 
     await expect(page).toHaveURL(/\/tools\/tab-player\?song=/)
+    await expect(page.locator('.tool-badge')).toHaveText('Private')
     await expect(page.locator('.score-meta strong')).toHaveText('Open String Study', {
       timeout: 20_000,
     })
