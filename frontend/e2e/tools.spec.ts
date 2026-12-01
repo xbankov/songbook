@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { mockApi } from './fixtures'
+import { mockApi, settings } from './fixtures'
 
 /** A deterministic Web Audio stub: the tests only assert visible UI state. */
 async function installFakeAudio(page: Page) {
@@ -189,5 +189,71 @@ test.describe('Practice tools', () => {
     await bpm.blur()
 
     await expect(page.getByRole('status')).toContainText('could not be saved')
+  })
+
+  test('selects a key and shows its relative key and degrees', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await expect(page.getByRole('heading', { name: 'Circle of fifths' })).toBeVisible()
+    await expect(page.locator('.circle-details h3')).toContainText('C')
+
+    await page.getByRole('button', { name: 'Select D', exact: true }).click()
+
+    await expect(page.locator('.circle-details h3')).toContainText('D')
+    await expect(page.locator('.key-facts')).toContainText('Relative: Bm')
+    await expect(page.locator('.key-facts')).toContainText('2 sharps')
+    await expect(page.locator('.degree')).toHaveCount(7)
+    await expect(page.locator('.degree').filter({ hasText: 'F#m' })).toHaveCount(1)
+    await expect(page.locator('.ring-minor .segment.relative')).toContainText('Bm')
+    await expect(page.getByRole('link', { name: 'Open songs' })).toHaveAttribute(
+      'href',
+      '/songs',
+    )
+  })
+
+  test('selects a minor key with the keyboard', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools')
+
+    const bMinor = page.getByRole('button', { name: 'Select Bm', exact: true })
+    await bMinor.focus()
+    await page.keyboard.press('Enter')
+
+    await expect(page.locator('.circle-details h3')).toContainText('Bm')
+    await expect(page.locator('.key-facts')).toContainText('Relative: D')
+    await expect(page.locator('.key-facts')).toContainText('2 sharps')
+    await expect(page.locator('.degree').filter({ hasText: 'C#dim' })).toHaveCount(1)
+    await expect(page.locator('.ring-major .segment.relative')).toContainText('D')
+  })
+
+  test('applies the circle interval to the global transpose', async ({ page }) => {
+    await mockApi(page)
+    let saved: number | null = null
+    await page.route('**/api/settings', async (route) => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as { transpose?: number }
+        saved = body.transpose ?? null
+        return route.fulfill({ json: { ...settings, ...body } })
+      }
+      return route.fulfill({ json: settings })
+    })
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Select D', exact: true }).click()
+    await page.getByLabel('Transpose to').selectOption('A')
+
+    await expect(page.locator('.interval-text')).toContainText('+7')
+    await expect(page.locator('.interval-text')).toContainText('-5')
+
+    await page.getByRole('button', { name: 'Set global transpose' }).click()
+
+    await expect(page.locator('.helper-notice')).toContainText('-5')
+    expect(saved).toBe(-5)
+
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+
+    await expect(page.locator('.helper-notice')).toContainText('reset to 0')
+    expect(saved).toBe(0)
   })
 })

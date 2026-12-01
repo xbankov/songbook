@@ -233,9 +233,8 @@ The issue itself recommends starting only after the Alembic baseline (#69).
 **Remaining in this phase:** #21 (recordings/attachments), the large item.
 The #140/#141/#142/#144 follow-ups are done.
 
-**Standalone track — #159 Practice toolbox:** the metronome is done (`/tools`:
-Web Audio look-ahead scheduler, tap tempo, accent/beats, persisted settings);
-the tuner and circle of fifths remain. The Guitar Pro tab player (#182) has a
+**Standalone track — #159 Practice toolbox:** the metronome and circle of fifths
+are done (`/tools`); the tuner remains. The Guitar Pro tab player (#182) has a
 local-only first slice at `/tools/tab-player`: alphaTab renders GP3–GP8 and
 plays the first track with the bundled Sonivox soundfont. It does not store
 tabs on a song yet; that is the next slice.
@@ -668,3 +667,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-30 | #28 dropped: no Git import/export. ChordPro export is a portable song export; full backups stay with the database dump/restore |
 | 2026-11-30 | #159 metronome done: `/tools` with a Web Audio look-ahead scheduler, tap tempo, accent/beats, visual pulse, and localStorage settings; tuner and circle of fifths remain |
 | 2026-12-01 | #182 first slice: `/tools/tab-player` uses alphaTab to render GP3–GP8 and play the first track with the bundled Sonivox soundfont; linked from Tools; per-song tabs remain |
+| 2026-12-01 | #159 circle of fifths done: interactive SVG with major/minor keys, relative keys, signatures, diatonic degrees, keyboard selection, and a global-transpose helper; the tuner remains |
