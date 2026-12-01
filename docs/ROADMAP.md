@@ -110,7 +110,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Library pagination (#27) | Done |
 | Version rows + list/get APIs (#45) | Done — history + restore; authors/forks/favourites/permalink split to #88 |
 | Audio record/upload/playback (#42) | Partial — no record mode/privacy |
-| Practice tools (#159, #182) | Metronome done. Guitar Pro tabs can be attached to a song (authenticated API, `bytea` storage) and played locally at `/tools/tab-player` with the bundled Sonivox soundfont. Song-page UI, track controls, and the tuner/circle of fifths remain |
+| Practice tools (#159, #182) | Metronome and circle of fifths done. Guitar Pro tabs are stored per song and listed/played from the song page; the player renders the first track at `/tools/tab-player` with the bundled Sonivox soundfont. Track controls and the tuner remain |
 | YouTube link (#25) | Done — one link per song in song metadata (no new version); the privacy-enhanced player loads only on request |
 | Tags model + API filter (#26) | Done — tag-based difficulty/genre filters, alphabet, badges |
 | Auth (#68) | Done — every router except `auth` depends on `require_auth`. Public by design: `/api/health`, `/api/auth/login`, and the API docs (`/api/docs`, `/api/openapi.json`); new routes on the `auth` router are public unless they add `require_auth` themselves |
@@ -234,11 +234,10 @@ The issue itself recommends starting only after the Alembic baseline (#69).
 The #140/#141/#142/#144 follow-ups are done.
 
 **Standalone track — #159 Practice toolbox:** the metronome and circle of fifths
-are done (`/tools`); the tuner remains. The Guitar Pro tab player (#182) has a
-local player at `/tools/tab-player`; alphaTab renders GP3–GP8 and plays the
-first track with the bundled Sonivox soundfont. Tabs are stored per song in
-Postgres (`bytea`), so database backups include them; the song-page UI is the
-next slice.
+are done (`/tools`); the tuner remains. Guitar Pro tabs (#182) are stored per
+song in Postgres (`bytea`, so backups include them), listed/uploaded from the
+song page, and played at `/tools/tab-player`; alphaTab renders GP3–GP8 and plays
+the first track with the bundled Sonivox soundfont. Track controls remain.
 
 ### Phase 5 — Mobile offline (single-user)
 
@@ -673,3 +672,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-12-01 | #182 first slice: `/tools/tab-player` uses alphaTab to render GP3–GP8 and play the first track with the bundled Sonivox soundfont; linked from Tools; per-song tabs remain |
 | 2026-12-01 | #159 circle of fifths done: interactive SVG with major/minor keys, relative keys, signatures, diatonic degrees, keyboard selection, and a global-transpose helper; the tuner remains |
 | 2026-12-01 | #182 storage API: `song_tabs` table, authenticated upload/list/default/delete/download routes, checksum dedupe, 10 MB cap, bytea storage for backup safety; song-page UI remains |
+| 2026-12-01 | #182 song-page tabs: upload/list/default/delete/download and play a stored tab; the player reloads the stored tab on retry and shows private-library copy; track controls remain |
