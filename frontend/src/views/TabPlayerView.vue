@@ -30,6 +30,9 @@ const looping = ref(false)
 const appliedSpeed = ref(1)
 const appliedVolume = ref(0.8)
 const appliedLooping = ref(false)
+const tracks = ref<{ index: number; name: string }[]>([])
+const selectedTrack = ref(0)
+let loadedScore: alphaTab.model.Score | null = null
 
 let api: alphaTab.AlphaTabApi | null = null
 let playerTimer: number | null = null
@@ -54,6 +57,9 @@ function resetScoreState() {
   scoreTitle.value = ''
   scoreArtist.value = ''
   trackLabel.value = ''
+  tracks.value = []
+  selectedTrack.value = 0
+  loadedScore = null
 }
 
 function setError(message: string) {
@@ -149,6 +155,33 @@ function stop() {
   position.value = 0
 }
 
+function applyTrackSelection(index: number) {
+  if (!api || !loadedScore) return
+  const selected = loadedScore.tracks[index]
+  if (!selected) return
+  loadedScore.tracks.forEach((track, trackIndex) => {
+    api?.changeTrackMute([track], trackIndex !== index)
+  })
+  trackLabel.value =
+    loadedScore.tracks.length > 1
+      ? `${selected.name} (track ${index + 1} of ${loadedScore.tracks.length})`
+      : selected.name
+}
+
+function selectTrack(index: number) {
+  if (!api || !loadedScore) return
+  const track = loadedScore.tracks[index]
+  if (!track) return
+  selectedTrack.value = index
+  api.renderTracks([track])
+  applyTrackSelection(index)
+}
+
+function seek() {
+  if (!api || !duration.value) return
+  api.timePosition = position.value
+}
+
 function applyPlaybackSettings() {
   if (!api) return
   api.playbackSpeed = playbackSpeed.value
@@ -227,12 +260,13 @@ function createPlayer() {
       hasScore.value = true
       scoreTitle.value = score.title || ''
       scoreArtist.value = score.artist || ''
-      const firstTrack = score.tracks[0]
-      trackLabel.value = firstTrack
-        ? score.tracks.length > 1
-          ? `${firstTrack.name} (first of ${score.tracks.length} tracks)`
-          : firstTrack.name
-        : ''
+      loadedScore = score
+      tracks.value = score.tracks.map((track, index) => ({
+        index,
+        name: track.name || `Track ${index + 1}`,
+      }))
+      selectedTrack.value = 0
+      applyTrackSelection(0)
     })
     api.playerStateChanged.on((args) => {
       playing.value = args.state === alphaTab.synth.PlayerState.Playing
@@ -370,6 +404,33 @@ onBeforeUnmount(() => {
           :data-volume="appliedVolume.toFixed(2)"
           :data-loop="String(appliedLooping)"
         >
+          <label v-if="tracks.length > 1" class="setting">
+            <span>Track</span>
+            <select
+              v-model.number="selectedTrack"
+              class="track-select"
+              aria-label="Track"
+              @change="selectTrack(selectedTrack)"
+            >
+              <option v-for="track in tracks" :key="track.index" :value="track.index">
+                {{ track.name }}
+              </option>
+            </select>
+          </label>
+          <label class="setting">
+            <span>Seek</span>
+            <input
+              v-model.number="position"
+              type="range"
+              min="0"
+              :max="duration || 0"
+              step="100"
+              :disabled="!duration"
+              aria-label="Seek"
+              @input="seek"
+            />
+            <span class="setting-value">{{ positionLabel }}</span>
+          </label>
           <label class="setting">
             <span>Speed</span>
             <input
@@ -551,6 +612,14 @@ onBeforeUnmount(() => {
 }
 .setting-check input {
   accent-color: var(--accent);
+}
+.track-select {
+  padding: 0.2rem 0.35rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.8rem;
 }
 .btn-primary,
 .btn-secondary {
