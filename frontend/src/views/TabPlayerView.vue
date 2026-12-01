@@ -27,6 +27,9 @@ const storedSource = ref(false)
 const playbackSpeed = ref(1)
 const masterVolume = ref(0.8)
 const looping = ref(false)
+const appliedSpeed = ref(1)
+const appliedVolume = ref(0.8)
+const appliedLooping = ref(false)
 
 let api: alphaTab.AlphaTabApi | null = null
 let playerTimer: number | null = null
@@ -151,6 +154,10 @@ function applyPlaybackSettings() {
   api.playbackSpeed = playbackSpeed.value
   api.masterVolume = masterVolume.value
   api.isLooping = looping.value
+  // Read back what alphaTab accepted; the e2e test checks these values.
+  appliedSpeed.value = api.playbackSpeed
+  appliedVolume.value = api.masterVolume
+  appliedLooping.value = api.isLooping
 }
 
 function clearPlayerTimer() {
@@ -357,7 +364,12 @@ onBeforeUnmount(() => {
           <span class="player-time">{{ positionLabel }}</span>
           <span v-if="!playerReady" class="player-hint" role="status">Loading the soundfont…</span>
         </div>
-        <div class="playback-settings">
+        <div
+          class="playback-settings"
+          :data-speed="appliedSpeed.toFixed(2)"
+          :data-volume="appliedVolume.toFixed(2)"
+          :data-loop="String(appliedLooping)"
+        >
           <label class="setting">
             <span>Speed</span>
             <input

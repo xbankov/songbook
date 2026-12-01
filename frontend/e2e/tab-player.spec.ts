@@ -34,16 +34,20 @@ test.describe('Guitar Pro tab player', () => {
       timeout: 20_000,
     })
 
+    const settings = page.locator('.playback-settings')
     await page.getByLabel('Playback speed').fill('1.25')
     await expect(page.getByText('125%')).toBeVisible()
+    await expect(settings).toHaveAttribute('data-speed', '1.25')
 
     await page.getByLabel('Master volume').fill('0.5')
     await expect(page.getByText('50%')).toBeVisible()
+    await expect(settings).toHaveAttribute('data-volume', '0.50')
 
     const loop = page.getByLabel('Loop')
     await expect(loop).not.toBeChecked()
     await loop.check()
     await expect(loop).toBeChecked()
+    await expect(settings).toHaveAttribute('data-loop', 'true')
   })
 
   test('rejects a file that is not a Guitar Pro tab', async ({ page }) => {
