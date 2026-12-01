@@ -177,3 +177,38 @@ def test_concurrent_migrations_are_serialised(clean_db):
             future.result()
 
     assert _run(_current_revision) == _head()
+
+
+@needs_postgres
+def test_song_tab_cascade_on_song_delete(clean_db):
+    upgrade_database(DATABASE_URL)
+    song_id = uuid4()
+    tab_id = uuid4()
+
+    def scenario(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                "version, created_at, updated_at) VALUES (:song_id, 'Song', "
+                "'Artist', 0, '[G]la', '{}'::jsonb, 1, now(), now())"
+            ),
+            {"song_id": song_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO song_tabs (id, song_id, filename, format, size, "
+                "checksum, content, is_default, created_at) VALUES "
+                "(:tab_id, :song_id, 'riff.gp5', 'gp5', 7, 'checksum', "
+                ":content, true, now())"
+            ),
+            {"tab_id": tab_id, "song_id": song_id, "content": b"GP5data"},
+        )
+        connection.execute(
+            text("DELETE FROM songs WHERE id = :song_id"), {"song_id": song_id}
+        )
+        return connection.execute(
+            text("SELECT count(*) FROM song_tabs WHERE song_id = :song_id"),
+            {"song_id": song_id},
+        ).scalar()
+
+    assert _run(scenario) == 0
