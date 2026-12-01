@@ -110,7 +110,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Library pagination (#27) | Done |
 | Version rows + list/get APIs (#45) | Done — history + restore; authors/forks/favourites/permalink split to #88 |
 | Audio record/upload/playback (#42) | Partial — no record mode/privacy |
-| Practice tools (#159, #182) | Metronome and circle of fifths done. Guitar Pro tabs are stored per song and listed/played from the song page; the player supports track selection, per-track mute/solo, seek, speed, volume, and looping. The tuner remains |
+| Practice tools (#159, #182) | Metronome, chromatic tuner, and circle of fifths done. Guitar Pro tabs are stored per song and listed/played from the song page; the player supports track selection, per-track mute/solo, seek, speed, volume, and looping |
 | YouTube link (#25) | Done — one link per song in song metadata (no new version); the privacy-enhanced player loads only on request |
 | Tags model + API filter (#26) | Done — tag-based difficulty/genre filters, alphabet, badges |
 | Auth (#68) | Done — every router except `auth` depends on `require_auth`. Public by design: `/api/health`, `/api/auth/login`, and the API docs (`/api/docs`, `/api/openapi.json`); new routes on the `auth` router are public unless they add `require_auth` themselves |
@@ -233,11 +233,11 @@ The issue itself recommends starting only after the Alembic baseline (#69).
 **Remaining in this phase:** #21 (recordings/attachments), the large item.
 The #140/#141/#142/#144 follow-ups are done.
 
-**Standalone track — #159 Practice toolbox:** the metronome and circle of fifths
-are done (`/tools`); the tuner remains. Guitar Pro tabs (#182) are stored per
-song in Postgres (`bytea`, so backups include them), listed/uploaded from the
-song page, and played at `/tools/tab-player`; alphaTab renders GP3–GP8, selects
-tracks, and plays with the bundled Sonivox soundfont. The tuner remains.
+**Standalone track — #159 Practice toolbox:** the metronome, tuner, and circle
+of fifths are done (`/tools`). Guitar Pro tabs (#182) are stored per song in
+Postgres (`bytea`, so backups include them), listed/uploaded from the song page,
+and played at `/tools/tab-player`; alphaTab renders GP3–GP8, selects tracks, and
+plays with the bundled Sonivox soundfont.
 
 ### Phase 5 — Mobile offline (single-user)
 
@@ -676,3 +676,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-12-01 | #182 playback controls: speed (50–150%), master volume, and looping in the tab player; track selection remains |
 | 2026-12-01 | #182 track selection and seek: multi-track tabs expose a track picker, the selected track is rendered and others are muted, and the player can seek; track mute/solo remains a future refinement |
 | 2026-12-01 | #191 per-track mute/solo: the tab player lists each track with mute and solo toggles and applies them to alphaTab channels |
+| 2026-12-01 | #159 tuner done: chromatic YIN/autocorrelation microphone tuner with A4 calibration, guitar/uke/mandolin/banjo presets, no-signal and permission-denied states, and no recording |

@@ -62,18 +62,21 @@ test.describe('Practice tools', () => {
 
     await expect(page).toHaveURL(/\/tools$/)
     await expect(page.getByRole('heading', { name: 'Practice tools' })).toBeVisible()
-    await expect(page.locator('.beat-dot')).toHaveCount(4)
+    const metronome = page.locator('.tool-card').filter({
+      has: page.getByRole('heading', { name: 'Metronome' }),
+    })
+    await expect(metronome.locator('.beat-dot')).toHaveCount(4)
 
-    await page.getByRole('button', { name: 'Start' }).click()
+    await metronome.getByRole('button', { name: 'Start' }).click()
 
-    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
-    await expect(page.getByRole('status')).toContainText('Running at 100 BPM')
-    await expect(page.locator('.beat-dot').first()).toHaveClass(/active/)
+    await expect(metronome.getByRole('button', { name: 'Stop' })).toBeVisible()
+    await expect(metronome.getByRole('status')).toContainText('Running at 100 BPM')
+    await expect(metronome.locator('.beat-dot').first()).toHaveClass(/active/)
 
-    await page.getByRole('button', { name: 'Stop' }).click()
+    await metronome.getByRole('button', { name: 'Stop' }).click()
 
-    await expect(page.getByRole('button', { name: 'Start' })).toBeVisible()
-    await expect(page.getByRole('status')).toContainText('Stopped')
+    await expect(metronome.getByRole('button', { name: 'Start' })).toBeVisible()
+    await expect(metronome.getByRole('status')).toContainText('Stopped')
   })
 
   test('changes the tempo and remembers it after a reload', async ({ page }) => {
@@ -140,13 +143,16 @@ test.describe('Practice tools', () => {
     await mockApi(page)
     await page.goto('/tools')
 
-    await page.getByRole('button', { name: 'Start' }).click()
-    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
+    const metronome = page.locator('.tool-card').filter({
+      has: page.getByRole('heading', { name: 'Metronome' }),
+    })
+    await metronome.getByRole('button', { name: 'Start' }).click()
+    await expect(metronome.locator('.beat-dot.active')).toHaveCount(1)
 
-    await page.getByLabel('Beats per measure').selectOption('2')
+    await metronome.getByLabel('Beats per measure').selectOption('2')
 
-    await expect(page.locator('.beat-dot')).toHaveCount(2)
-    await expect(page.locator('.beat-dot.active')).toHaveCount(1)
+    await expect(metronome.locator('.beat-dot')).toHaveCount(2)
+    await expect(metronome.locator('.beat-dot.active')).toHaveCount(1)
   })
 
   test('merges settings changed in two tabs', async ({ context }) => {
