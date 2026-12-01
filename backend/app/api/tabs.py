@@ -69,6 +69,11 @@ async def upload_tab(
     await _require_song(db, song_id)
 
     original_name = os.path.basename((file.filename or "").strip()) or "tab.gp"
+    if len(original_name) > 512:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The file name is too long.",
+        )
     extension = tab_extension(original_name)
     if extension is None:
         raise HTTPException(

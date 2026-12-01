@@ -177,6 +177,22 @@ def test_upload_rejects_a_large_file(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_upload_rejects_a_long_filename(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    db = _Session([_ScalarResult(SONG_ID)])
+
+    response = _call(
+        db,
+        "POST",
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": (f"{'a' * 513}.gp5", b"GP5", "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+    assert "file name is too long" in response.json()["detail"].lower()
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_set_default_clears_the_previous_default(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
     tab = _tab(is_default=False)
