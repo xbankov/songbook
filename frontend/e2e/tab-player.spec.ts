@@ -66,12 +66,14 @@ test.describe('Guitar Pro tab player', () => {
     await expect(muteGuitar).toHaveAttribute('aria-pressed', 'true')
     await expect(mixer).toHaveAttribute('data-mute-calls', '1')
     await expect(mixer).toHaveAttribute('data-mutes', '0')
+    await expect(mixer).toHaveAttribute('data-last-mute', '0:true')
 
     const soloBass = page.getByRole('button', { name: 'Solo Bass' })
     await soloBass.click()
     await expect(soloBass).toHaveAttribute('aria-pressed', 'true')
     await expect(mixer).toHaveAttribute('data-solo-calls', '1')
     await expect(mixer).toHaveAttribute('data-solos', '1')
+    await expect(mixer).toHaveAttribute('data-last-solo', '1:true')
   })
 
   test('changes playback speed, volume and looping', async ({ page }) => {

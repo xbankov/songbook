@@ -149,7 +149,7 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
       <div class="tool-heading">
         <div>
           <h2 id="tab-player-title">Guitar Pro tab player</h2>
-          <p>Open a local GP3–GP8 file and play the first track in your browser.</p>
+          <p>Open a GP3–GP8 file, pick a track, and play it. Multi-track files start with every track unmuted and a mixer.</p>
         </div>
         <span class="tool-badge">Local only</span>
       </div>
