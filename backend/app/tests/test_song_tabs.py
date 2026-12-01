@@ -4,8 +4,6 @@ import hashlib
 from datetime import datetime, timezone
 from uuid import uuid4
 
-import pytest
-from app.config import settings
 from app.database import get_db
 from app.main import app
 from app.models.song import Song, SongTab
@@ -24,20 +22,6 @@ class _ScalarResult:
 
     def scalar_one(self):
         return self.value
-
-
-class _ListResult:
-    def __init__(self, values):
-        self.values = values
-
-    def scalars(self):
-        return self
-
-    def all(self):
-        return self.values
-
-    def __iter__(self):
-        return iter(self.values)
 
 
 class _Session:
@@ -81,8 +65,8 @@ def _tab(**overrides) -> SongTab:
         filename="riff.gp5",
         format="gp5",
         size=7,
-        checksum="checksum",
-        storage_name=f"{uuid4()}.gp5",
+        checksum=hashlib.sha256(b"GP5data").hexdigest(),
+        content=b"GP5data",
         is_default=False,
         created_at=datetime.now(timezone.utc),
     )
@@ -106,9 +90,8 @@ def _call(db: _Session, method: str, url: str, **kwargs):
         app.dependency_overrides.clear()
 
 
-def test_upload_first_tab_is_default_and_stored(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
-    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(0)])
+def test_upload_first_tab_is_default_and_stored():
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None), _ScalarResult(0)])
 
     response = _call(
         db,
@@ -125,13 +108,12 @@ def test_upload_first_tab_is_default_and_stored(tmp_path, monkeypatch):
     assert body["is_default"] is True
     assert len(db.added) == 1
     stored = db.added[0]
+    assert stored.content == b"GP5data"
     assert stored.checksum == hashlib.sha256(b"GP5data").hexdigest()
-    assert (tmp_path / stored.storage_name).read_bytes() == b"GP5data"
 
 
-def test_second_tab_is_not_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
-    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(1)])
+def test_second_tab_is_not_default():
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None), _ScalarResult(1)])
 
     response = _call(
         db,
@@ -144,8 +126,23 @@ def test_second_tab_is_not_default(tmp_path, monkeypatch):
     assert response.json()["is_default"] is False
 
 
-def test_upload_rejects_an_unsupported_extension(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_upload_retry_returns_the_existing_tab():
+    existing = _tab(filename="riff.gp5")
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(existing)])
+
+    response = _call(
+        db,
+        "POST",
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": ("riff.gp5", b"GP5data", "application/octet-stream")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["id"] == str(existing.id)
+    assert db.added == []
+
+
+def test_upload_rejects_an_unsupported_extension():
     db = _Session([_ScalarResult(SONG_ID)])
 
     response = _call(
@@ -158,11 +155,9 @@ def test_upload_rejects_an_unsupported_extension(tmp_path, monkeypatch):
     assert response.status_code == 400
     assert "Guitar Pro file" in response.json()["detail"]
     assert db.added == []
-    assert list(tmp_path.iterdir()) == []
 
 
-def test_upload_rejects_a_large_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_upload_rejects_a_large_file(monkeypatch):
     monkeypatch.setattr("app.api.tabs.MAX_TAB_BYTES", 8)
     db = _Session([_ScalarResult(SONG_ID)])
 
@@ -174,11 +169,10 @@ def test_upload_rejects_a_large_file(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 413
-    assert list(tmp_path.iterdir()) == []
+    assert db.added == []
 
 
-def test_upload_rejects_a_long_filename(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_upload_rejects_a_long_filename():
     db = _Session([_ScalarResult(SONG_ID)])
 
     response = _call(
@@ -190,13 +184,12 @@ def test_upload_rejects_a_long_filename(tmp_path, monkeypatch):
 
     assert response.status_code == 400
     assert "file name is too long" in response.json()["detail"].lower()
-    assert list(tmp_path.iterdir()) == []
+    assert db.added == []
 
 
-def test_set_default_clears_the_previous_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_set_default_clears_the_previous_default():
     tab = _tab(is_default=False)
-    db = _Session([_ScalarResult(tab), _ScalarResult(None)])
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(tab), _ScalarResult(None)])
 
     response = _call(
         db,
@@ -208,13 +201,12 @@ def test_set_default_clears_the_previous_default(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.json()["is_default"] is True
     assert tab.is_default is True
-    assert len(db.executed) == 2
+    assert len(db.executed) == 3
 
 
-def test_cannot_unset_the_default_tab(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_cannot_unset_the_default_tab():
     tab = _tab(is_default=True)
-    db = _Session([_ScalarResult(tab)])
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(tab)])
 
     response = _call(
         db,
@@ -227,25 +219,22 @@ def test_cannot_unset_the_default_tab(tmp_path, monkeypatch):
     assert tab.is_default is True
 
 
-def test_delete_default_promotes_the_oldest_remaining_tab(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_delete_default_promotes_the_oldest_remaining_tab():
     tab = _tab(is_default=True)
-    (tmp_path / tab.storage_name).write_bytes(b"old")
     replacement = _tab(song_id=SONG_ID)
-    db = _Session([_ScalarResult(tab), _ScalarResult(replacement)])
+    db = _Session(
+        [_ScalarResult(SONG_ID), _ScalarResult(tab), _ScalarResult(replacement)]
+    )
 
     response = _call(db, "DELETE", f"/api/songs/{SONG_ID}/tabs/{tab.id}")
 
     assert response.status_code == 200
     assert tab in db.deleted
     assert replacement.is_default is True
-    assert not (tmp_path / tab.storage_name).exists()
 
 
-def test_download_returns_the_original_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_download_returns_the_original_file():
     tab = _tab(filename="Riff in G.gp5")
-    (tmp_path / tab.storage_name).write_bytes(b"GP5data")
     db = _Session([_ScalarResult(tab)])
 
     response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/file")
@@ -255,18 +244,7 @@ def test_download_returns_the_original_file(tmp_path, monkeypatch):
     assert "Riff in G.gp5" in response.headers["content-disposition"]
 
 
-def test_download_missing_file_is_404(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
-    tab = _tab()
-    db = _Session([_ScalarResult(tab)])
-
-    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/file")
-
-    assert response.status_code == 404
-
-
-def test_tab_from_another_song_is_404(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_tab_from_another_song_is_404():
     db = _Session([_ScalarResult(None)])
 
     response = _call(db, "DELETE", f"/api/songs/{SONG_ID}/tabs/{uuid4()}")
@@ -274,8 +252,7 @@ def test_tab_from_another_song_is_404(tmp_path, monkeypatch):
     assert response.status_code == 404
 
 
-def test_delete_song_removes_tab_files(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+def test_delete_song_removes_tabs_by_cascade():
     now = datetime.now(timezone.utc)
     song = Song(
         id=SONG_ID,
@@ -290,15 +267,12 @@ def test_delete_song_removes_tab_files(tmp_path, monkeypatch):
         updated_at=now,
     )
     song.tags = []
-    tab = _tab()
-    (tmp_path / tab.storage_name).write_bytes(b"GP5data")
-    db = _Session([_ScalarResult(song), _ListResult([tab.storage_name])])
+    db = _Session([_ScalarResult(song)])
 
     response = _call(db, "DELETE", f"/api/songs/{SONG_ID}")
 
     assert response.status_code == 204
     assert song in db.deleted
-    assert not (tmp_path / tab.storage_name).exists()
 
 
 def test_tabs_require_auth():

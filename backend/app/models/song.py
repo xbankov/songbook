@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -115,7 +116,9 @@ class SongTab(Base):
     format = Column(String(16), nullable=False)
     size = Column(Integer, nullable=False)
     checksum = Column(String(64), nullable=False)
-    storage_name = Column(String(255), nullable=False)
+    # Stored in the database so a database backup/restore includes the tab
+    # bytes and the row cannot outlive its file.
+    content = Column(LargeBinary, nullable=False)
     is_default = Column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -126,7 +129,6 @@ class SongTab(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("storage_name", name="uq_song_tabs_storage_name"),
         # At most one default tab per song. The API clears the old default
         # before setting a new one.
         Index(

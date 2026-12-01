@@ -10,23 +10,33 @@ from app.schemas.song import SongTabDefaultUpdate, SongTabOut
 from app.services.http import content_disposition
 from app.services.song_tabs import (
     MAX_TAB_BYTES,
-    remove_tab_file,
-    save_tab_file,
     tab_checksum,
     tab_extension,
-    tab_file_path,
-    tab_storage_name,
 )
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/songs/{song_id}/tabs", tags=["tabs"])
 
 
-async def _require_song(db: AsyncSession, song_id: uuid.UUID) -> None:
-    result = await db.execute(select(Song.id).where(Song.id == song_id))
+async def _require_song(
+    db: AsyncSession, song_id: uuid.UUID, *, lock: bool = False
+) -> None:
+    query = select(Song.id).where(Song.id == song_id)
+    if lock:
+        # Serialize tab mutations for one song. Upload/default/delete changes
+        # then see a consistent set and cannot race the partial unique index.
+        query = query.with_for_update()
+    result = await db.execute(query)
     if result.scalar_one_or_none() is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
@@ -66,7 +76,7 @@ async def upload_tab(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
-    await _require_song(db, song_id)
+    await _require_song(db, song_id, lock=True)
 
     original_name = os.path.basename((file.filename or "").strip()) or "tab.gp"
     if len(original_name) > 512:
@@ -92,31 +102,32 @@ async def upload_tab(
             status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
         )
 
-    tab_id = uuid.uuid4()
-    storage_name = tab_storage_name(tab_id, extension)
-    save_tab_file(storage_name, content)
+    checksum = tab_checksum(content)
+    existing = await db.execute(
+        select(SongTab).where(SongTab.song_id == song_id, SongTab.checksum == checksum)
+    )
+    duplicate = existing.scalar_one_or_none()
+    if duplicate is not None:
+        # An upload retry after a lost response must not add a second row.
+        return duplicate
 
-    try:
-        count = await db.execute(
-            select(func.count()).select_from(SongTab).where(SongTab.song_id == song_id)
-        )
-        tab = SongTab(
-            id=tab_id,
-            song_id=song_id,
-            filename=original_name,
-            format=extension.lstrip("."),
-            size=len(content),
-            checksum=tab_checksum(content),
-            storage_name=storage_name,
-            is_default=count.scalar_one() == 0,
-            created_at=datetime.now(timezone.utc),
-        )
-        db.add(tab)
-        await db.flush()
-        await db.refresh(tab)
-    except Exception:
-        remove_tab_file(storage_name)
-        raise
+    count = await db.execute(
+        select(func.count()).select_from(SongTab).where(SongTab.song_id == song_id)
+    )
+    tab = SongTab(
+        id=uuid.uuid4(),
+        song_id=song_id,
+        filename=original_name,
+        format=extension.lstrip("."),
+        size=len(content),
+        checksum=checksum,
+        content=content,
+        is_default=count.scalar_one() == 0,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(tab)
+    await db.flush()
+    await db.refresh(tab)
     return tab
 
 
@@ -127,6 +138,7 @@ async def set_default_tab(
     body: SongTabDefaultUpdate,
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_song(db, song_id, lock=True)
     tab = await _get_tab(db, song_id, tab_id)
     if not body.is_default:
         raise HTTPException(
@@ -156,9 +168,9 @@ async def delete_tab(
     tab_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_song(db, song_id, lock=True)
     tab = await _get_tab(db, song_id, tab_id)
     was_default = tab.is_default
-    storage_name = tab.storage_name
 
     await db.delete(tab)
     await db.flush()
@@ -175,7 +187,6 @@ async def delete_tab(
             replacement.is_default = True
             await db.flush()
 
-    remove_tab_file(storage_name)
     return {"status": "ok"}
 
 
@@ -186,13 +197,8 @@ async def download_tab(
     db: AsyncSession = Depends(get_db),
 ):
     tab = await _get_tab(db, song_id, tab_id)
-    path = tab_file_path(tab.storage_name)
-    if not os.path.exists(path):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Tab file not found"
-        )
-    return FileResponse(
-        path,
+    return Response(
+        content=tab.content,
         media_type="application/octet-stream",
         headers={"Content-Disposition": content_disposition(tab.filename)},
     )
