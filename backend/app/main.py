@@ -6,8 +6,11 @@ from app.api import songbooks, songs, tabs, tags
 from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
-from fastapi import Depends, FastAPI
+from app.services.auth import decode_token
+from app.services.song_tabs import MAX_TAB_BYTES
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 
 @asynccontextmanager
@@ -33,6 +36,40 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Total-Count"],
 )
+
+
+@app.middleware("http")
+async def guard_tab_upload(request: Request, call_next):
+    """Reject tab uploads before FastAPI parses/spools the multipart body."""
+    parts = request.url.path.split("/")
+    is_tab_upload = (
+        request.method == "POST"
+        and len(parts) == 5
+        and parts[1:3] == ["api", "songs"]
+        and parts[4] == "tabs"
+    )
+    if not is_tab_upload:
+        return await call_next(request)
+
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    payload = decode_token(token) if scheme.lower() == "bearer" and token else None
+    if payload is None or payload.get("type") != "access":
+        return JSONResponse(
+            {"detail": "Not authenticated"},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    length = request.headers.get("content-length")
+    if length is not None and (
+        not length.isdigit() or int(length) > MAX_TAB_BYTES + 1024 * 1024
+    ):
+        return JSONResponse(
+            {"detail": "That file is too large. The limit is 10 MB."},
+            status_code=413,
+        )
+    return await call_next(request)
+
 
 # Public endpoints: /api/health, /api/auth/login, and the generated API docs
 # (/api/docs, /api/openapi.json). Every other router below requires a token.
