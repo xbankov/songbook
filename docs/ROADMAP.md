@@ -665,6 +665,7 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-30 | #44 done: optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed with the song, and shown in the header and PDF |
 | 2026-11-30 | #50 done: pisnicky-akordy.cz import merges chords above lyrics into inline ChordPro, normalises Czech note names, and reports the Cloudflare check with a paste fallback |
 | 2026-11-30 | #28 dropped: no Git import/export. ChordPro export is a portable song export; full backups stay with the database dump/restore |
-| 2026-11-30 | #159 metronome done: `/tools` with a Web Audio look-ahead scheduler, tap tempo, accent/beats, visual pulse, and localStorage settings; tuner and circle of fifths remain |
+| 2026-11-30 | #159 metronome done: `/tools` with a Web Audio look-ahead scheduler, tap tempo, accent/beats, visual pulse, and localStorage settings; the tuner remains |
 | 2026-12-01 | #182 first slice: `/tools/tab-player` uses alphaTab to render GP3–GP8 and play the first track with the bundled Sonivox soundfont; linked from Tools; per-song tabs remain |
+| 2026-12-01 | #159 circle of fifths done: interactive SVG with major/minor keys, relative keys, signatures, diatonic degrees, keyboard selection, and a global-transpose helper; the tuner remains |
 | 2026-12-01 | #159 circle of fifths done: interactive SVG with major/minor keys, relative keys, signatures, diatonic degrees, keyboard selection, and a global-transpose helper; the tuner remains |

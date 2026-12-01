@@ -256,4 +256,58 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.helper-notice')).toContainText('reset to 0')
     expect(saved).toBe(0)
   })
+
+  test('spells chromatic keys diatonically', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Select F#', exact: true }).click()
+    await expect(page.locator('.degree').filter({ hasText: 'E#dim' })).toHaveCount(1)
+    await expect(page.locator('.degree').filter({ hasText: 'Fdim' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Select D#m', exact: true }).click()
+    await expect(page.locator('.degree').filter({ hasText: 'E#dim' })).toHaveCount(1)
+  })
+
+  test('settings save does not overwrite a transpose changed elsewhere', async ({
+    context,
+  }) => {
+    const settingsPage = await context.newPage()
+    const toolsPage = await context.newPage()
+    await mockApi(settingsPage)
+    await mockApi(toolsPage)
+
+    let globalSettings = { ...settings }
+    let settingsPut: Record<string, unknown> | null = null
+    for (const target of [settingsPage, toolsPage]) {
+      await target.route('**/api/settings', async (route) => {
+        if (route.request().method() === 'PUT') {
+          const body = route.request().postDataJSON() as Record<string, unknown>
+          if (target === settingsPage) settingsPut = body
+          globalSettings = { ...globalSettings, ...body }
+          return route.fulfill({ json: globalSettings })
+        }
+        return route.fulfill({ json: globalSettings })
+      })
+    }
+
+    await settingsPage.goto('/settings')
+    await toolsPage.goto('/tools')
+    await toolsPage.getByRole('button', { name: 'Select D', exact: true }).click()
+    await toolsPage.getByLabel('Transpose to').selectOption('A')
+    await toolsPage.getByRole('button', { name: 'Set global transpose' }).click()
+    await expect(toolsPage.locator('.helper-notice')).toContainText('-5')
+
+    await settingsPage
+      .locator('.setting-row')
+      .filter({ hasText: 'Font:' })
+      .locator('select')
+      .selectOption('DejaVu')
+    await settingsPage.getByRole('button', { name: 'Save' }).click()
+
+    await expect(settingsPage.locator('.saved-msg')).toHaveText('Saved!')
+    expect(settingsPut).not.toBeNull()
+    expect(settingsPut).toHaveProperty('font', 'DejaVu')
+    expect(settingsPut).not.toHaveProperty('transpose')
+  })
 })

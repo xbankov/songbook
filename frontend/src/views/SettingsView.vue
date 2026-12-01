@@ -4,7 +4,16 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { apiDownload, apiGet, apiPost } from '../api/client'
+import type { GlobalSettingsUpdate } from '../api/settings'
 import AppNotice from '../components/AppNotice.vue'
+
+interface EditableSettings {
+  font: string
+  font_size: number
+  double_column: boolean
+  display_mode: string
+  transpose: number
+}
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -17,6 +26,28 @@ const message = ref('')
 const saved = ref(false)
 const error = ref('')
 let savedTimer: ReturnType<typeof setTimeout> | null = null
+let initial: EditableSettings | null = null
+
+function snapshotSettings(): EditableSettings | null {
+  const current = settingsStore.settings
+  if (!current) return null
+  return {
+    font: current.font,
+    font_size: current.font_size,
+    double_column: current.double_column,
+    display_mode: current.display_mode,
+    transpose: current.transpose,
+  }
+}
+
+function showSaved() {
+  saved.value = true
+  if (savedTimer) clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => {
+    saved.value = false
+    savedTimer = null
+  }, 2000)
+}
 
 onBeforeUnmount(() => {
   if (savedTimer) clearTimeout(savedTimer)
@@ -25,6 +56,7 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   try {
     await settingsStore.fetchSettings()
+    initial = snapshotSettings()
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load settings'
   }
@@ -38,21 +70,27 @@ async function logout() {
 async function saveSettings() {
   saved.value = false
   error.value = ''
-  if (!settingsStore.settings) return
+  const current = snapshotSettings()
+  if (!current) return
+  if (!initial) initial = current
+  const update: GlobalSettingsUpdate = {}
+  if (current.font !== initial.font) update.font = current.font
+  if (current.font_size !== initial.font_size) update.font_size = current.font_size
+  if (current.double_column !== initial.double_column) {
+    update.double_column = current.double_column
+  }
+  if (current.display_mode !== initial.display_mode) {
+    update.display_mode = current.display_mode
+  }
+  if (current.transpose !== initial.transpose) update.transpose = current.transpose
+  if (!Object.keys(update).length) {
+    showSaved()
+    return
+  }
   try {
-    await settingsStore.updateSettings({
-      font: settingsStore.settings.font,
-      font_size: settingsStore.settings.font_size,
-      double_column: settingsStore.settings.double_column,
-      display_mode: settingsStore.settings.display_mode,
-      transpose: settingsStore.settings.transpose,
-    })
-    saved.value = true
-    if (savedTimer) clearTimeout(savedTimer)
-    savedTimer = setTimeout(() => {
-      saved.value = false
-      savedTimer = null
-    }, 2000)
+    await settingsStore.updateSettings(update)
+    initial = snapshotSettings()
+    showSaved()
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not save settings'
   }

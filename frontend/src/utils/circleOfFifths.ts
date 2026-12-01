@@ -16,8 +16,16 @@ export interface KeyInfo {
   chords: DiatonicChord[]
 }
 
-const SHARP_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-const FLAT_NOTES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B']
+const NATURAL_PITCH: Record<string, number> = {
+  C: 0,
+  D: 2,
+  E: 4,
+  F: 5,
+  G: 7,
+  A: 9,
+  B: 11,
+}
 
 const NOTE_INDEX: Record<string, number> = {
   C: 0,
@@ -71,10 +79,22 @@ function signatureLabel(value: number): string {
   return `${count} ${value > 0 ? 'sharp' : 'flat'}${count === 1 ? '' : 's'}`
 }
 
-function noteAt(root: string, offset: number, useFlats: boolean): string {
-  const start = NOTE_INDEX[root]
-  const notes = useFlats ? FLAT_NOTES : SHARP_NOTES
-  return notes[(start + offset) % 12]
+function spellNote(root: string, offset: number, degree: number): string {
+  const rootLetterIndex = LETTERS.indexOf(root[0])
+  const letter = LETTERS[(rootLetterIndex + degree) % 7]
+  const target = (NOTE_INDEX[root] + offset) % 12
+  const difference = (target - NATURAL_PITCH[letter] + 12) % 12
+  const accidental =
+    difference === 1
+      ? '#'
+      : difference === 2
+        ? '##'
+        : difference === 11
+          ? 'b'
+          : difference === 10
+            ? 'bb'
+            : ''
+  return `${letter}${accidental}`
 }
 
 function buildKey(
@@ -85,7 +105,6 @@ function buildKey(
   relativeRoot: string,
   relativeMode: KeyMode,
 ): KeyInfo {
-  const useFlats = signature < 0
   const scale = mode === 'major' ? MAJOR_SCALE : MINOR_SCALE
   const qualities = mode === 'major' ? MAJOR_QUALITIES : MINOR_QUALITIES
   const romans = mode === 'major' ? MAJOR_ROMANS : MINOR_ROMANS
@@ -102,7 +121,7 @@ function buildKey(
     signature: signatureLabel(signature),
     chords: scale.map((offset, chordIndex) => ({
       roman: romans[chordIndex],
-      name: `${noteAt(root, offset, useFlats)}${qualities[chordIndex]}`,
+      name: `${spellNote(root, offset, chordIndex)}${qualities[chordIndex]}`,
     })),
   }
 }
