@@ -43,9 +43,20 @@ export const useSettingsStore = defineStore('settings', {
     },
     async updateSettings(data: settingsApi.GlobalSettingsUpdate) {
       // Invalidate any in-flight fetch so it cannot overwrite this update.
+      const previous = this.settings
+      const pendingFetch = this._fetchPromise
       this._fetchId += 1
-      this.settings = await settingsApi.updateSettings(data)
-      return this.settings
+      try {
+        this.settings = await settingsApi.updateSettings(data)
+        return this.settings
+      } catch (error) {
+        // A failed write must not leave the store empty or stale. Restore the
+        // last known value, then reconcile with a fresh fetch.
+        if (previous) this.settings = previous
+        if (pendingFetch) await pendingFetch.catch(() => {})
+        await this.fetchSettings().catch(() => {})
+        throw error
+      }
     },
     async setTranspose(val: number) {
       await this.updateSettings({ transpose: val })

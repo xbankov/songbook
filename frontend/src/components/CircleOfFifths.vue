@@ -81,9 +81,10 @@ async function applyInterval() {
   applying.value = true
   notice.value = ''
   error.value = ''
+  const applied = interval.value.shortest
   try {
-    await settingsStore.setTranspose(interval.value.shortest)
-    notice.value = `Global transpose set to ${formatInterval(interval.value.shortest)}.`
+    await settingsStore.setTranspose(applied)
+    notice.value = `Global transpose set to ${formatInterval(applied)}.`
   } catch (err) {
     error.value =
       err instanceof Error ? err.message : 'Could not update the transpose setting'
