@@ -279,3 +279,12 @@ def test_tabs_require_auth():
     response = TestClient(app).get(f"/api/songs/{SONG_ID}/tabs")
 
     assert response.status_code == 401
+
+
+def test_tab_upload_requires_auth_before_the_body_is_parsed():
+    response = TestClient(app).post(
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": ("riff.gp5", b"GP5data", "application/octet-stream")},
+    )
+
+    assert response.status_code == 401
