@@ -151,6 +151,12 @@ export async function mockApi(
       return route.fulfill({ json: [version] })
     }
     if (
+      /^\/api\/songs\/[^/]+\/tabs$/.test(url.pathname) &&
+      route.request().method() === 'GET'
+    ) {
+      return route.fulfill({ json: [] })
+    }
+    if (
       url.pathname === `/api/songbooks/${songbook.id}` &&
       route.request().method() === 'GET'
     ) {
