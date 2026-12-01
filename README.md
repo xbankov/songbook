@@ -144,6 +144,25 @@ pip install pre-commit
 pre-commit install
 ```
 
+## Song sources and copyright
+
+Songbook is a private, self-hosted library. It does not bundle lyrics, chord
+charts, or Guitar Pro tabs, and it does not run a public catalog.
+
+- Import is always user-initiated: paste, a file or zip, a URL you provide, or a
+  search result you choose.
+- Ultimate Guitar imports are fetched only on request, rate-limited, and never
+  crawled in the background. Respect the site's robots policy and terms.
+- Sites that block automated access (for example Supermusic and
+  pisnicky-akordy.cz) use the paste fallback.
+- Imported content stays in your instance. Do not use Songbook to redistribute
+  copyrighted songs.
+- Source URLs are kept with a song for provenance and refresh; delete the song
+  or its source to remove them.
+- User-supplied PDFs and tabs are private and are never included in releases.
+- This is not legal advice: you are responsible for the material you import and
+  for how you use it.
+
 ## Acknowledgments
 
 <https://www.chordpro.org/chordpro/support/>

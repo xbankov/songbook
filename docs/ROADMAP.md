@@ -463,8 +463,9 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
    directory. Generic attachment types and storage are still open (#43).
 6. **Metadata model (resolved).** Difficulty and genre are tags (`difficulty:*`,
    `genre:*`); see #26. Other metadata stays flexible.
-7. **Import policy.** Keep source URLs, private use, deletion on request; document
-   it in the README.
+7. **Import policy (resolved).** Keep source URLs, private use, deletion on
+   request; the policy is documented in the README. Imports are user-initiated
+   only; no background crawler and no public chord catalog. See #60.
 8. **Mobile stack.** Capacitor + Vue vs a separate native app. Recommendation:
    Capacitor + Vue + PWA.
 9. **#89 songbook metadata storage (resolved).** Dedicated nullable columns
@@ -676,4 +677,6 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-12-01 | #182 playback controls: speed (50–150%), master volume, and looping in the tab player; track selection remains |
 | 2026-12-01 | #182 track selection and seek: multi-track tabs expose a track picker, the selected track is rendered and others are muted, and the player can seek; track mute/solo remains a future refinement |
 | 2026-12-01 | #191 per-track mute/solo: the tab player lists each track with mute and solo toggles and applies them to alphaTab channels |
+| 2026-12-01 | #60 import policy: user-initiated imports only, UG on request and rate-limited, no background crawl or public catalog, private use, source URLs kept for provenance, deletion on request; documented in the README |
 | 2026-12-01 | #159 tuner done: chromatic YIN/autocorrelation microphone tuner with A4 calibration, guitar/uke/mandolin/banjo presets, no-signal and permission-denied states, and no recording |
+| 2026-12-01 | #60 resolved: README now documents the import/source policy (user-initiated, private use, no redistribution, deletion on request) |
