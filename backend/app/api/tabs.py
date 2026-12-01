@@ -175,7 +175,7 @@ async def set_default_tab(
                 SongTab.is_default.is_(True),
             )
             .values(is_default=False)
-            .execution_options(synchronize_session=False)
+            .execution_options(synchronize_session="fetch")
         )
         tab.is_default = True
         await db.flush()
