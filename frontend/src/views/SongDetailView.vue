@@ -140,6 +140,12 @@ function sourceLabel(source: SongSource): string {
   }
 }
 
+function sourceHref(source: SongSource): string | null {
+  return source.source_url && /^https?:\/\//i.test(source.source_url)
+    ? source.source_url
+    : null
+}
+
 watch(
   () => route.params.id as string,
   (id) => {
@@ -831,8 +837,8 @@ const chords = computed(() => {
         <span v-if="sources.length" class="song-source">
           Imported from
           <a
-            v-if="sources[0].source_url"
-            :href="sources[0].source_url"
+            v-if="sourceHref(sources[0])"
+            :href="sourceHref(sources[0]) ?? undefined"
             target="_blank"
             rel="noopener noreferrer"
           >{{ sourceLabel(sources[0]) }}</a>

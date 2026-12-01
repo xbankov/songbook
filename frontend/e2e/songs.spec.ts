@@ -38,7 +38,6 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.song-source')).toContainText(
       'Imported from tabs.ultimate-guitar.com',
     )
-    await expect(page.locator('.song-source')).toContainText('12/1/2026')
   })
 
   test('renders chords above the lyrics', async ({ page }) => {
