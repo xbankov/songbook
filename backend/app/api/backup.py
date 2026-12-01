@@ -97,11 +97,14 @@ async def download_backup(filename: str):
     )
 
 
-def _dump_has_alembic_version(filepath: str) -> bool:
+def _dump_has_table(filepath: str, table: str) -> bool:
+    marker = f"CREATE TABLE public.{table}"
     with open(filepath, encoding="utf-8", errors="replace") as dump:
-        return any(
-            line.startswith("CREATE TABLE public.alembic_version") for line in dump
-        )
+        return any(line.startswith(marker) for line in dump)
+
+
+def _dump_has_alembic_version(filepath: str) -> bool:
+    return _dump_has_table(filepath, "alembic_version")
 
 
 @router.post("/restore")
@@ -112,6 +115,10 @@ async def restore_backup(filename: str):
         # One transaction that stops at the first error: a failed restore
         # leaves the database as it was.
         command = ["psql", url, "-v", "ON_ERROR_STOP=1", "--single-transaction"]
+        if not _dump_has_table(filepath, "song_tabs"):
+            # A pre-tab dump drops `songs`, which the current `song_tabs` FK
+            # depends on. Drop it first; the migration recreates it empty.
+            command += ["-c", "DROP TABLE IF EXISTS song_tabs CASCADE"]
         if not _dump_has_alembic_version(filepath):
             # A pre-Alembic dump does not replace alembic_version; drop it so
             # the migration below re-adopts the restored schema (#69).

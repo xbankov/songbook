@@ -143,6 +143,21 @@ def test_second_tab_is_not_default():
     assert response.json()["is_default"] is False
 
 
+def test_upload_rejects_more_than_the_per_song_limit():
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None), _ScalarResult(20)])
+
+    response = _call(
+        db,
+        "POST",
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": ("riff.gp5", b"GP5data", "application/octet-stream")},
+    )
+
+    assert response.status_code == 400
+    assert "at most 20 tabs" in response.json()["detail"]
+    assert db.added == []
+
+
 def test_upload_retry_returns_the_existing_tab():
     existing = _tab(filename="riff.gp5")
     db = _Session([_ScalarResult(SONG_ID), _ScalarResult(existing)])

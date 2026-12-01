@@ -10,6 +10,7 @@ from app.schemas.song import SongTabDefaultUpdate, SongTabOut
 from app.services.http import content_disposition
 from app.services.song_tabs import (
     MAX_TAB_BYTES,
+    MAX_TABS_PER_SONG,
     tab_checksum,
     tab_extension,
 )
@@ -128,6 +129,12 @@ async def upload_tab(
     count = await db.execute(
         select(func.count()).select_from(SongTab).where(SongTab.song_id == song_id)
     )
+    tab_count = count.scalar_one()
+    if tab_count >= MAX_TABS_PER_SONG:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A song can have at most {MAX_TABS_PER_SONG} tabs.",
+        )
     tab = SongTab(
         id=uuid.uuid4(),
         song_id=song_id,
@@ -136,7 +143,7 @@ async def upload_tab(
         size=len(content),
         checksum=checksum,
         content=content,
-        is_default=count.scalar_one() == 0,
+        is_default=tab_count == 0,
         created_at=datetime.now(timezone.utc),
     )
     db.add(tab)
