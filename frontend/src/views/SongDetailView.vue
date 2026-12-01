@@ -5,6 +5,7 @@ import { useSongStore } from '../stores/songs'
 import { useSettingsStore } from '../stores/settings'
 import { useAutoScroll } from '../composables/useAutoScroll'
 import SongDisplay from '../components/SongDisplay.vue'
+import SongTabs from '../components/SongTabs.vue'
 import ChordDiagram from '../components/ChordDiagram.vue'
 import AppNotice from '../components/AppNotice.vue'
 import {
@@ -747,6 +748,8 @@ const chords = computed(() => {
           <button @click="deleteAudio" class="btn-danger-sm" title="Delete audio">×</button>
         </template>
       </div>
+
+      <SongTabs :song-id="song.id" :song-title="song.title" />
 
       <div class="youtube-section">
         <AppNotice v-if="youtubeError" type="error" :message="youtubeError" />

@@ -1,0 +1,122 @@
+import { expect, test } from '@playwright/test'
+
+import { mockApi, song } from './fixtures'
+
+const tab = {
+  id: '99999999-9999-9999-9999-999999999999',
+  song_id: song.id,
+  filename: 'riff.gp5',
+  format: 'gp5',
+  size: 2846,
+  is_default: true,
+  created_at: '2026-12-01T10:00:00Z',
+}
+
+test.describe('Song Guitar Pro tabs', () => {
+  test('lists a stored tab and opens it in the player', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: [tab] })
+      }
+      return route.fallback()
+    })
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/file`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/open-string-study.gp',
+        contentType: 'application/octet-stream',
+      }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+
+    await expect(page.getByRole('heading', { name: 'Guitar Pro tabs' })).toBeVisible()
+    await expect(page.getByText('riff.gp5')).toBeVisible()
+    await expect(page.getByText('Default')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Play' }).click()
+
+    await expect(page).toHaveURL(/\/tools\/tab-player\?song=/)
+    await expect(page.locator('.score-meta strong')).toHaveText('Open String Study', {
+      timeout: 20_000,
+    })
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({
+      timeout: 20_000,
+    })
+  })
+
+  test('uploads a tab and makes it the default', async ({ page }) => {
+    let tabs: (typeof tab)[] = []
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: tabs })
+      }
+      if (route.request().method() === 'POST') {
+        const created = { ...tab, filename: 'open-string-study.gp', format: 'gp' }
+        tabs = [created]
+        return route.fulfill({ status: 201, json: created })
+      }
+      return route.fallback()
+    })
+
+    await page.goto(`/songs/${song.id}`)
+
+    await expect(page.getByText('No tabs yet.')).toBeVisible()
+    await page
+      .getByLabel('Add Guitar Pro tab')
+      .setInputFiles('e2e/fixtures/open-string-study.gp')
+
+    await expect(page.getByText('Added open-string-study.gp')).toBeVisible()
+    await expect(page.locator('.tab-name')).toHaveText('open-string-study.gp')
+    await expect(page.getByText('Default')).toBeVisible()
+  })
+
+  test('sets a default and deletes a tab', async ({ page }) => {
+    const other = {
+      ...tab,
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      filename: 'solo.gp5',
+      is_default: false,
+    }
+    let tabs = [tab, other]
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: tabs })
+      }
+      return route.fallback()
+    })
+    await page.route(`**/api/songs/${song.id}/tabs/*`, (route) => {
+      const tabId = new URL(route.request().url()).pathname.split('/').pop()
+      if (route.request().method() === 'PATCH') {
+        tabs = tabs.map((item) => ({ ...item, is_default: item.id === tabId }))
+        return route.fulfill({ json: tabs.find((item) => item.id === tabId) })
+      }
+      if (route.request().method() === 'DELETE') {
+        tabs = tabs.filter((item) => item.id !== tabId)
+        return route.fulfill({ json: { status: 'ok' } })
+      }
+      return route.fallback()
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    const otherRow = page.locator('.tab-row').filter({ hasText: 'solo.gp5' })
+    await otherRow.getByRole('button', { name: 'Set default' }).click()
+
+    await expect(otherRow.locator('.tab-default')).toBeVisible()
+    await expect(
+      page.locator('.tab-row').filter({ hasText: 'riff.gp5' }).locator('.tab-default'),
+    ).toHaveCount(0)
+
+    page.on('dialog', (dialog) => dialog.accept())
+    await page
+      .locator('.tab-row')
+      .filter({ hasText: 'riff.gp5' })
+      .getByRole('button', { name: 'Delete' })
+      .click()
+
+    await expect(page.locator('.tab-row')).toHaveCount(1)
+    await expect(page.locator('.tab-row')).toContainText('solo.gp5')
+  })
+})

@@ -1,4 +1,13 @@
-import { apiDelete, apiGet, apiGetWithHeaders, apiPost, apiPut, apiUpload } from './client'
+import {
+  apiDelete,
+  apiGet,
+  apiGetWithHeaders,
+  apiPost,
+  apiPut,
+  apiRequest,
+  apiUpload,
+  downloadFile,
+} from './client'
 
 export interface SongResponse {
   id: string
@@ -178,4 +187,47 @@ export function setYoutubeLink(id: string, url: string | null): Promise<SongResp
 
 export function analyzeSong(id: string): Promise<SongAnalysis> {
   return apiGet(`/api/songs/${id}/analyze`)
+}
+
+export interface SongTab {
+  id: string
+  song_id: string
+  filename: string
+  format: string
+  size: number
+  is_default: boolean
+  created_at: string
+}
+
+export function listSongTabs(id: string): Promise<SongTab[]> {
+  return apiGet(`/api/songs/${id}/tabs`)
+}
+
+export function uploadSongTab(id: string, file: File): Promise<SongTab> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiUpload(`/api/songs/${id}/tabs`, form)
+}
+
+export function setDefaultSongTab(id: string, tabId: string): Promise<SongTab> {
+  return apiRequest(`/api/songs/${id}/tabs/${tabId}`, {
+    method: 'PATCH',
+    body: { is_default: true },
+  })
+}
+
+export function deleteSongTab(id: string, tabId: string): Promise<void> {
+  return apiDelete(`/api/songs/${id}/tabs/${tabId}`)
+}
+
+export function songTabFileUrl(id: string, tabId: string): string {
+  return `/api/songs/${id}/tabs/${tabId}/file`
+}
+
+export function downloadSongTab(
+  id: string,
+  tabId: string,
+  filename: string,
+): Promise<void> {
+  return downloadFile(songTabFileUrl(id, tabId), filename)
 }

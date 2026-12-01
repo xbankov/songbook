@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import * as alphaTab from '@coderline/alphatab'
+
+import { apiDownload } from '../api/client'
+
+const route = useRoute()
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 const ACCEPTED_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp']
@@ -92,6 +97,38 @@ async function onFileChange(event: Event) {
   if (file) await handleFile(file)
 }
 
+async function loadStoredTab() {
+  const songId = route.query.song
+  const tabId = route.query.tab
+  if (typeof songId !== 'string' || typeof tabId !== 'string') return
+  if (!api) {
+    setError('The tab player could not start.')
+    return
+  }
+
+  const requestId = ++loadRequest
+  error.value = ''
+  loading.value = true
+  fileName.value =
+    typeof route.query.name === 'string' ? route.query.name : 'Guitar Pro tab'
+  api?.stop()
+  resetScoreState()
+
+  try {
+    const blob = await apiDownload(`/api/songs/${songId}/tabs/${tabId}/file`)
+    const data = await blob.arrayBuffer()
+    if (requestId !== loadRequest || !api) return
+    const started = api.load(data, [0])
+    if (started === false) {
+      setError('This file could not be read as a Guitar Pro tab.')
+    }
+  } catch (e: unknown) {
+    if (requestId === loadRequest) {
+      setError(e instanceof Error ? e.message : 'Could not load the stored tab.')
+    }
+  }
+}
+
 function togglePlay() {
   if (!api || !hasScore.value || !playerReady.value) return
   api.playPause()
@@ -124,6 +161,7 @@ function startPlayerTimer() {
 function createPlayer() {
   if (!scoreElement.value) return
 
+  loadRequest += 1
   clearPlayerTimer()
   api?.destroy()
   api = null
@@ -204,7 +242,10 @@ function retryPlayer() {
   createPlayer()
 }
 
-onMounted(createPlayer)
+onMounted(() => {
+  createPlayer()
+  void loadStoredTab()
+})
 
 onBeforeUnmount(() => {
   loadRequest += 1
