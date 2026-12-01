@@ -152,7 +152,9 @@ async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/import", response_model=SongOut, status_code=status.HTTP_201_CREATED)
-async def import_song(url: str, db: AsyncSession = Depends(get_db)):
+async def import_song(
+    url: str = Query(..., max_length=2048), db: AsyncSession = Depends(get_db)
+):
     try:
         song_model = await run_in_threadpool(import_from_url, url)
     except SongImportError as e:
