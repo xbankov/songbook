@@ -104,6 +104,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Play/sing view (#41, #140) | Done — the song page has a Performance toggle: full screen, adjustable text size, current-line highlight moved by tap, arrows, Space or PageUp/PageDown (page-turner pedals), smooth shared autoscroll (#144), screen wake lock. `/songs/:id/play` redirects with `?performance=1`. Record mode stays with #42 |
 | Songbooks: CRUD, add/remove, PDF (#24) | Done — delete/rename, reorder, per-entry transpose/columns, TOC; metadata → #89; the chord chart was removed in #143. The songbook PDF uses each entry's column setting (fixed in #96) |
 | Import by URL + UG search/pick/import (#46, #51, #132) | Done for UG: chords merged into lyrics, sections and capo kept, one polite fetch path (#132), no page chrome or footnotes in the body (#149), and search rows show version, rating, key and difficulty (#161); supermusic and pisnicky-akordy.cz block automated access (#133, #50), so paste is the fallback |
+| Import provenance (#152) | Partial — URL imports store a `song_sources` row (source type, URL, fetched time, content hash, parser version) and the song page shows it. Source adapters, staging jobs, and refresh diffs remain |
 | Bulk import (#29) | Done — paste, plus files/one zip with a dry run and selective import |
 | Export (#54) | Done — single, selected, and all songs as ChordPro/text/ABC/LilyPond; per-songbook export is **ChordPro only** |
 | Print (#55, #56, #57, #58, #59) | Done — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
@@ -680,3 +681,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-12-01 | #60 import policy: user-initiated imports only, UG on request and rate-limited, no background crawl or public catalog, private use, source URLs kept for provenance, deletion on request; documented in the README |
 | 2026-12-01 | #159 tuner done: chromatic YIN/autocorrelation microphone tuner with A4 calibration, guitar/uke/mandolin/banjo presets, no-signal and permission-denied states, and no recording |
 | 2026-12-01 | #60 resolved: README now documents the import/source policy (user-initiated, private use, no redistribution, deletion on request) |
+| 2026-12-01 | #152 provenance: URL imports store `song_sources` and the song page shows the source host and fetch date; adapter interface, staging jobs, and refresh remain |

@@ -12,12 +12,14 @@ import {
   analyzeSong,
   favoriteVersion,
   forkVersion,
+  listSongSources,
   listVersions,
   restoreVersion,
   setYoutubeLink,
   unfavoriteVersion,
   type KeyChord,
   type SongAnalysis,
+  type SongSource,
   type SongVersion,
 } from '../api/songs'
 import { apiDelete, apiUpload, downloadFile, openFile } from '../api/client'
@@ -47,6 +49,7 @@ const pdfError = ref('')
 const audioError = ref('')
 const exportError = ref('')
 const versions = ref<SongVersion[]>([])
+const sources = ref<SongSource[]>([])
 const showHistory = ref(false)
 const loadingVersions = ref(false)
 const restoringVersion = ref<number | null>(null)
@@ -96,6 +99,7 @@ async function loadSong(id: string) {
   const request = ++loadRequestId
   // Never show the previous song's key evidence while the next one loads.
   setAnalysis(null)
+  sources.value = []
   await Promise.all([
     store.fetchSong(id),
     settingsStore.fetchSettings().catch(() => {}),
@@ -117,6 +121,22 @@ async function loadSong(id: string) {
       if (request !== loadRequestId) return
       setAnalysis(analysis)
     } catch {}
+    try {
+      const sourceList = await listSongSources(id)
+      if (request !== loadRequestId) return
+      sources.value = sourceList
+    } catch {
+      if (request === loadRequestId) sources.value = []
+    }
+  }
+}
+
+function sourceLabel(source: SongSource): string {
+  if (!source.source_url) return source.source_type
+  try {
+    return new URL(source.source_url).hostname
+  } catch {
+    return source.source_type
   }
 }
 
@@ -808,6 +828,17 @@ const chords = computed(() => {
       <div class="version-info">
         <span>Version {{ song.version }}</span>
         <span>Updated {{ new Date(song.updated_at).toLocaleDateString() }}</span>
+        <span v-if="sources.length" class="song-source">
+          Imported from
+          <a
+            v-if="sources[0].source_url"
+            :href="sources[0].source_url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ sourceLabel(sources[0]) }}</a>
+          <template v-else>{{ sources[0].source_type }}</template>
+          · {{ new Date(sources[0].fetched_at).toLocaleDateString() }}
+        </span>
       </div>
     </template>
   </div>
@@ -962,11 +993,16 @@ const chords = computed(() => {
 }
 .version-info {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
   font-size: 0.8rem;
   color: var(--text-muted);
   padding-top: 1rem;
   border-top: 1px solid var(--border);
+}
+.song-source a {
+  color: inherit;
+  text-decoration: underline;
 }
 .key-suggestion {
   margin-bottom: 0.75rem;

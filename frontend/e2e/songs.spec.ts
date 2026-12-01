@@ -17,6 +17,30 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.song-title')).toHaveText(song.title)
   })
 
+  test('shows where an imported song came from', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/sources`, (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: '99999999-9999-9999-9999-999999999999',
+            song_id: song.id,
+            source_type: 'ultimate-guitar',
+            source_url: 'https://tabs.ultimate-guitar.com/tab/a/b-chords-1',
+            fetched_at: '2026-12-01T10:00:00Z',
+            parser_version: '1',
+          },
+        ],
+      }),
+    )
+    await page.goto(`/songs/${song.id}`)
+
+    await expect(page.locator('.song-source')).toContainText(
+      'Imported from tabs.ultimate-guitar.com',
+    )
+    await expect(page.locator('.song-source')).toContainText('12/1/2026')
+  })
+
   test('renders chords above the lyrics', async ({ page }) => {
     await mockApi(page)
     await page.goto(`/songs/${song.id}`)

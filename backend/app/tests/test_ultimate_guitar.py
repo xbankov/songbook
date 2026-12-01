@@ -14,7 +14,7 @@ import pytest
 import requests
 from app.database import get_db
 from app.main import app
-from app.models.song import Song
+from app.models.song import Song, SongSource
 from app.services import ultimate_guitar
 from app.services.auth import create_access_token
 from app.services.scraper import SongImportError, detect_source, import_from_url
@@ -718,3 +718,9 @@ def test_import_saves_capo_key_sections_and_source(monkeypatch):
     assert song["metadata"] == {"imported_from": url}
     assert "{start_of_verse: Verse 1}" in song["body"]
     assert "[D]I Am A Man Of Constant [G]Sorrow" in song["body"]
+
+    source = next(obj for obj in session.added if isinstance(obj, SongSource))
+    assert source.source_type == "ultimate-guitar"
+    assert source.source_url == url
+    assert source.content_hash
+    assert source.parser_version == "1"
