@@ -1,14 +1,20 @@
 """Per-song Guitar Pro tabs (#182)."""
 
+import asyncio
 import hashlib
+import io
 from datetime import datetime, timezone
 from uuid import uuid4
 
+import pytest
+from app.api.tabs import upload_tab
 from app.database import get_db
 from app.main import MAX_TAB_BYTES, app, tab_upload_is_too_large
 from app.models.song import Song, SongTab
 from app.services.auth import create_access_token
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from starlette.datastructures import UploadFile
 
 SONG_ID = uuid4()
 
@@ -22,6 +28,17 @@ class _ScalarResult:
 
     def scalar_one(self):
         return self.value
+
+
+class _ListResult:
+    def __init__(self, values):
+        self.values = values
+
+    def scalars(self):
+        return self
+
+    def all(self):
+        return self.values
 
 
 class _Session:
@@ -140,6 +157,9 @@ def test_upload_retry_returns_the_existing_tab():
     assert response.status_code == 201
     assert response.json()["id"] == str(existing.id)
     assert db.added == []
+    dedupe_sql = str(db.executed[1])
+    assert "song_tabs.song_id" in dedupe_sql
+    assert "song_tabs.checksum" in dedupe_sql
 
 
 def test_upload_rejects_an_unsupported_extension():
@@ -202,6 +222,9 @@ def test_set_default_clears_the_previous_default():
     assert response.json()["is_default"] is True
     assert tab.is_default is True
     assert len(db.executed) == 3
+    update_sql = str(db.executed[2])
+    assert "is_default" in update_sql
+    assert "song_tabs.song_id" in update_sql
 
 
 def test_cannot_unset_the_default_tab():
@@ -231,6 +254,9 @@ def test_delete_default_promotes_the_oldest_remaining_tab():
     assert response.status_code == 200
     assert tab in db.deleted
     assert replacement.is_default is True
+    replacement_sql = str(db.executed[2])
+    assert "ORDER BY song_tabs.created_at" in replacement_sql
+    assert "song_tabs.song_id" in replacement_sql
 
 
 def test_download_returns_the_original_file():
@@ -245,11 +271,14 @@ def test_download_returns_the_original_file():
 
 
 def test_tab_from_another_song_is_404():
-    db = _Session([_ScalarResult(None)])
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None)])
 
     response = _call(db, "DELETE", f"/api/songs/{SONG_ID}/tabs/{uuid4()}")
 
     assert response.status_code == 404
+    lookup_sql = str(db.executed[1])
+    assert "song_tabs.song_id" in lookup_sql
+    assert "song_tabs.id" in lookup_sql
 
 
 def test_delete_song_removes_tabs_by_cascade():
@@ -275,6 +304,22 @@ def test_delete_song_removes_tabs_by_cascade():
     assert song in db.deleted
 
 
+def test_song_tab_foreign_key_cascades():
+    foreign_keys = list(SongTab.__table__.c.song_id.foreign_keys)
+    assert len(foreign_keys) == 1
+    assert foreign_keys[0].ondelete == "CASCADE"
+
+
+def test_list_tabs_defers_file_bytes():
+    db = _Session([_ScalarResult(SONG_ID), _ListResult([])])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs")
+
+    assert response.status_code == 200
+    assert response.json() == []
+    assert "song_tabs.content" not in str(db.executed[1])
+
+
 def test_tabs_require_auth():
     response = TestClient(app).get(f"/api/songs/{SONG_ID}/tabs")
 
@@ -295,3 +340,57 @@ def test_tab_upload_length_guard():
     assert not tab_upload_is_too_large(str(MAX_TAB_BYTES + 100))
     assert tab_upload_is_too_large(str(MAX_TAB_BYTES + 1024 * 1024 + 1))
     assert tab_upload_is_too_large("not-a-number")
+
+
+def test_upload_rejects_a_nul_filename():
+    db = _Session([_ScalarResult(SONG_ID)])
+    file = UploadFile(file=io.BytesIO(b"GP5"), filename="bad\x00.gp5")
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(upload_tab(SONG_ID, file=file, db=db))
+
+    assert error.value.status_code == 400
+    assert "invalid characters" in error.value.detail.lower()
+    assert db.added == []
+
+
+def test_tab_upload_rejects_a_chunked_body_without_content_length():
+    response = TestClient(app).post(
+        f"/api/songs/{SONG_ID}/tabs",
+        headers={"Authorization": f"Bearer {create_access_token()}"},
+        content=iter([b"x"]),
+    )
+
+    assert response.status_code == 411
+
+
+def test_tab_upload_keeps_cors_headers_on_early_errors():
+    response = TestClient(app).post(
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": ("riff.gp5", b"GP5data", "application/octet-stream")},
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 401
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_tab_upload_auth_guard_skips_the_multipart_parser(monkeypatch):
+    from starlette.formparsers import MultiPartParser
+
+    parsed = []
+    original = MultiPartParser.parse
+
+    async def spy(self, *args, **kwargs):
+        parsed.append(True)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(MultiPartParser, "parse", spy)
+
+    response = TestClient(app).post(
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": ("riff.gp5", b"GP5data", "application/octet-stream")},
+    )
+
+    assert response.status_code == 401
+    assert parsed == []

@@ -28,15 +28,6 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins.split(","),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["X-Total-Count"],
-)
-
 
 def tab_upload_is_too_large(content_length: str | None) -> bool:
     if content_length is None:
@@ -69,12 +60,30 @@ async def guard_tab_upload(request: Request, call_next):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if tab_upload_is_too_large(request.headers.get("content-length")):
+    length = request.headers.get("content-length")
+    if length is None:
+        return JSONResponse(
+            {"detail": "Content-Length is required for tab uploads."},
+            status_code=411,
+        )
+    if tab_upload_is_too_large(length):
         return JSONResponse(
             {"detail": "That file is too large. The limit is 10 MB."},
             status_code=413,
         )
     return await call_next(request)
+
+
+# Add CORS after the guard so early 401/411/413 responses still get CORS
+# headers for cross-origin browser clients.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins.split(","),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Total-Count"],
+)
 
 
 # Public endpoints: /api/health, /api/auth/login, and the generated API docs
