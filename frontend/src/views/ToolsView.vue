@@ -3,9 +3,7 @@ import { computed } from 'vue'
 import CircleOfFifths from '../components/CircleOfFifths.vue'
 import Tuner from '../components/Tuner.vue'
 import { useMetronome } from '../composables/useMetronome'
-import { useTuner } from '../composables/useTuner'
 import { MAX_BEATS, MAX_BPM, MIN_BEATS, MIN_BPM } from '../utils/metronome'
-import { formatCents, TUNER_PRESETS } from '../utils/tuner'
 
 const {
   bpm,
@@ -36,28 +34,6 @@ const volumeSlider = computed({
 
 const beatDots = computed(() => Array.from({ length: beats.value }, (_, index) => index))
 const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index) => MIN_BEATS + index)
-
-const {
-  isListening: tunerListening,
-  reading: tunerReading,
-  error: tunerError,
-  a4,
-  presetId,
-  preset: tunerPreset,
-  note: tunerNote,
-  cents: tunerCents,
-  frequency: tunerFrequency,
-  closestString,
-  isSupported: tunerSupported,
-  toggle: toggleTuner,
-  setA4,
-  setPreset,
-} = useTuner()
-
-const a4Input = computed({
-  get: () => a4.value,
-  set: (value: number) => setA4(value),
-})
 </script>
 
 <template>
@@ -185,84 +161,6 @@ const a4Input = computed({
         file is not uploaded.
       </p>
       <router-link class="btn-primary tool-link" to="/tools/tab-player">Open tab player</router-link>
-    </section>
-
-    <section class="tool-card" aria-labelledby="tuner-title">
-      <div class="tool-heading">
-        <div>
-          <h2 id="tuner-title">Tuner</h2>
-          <p>Chromatic microphone tuner with instrument presets and an adjustable A4.</p>
-        </div>
-        <span class="tool-badge">Microphone</span>
-      </div>
-
-      <p v-if="!tunerSupported" class="tool-error" role="alert">
-        This browser does not support microphone pitch detection.
-      </p>
-      <p v-if="tunerError" class="tool-error" role="alert">{{ tunerError }}</p>
-
-      <div class="tuner-display" aria-live="polite">
-        <span class="tuner-note">{{ tunerNote || '—' }}</span>
-        <span class="tuner-cents">
-          {{ tunerReading ? formatCents(tunerCents) : tunerListening ? 'No signal' : 'Stopped' }}
-        </span>
-        <span v-if="tunerReading" class="tuner-frequency">
-          {{ tunerFrequency.toFixed(1) }} Hz
-        </span>
-      </div>
-
-      <div class="tuner-needle" aria-hidden="true">
-        <span :style="{ left: `${50 + Math.max(-50, Math.min(50, tunerCents)) / 2}%` }" />
-      </div>
-
-      <div class="controls">
-        <div class="control-row">
-          <label for="tuner-preset">Instrument</label>
-          <select
-            id="tuner-preset"
-            :value="presetId"
-            class="select tuner-preset"
-            @change="setPreset(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="item in TUNER_PRESETS" :key="item.id" :value="item.id">
-              {{ item.name }}
-            </option>
-          </select>
-          <label for="tuner-a4">A4</label>
-          <input
-            id="tuner-a4"
-            v-model.number="a4Input"
-            class="number"
-            type="number"
-            min="430"
-            max="450"
-            step="1"
-            aria-label="A4 reference frequency"
-          />
-        </div>
-      </div>
-
-      <p v-if="tunerPreset.notes.length" class="tuner-strings">
-        Strings: {{ tunerPreset.notes.join(' · ') }}
-        <template v-if="closestString"> · closest {{ closestString }}</template>
-      </p>
-
-      <div class="actions">
-        <button
-          class="btn-primary start-btn"
-          type="button"
-          :disabled="!tunerSupported"
-          :aria-pressed="tunerListening"
-          @click="toggleTuner"
-        >
-          {{ tunerListening ? 'Stop' : 'Start' }}
-        </button>
-      </div>
-
-      <p class="tool-hint">
-        The microphone starts only when you press Start. Audio is analysed in the browser and is
-        never recorded or stored.
-      </p>
     </section>
 
     <CircleOfFifths />
@@ -449,62 +347,6 @@ const a4Input = computed({
   display: inline-block;
   margin-top: 1rem;
   text-decoration: none;
-}
-.tuner-display {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 0.5rem;
-  margin: 1rem 0 0.5rem;
-  min-height: 4rem;
-}
-.tuner-note {
-  font-size: 3.5rem;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.tuner-cents {
-  color: var(--text-muted);
-  font-size: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-.tuner-frequency {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-.tuner-needle {
-  position: relative;
-  height: 0.5rem;
-  margin: 0.5rem 0 1rem;
-  background: linear-gradient(90deg, var(--danger), var(--accent), var(--danger));
-  border-radius: 999px;
-  opacity: 0.7;
-}
-.tuner-needle span {
-  position: absolute;
-  top: -0.25rem;
-  width: 0.25rem;
-  height: 1rem;
-  background: var(--text);
-  border-radius: 2px;
-  transform: translateX(-50%);
-}
-.tuner-preset {
-  width: 8rem;
-}
-.tuner-strings {
-  margin: 0.75rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-@media (max-width: 560px) {
-  .tuner-note {
-    font-size: 2.75rem;
-  }
-  .tuner-display {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 560px) {
   .tool-card {

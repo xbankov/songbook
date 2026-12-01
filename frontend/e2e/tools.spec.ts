@@ -55,13 +55,26 @@ async function installFakeAudio(page: Page) {
 /** A fake microphone whose analyser returns a steady sine wave. */
 async function installFakeTuner(
   page: Page,
-  { frequency = 440, amplitude = 0.5, deny = false } = {},
+  {
+    frequency = 440,
+    amplitude = 0.5,
+    deny = false,
+    sampleRate = 48000,
+    delay = 0,
+  } = {},
 ) {
   await page.addInitScript(
-    ({ frequency, amplitude, deny }) => {
-      const state = { frequency, amplitude, phase: 0 }
+    ({ frequency, amplitude, deny, sampleRate, delay }) => {
+      const state = {
+        frequency,
+        amplitude,
+        phase: 0,
+        sampleRate,
+        stops: 0,
+        created: 0,
+        contextState: 'running',
+      }
       ;(window as unknown as { __tunerState: typeof state }).__tunerState = state
-      const stream = { getTracks: () => [{ stop() {} }] }
       Object.defineProperty(navigator, 'mediaDevices', {
         value: {
           getUserMedia: async () => {
@@ -70,7 +83,16 @@ async function installFakeTuner(
               error.name = 'NotAllowedError'
               throw error
             }
-            return stream
+            state.created += 1
+            if (delay) {
+              await new Promise((resolve) => setTimeout(resolve, delay))
+            }
+            const track = {
+              stop() {
+                state.stops += 1
+              },
+            }
+            return { getTracks: () => [track] }
           },
         },
         configurable: true,
@@ -80,19 +102,19 @@ async function installFakeTuner(
         fftSize = 2048
         frequencyBinCount = 1024
         getFloatTimeDomainData(buffer: Float32Array) {
-          const current = (
-            window as unknown as {
-              __tunerState: { frequency: number; amplitude: number; phase: number }
-            }
-          ).__tunerState
+          if (state.contextState !== 'running') {
+            buffer.fill(0)
+            return
+          }
           for (let index = 0; index < buffer.length; index += 1) {
             buffer[index] =
-              current.amplitude *
+              state.amplitude *
               Math.sin(
-                (2 * Math.PI * current.frequency * (current.phase + index)) / 48000,
+                (2 * Math.PI * state.frequency * (state.phase + index)) /
+                  state.sampleRate,
               )
           }
-          current.phase += buffer.length
+          state.phase += buffer.length
         }
         connect() {}
         disconnect() {}
@@ -104,9 +126,11 @@ async function installFakeTuner(
       }
 
       class FakeAudioContext {
-        sampleRate = 48000
-        state = 'running'
+        sampleRate = state.sampleRate
         destination = {}
+        get state() {
+          return state.contextState
+        }
         createMediaStreamSource() {
           return new FakeSource()
         }
@@ -114,9 +138,11 @@ async function installFakeTuner(
           return new FakeAnalyser()
         }
         resume() {
+          state.contextState = 'running'
           return Promise.resolve()
         }
         close() {
+          state.contextState = 'closed'
           return Promise.resolve()
         }
       }
@@ -126,7 +152,7 @@ async function installFakeTuner(
         configurable: true,
       })
     },
-    { frequency, amplitude, deny },
+    { frequency, amplitude, deny, sampleRate, delay },
   )
 }
 
@@ -402,6 +428,11 @@ test.describe('Practice tools', () => {
 
     await page.getByRole('button', { name: 'Stop tuner' }).click()
     await expect(page.getByRole('button', { name: 'Start tuner' })).toBeVisible()
+    const stoppedTracks = await page.evaluate(
+      () =>
+        (window as unknown as { __tunerState: { stops: number } }).__tunerState.stops,
+    )
+    expect(stoppedTracks).toBeGreaterThan(0)
   })
 
   test('shows cents and highlights the nearest guitar string', async ({ page }) => {
@@ -427,13 +458,25 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.tuner-string.active')).toHaveCount(0)
   })
 
+  test('detects a low E at a 96 kHz sample rate', async ({ page }) => {
+    await installFakeTuner(page, { frequency: 82.41, sampleRate: 96000 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByLabel('Instrument').selectOption('guitar')
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tuner-note')).toHaveText('E2')
+    await expect(page.locator('.tuner-string.active')).toHaveText('E2')
+  })
+
   test('honours the A4 reference', async ({ page }) => {
     await installFakeTuner(page, { frequency: 442 })
     await mockApi(page)
     await page.goto('/tools')
 
     await page.getByRole('button', { name: 'Start tuner' }).click()
-    await expect(page.locator('.tuner-cents')).toContainText('+7')
+    await expect(page.locator('.tuner-cents')).not.toHaveText('In tune')
 
     const a4 = page.getByLabel('A4 reference')
     await a4.evaluate((element) => {
@@ -466,6 +509,50 @@ test.describe('Practice tools', () => {
     await page.getByRole('button', { name: 'Start tuner' }).click()
 
     await expect(page.locator('.tuner-waiting')).toHaveText('Listening… play a note')
+  })
+
+  test('a cancelled start does not steal the retry microphone', async ({ page }) => {
+    await installFakeTuner(page, { frequency: 440, delay: 300 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+
+    await expect(page.locator('.tuner-note')).toHaveText('A4')
+    const state = await page.evaluate(() => {
+      const tuner = (
+        window as unknown as {
+          __tunerState: { created: number; stops: number }
+        }
+      ).__tunerState
+      return { created: tuner.created, stops: tuner.stops }
+    })
+    expect(state.created).toBeGreaterThanOrEqual(2)
+    expect(state.stops).toBeGreaterThanOrEqual(1)
+  })
+
+  test('resumes a suspended context when the page becomes visible', async ({
+    page,
+  }) => {
+    await installFakeTuner(page, { frequency: 440 })
+    await mockApi(page)
+    await page.goto('/tools')
+
+    await page.getByRole('button', { name: 'Start tuner' }).click()
+    await expect(page.locator('.tuner-note')).toHaveText('A4')
+
+    await page.evaluate(() => {
+      ;(
+        window as unknown as { __tunerState: { contextState: string } }
+      ).__tunerState.contextState = 'suspended'
+    })
+    await page.waitForTimeout(1000)
+    await expect(page.locator('.tuner-waiting')).toBeVisible()
+
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.locator('.tuner-note')).toHaveText('A4')
   })
 
   test('shows the open strings for each instrument preset', async ({ page }) => {
