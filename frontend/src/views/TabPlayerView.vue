@@ -43,6 +43,8 @@ const appliedTrack = ref(0)
 const appliedPosition = ref(0)
 const muteCalls = ref(0)
 const soloCalls = ref(0)
+const lastMute = ref<{ index: number; muted: boolean } | null>(null)
+const lastSolo = ref<{ index: number; solo: boolean } | null>(null)
 let loadedScore: alphaTab.model.Score | null = null
 
 let api: alphaTab.AlphaTabApi | null = null
@@ -72,6 +74,8 @@ function resetScoreState() {
   selectedTrack.value = 0
   muteCalls.value = 0
   soloCalls.value = 0
+  lastMute.value = null
+  lastSolo.value = null
   loadedScore = null
 }
 
@@ -208,6 +212,7 @@ function toggleMute(state: TrackState) {
   if (!track) return
   state.muted = !state.muted
   api.changeTrackMute([track], state.muted)
+  lastMute.value = { index: state.index, muted: state.muted }
   muteCalls.value += 1
 }
 
@@ -217,6 +222,7 @@ function toggleSolo(state: TrackState) {
   if (!track) return
   state.solo = !state.solo
   api.changeTrackSolo([track], state.solo)
+  lastSolo.value = { index: state.index, solo: state.solo }
   soloCalls.value += 1
 }
 
@@ -519,6 +525,8 @@ onBeforeUnmount(() => {
           :data-solo-calls="soloCalls"
           :data-mutes="tracks.filter((track) => track.muted).map((track) => track.index).join(',')"
           :data-solos="tracks.filter((track) => track.solo).map((track) => track.index).join(',')"
+          :data-last-mute="lastMute ? `${lastMute.index}:${lastMute.muted}` : ''"
+          :data-last-solo="lastSolo ? `${lastSolo.index}:${lastSolo.solo}` : ''"
         >
           <div v-for="track in tracks" :key="track.index" class="track-mixer-row">
             <span class="track-mixer-name">{{ track.name }}</span>
