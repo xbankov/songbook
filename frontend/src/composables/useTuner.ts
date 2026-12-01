@@ -1,5 +1,10 @@
 import { onBeforeUnmount, ref } from 'vue'
-import { DEFAULT_A4, detectPitch, frequencyToNote } from '../utils/tuner'
+import {
+  analysisWindowSize,
+  DEFAULT_A4,
+  detectPitch,
+  frequencyToNote,
+} from '../utils/tuner'
 
 export type TunerStatus =
   | 'idle'
@@ -121,8 +126,9 @@ export function useTuner() {
     }
     status.value = 'requesting'
     const token = ++startToken
+    let nextStream: MediaStream | null = null
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      nextStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
@@ -130,50 +136,67 @@ export function useTuner() {
         },
       })
     } catch (err) {
+      if (token !== startToken) return
       status.value = permissionDenied(err) ? 'denied' : 'error'
       error.value = permissionDenied(err)
         ? 'Microphone access was denied. Allow it in your browser settings and try again.'
         : 'Could not start the microphone. Check that a microphone is connected and try again.'
       return
     }
+    if (!nextStream) return
     if (token !== startToken) {
-      for (const track of stream.getTracks()) track.stop()
-      stream = null
+      for (const track of nextStream.getTracks()) track.stop()
       return
     }
 
+    let nextContext: AudioContext | null = null
+    let nextSource: MediaStreamAudioSourceNode | null = null
+    let nextAnalyser: AnalyserNode | null = null
+    let nextBuffer: Float32Array<ArrayBuffer> | null = null
     try {
       const Constructor = audioContextConstructor()
       if (!Constructor) throw new Error('Web Audio is unavailable')
-      context = new Constructor()
-      if (context.state === 'suspended') await context.resume()
+      nextContext = new Constructor()
+      if (nextContext.state === 'suspended') await nextContext.resume()
       if (token !== startToken) {
-        stop()
+        for (const track of nextStream.getTracks()) track.stop()
+        void nextContext.close()
         return
       }
-      source = context.createMediaStreamSource(stream)
-      analyser = context.createAnalyser()
-      analyser.fftSize = 2048
-      source.connect(analyser)
-      buffer = new Float32Array(analyser.fftSize)
-      recent = []
-      lastAnalysis = 0
-      lastSignal = performance.now()
-      hasSignal.value = false
-      frequency.value = null
-      note.value = ''
-      cents.value = null
-      clarity.value = 0
-      status.value = 'listening'
-      frame = requestAnimationFrame(loop)
+      nextSource = nextContext.createMediaStreamSource(nextStream)
+      nextAnalyser = nextContext.createAnalyser()
+      nextAnalyser.fftSize = analysisWindowSize(nextContext.sampleRate)
+      nextSource.connect(nextAnalyser)
+      nextBuffer = new Float32Array(nextAnalyser.fftSize)
     } catch (err) {
-      stop()
-      status.value = 'error'
-      error.value =
-        err instanceof Error
-          ? err.message
-          : 'Could not start the microphone. Try again.'
+      for (const track of nextStream.getTracks()) track.stop()
+      if (nextContext) void nextContext.close()
+      if (token === startToken) {
+        status.value = 'error'
+        error.value =
+          err instanceof Error
+            ? err.message
+            : 'Could not start the microphone. Try again.'
+      }
+      return
     }
+
+    if (!nextContext || !nextSource || !nextAnalyser || !nextBuffer) return
+    stream = nextStream
+    context = nextContext
+    source = nextSource
+    analyser = nextAnalyser
+    buffer = nextBuffer
+    recent = []
+    lastAnalysis = 0
+    lastSignal = performance.now()
+    hasSignal.value = false
+    frequency.value = null
+    note.value = ''
+    cents.value = null
+    clarity.value = 0
+    status.value = 'listening'
+    frame = requestAnimationFrame(loop)
   }
 
   function stop() {
@@ -209,6 +232,36 @@ export function useTuner() {
   }
 
   onBeforeUnmount(stop)
+
+  function resumeAfterBackground() {
+    if (status.value !== 'listening' || document.visibilityState !== 'visible') return
+    const audio = context
+    if (!audio || audio.state === 'running' || audio.state === 'closed') return
+    void audio
+      .resume()
+      .then(() => {
+        if (status.value !== 'listening' || context !== audio) return
+        lastSignal = performance.now()
+        hasSignal.value = false
+      })
+      .catch(() => {
+        error.value =
+          'Audio stopped when the tab was in the background. Press Start tuner again.'
+        stop()
+        status.value = 'error'
+      })
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', resumeAfterBackground)
+  }
+
+  onBeforeUnmount(() => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', resumeAfterBackground)
+    }
+    stop()
+  })
 
   return {
     status,

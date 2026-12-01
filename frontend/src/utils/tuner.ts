@@ -24,6 +24,7 @@ const YIN_THRESHOLD = 0.2
 const MIN_RMS = 0.01
 const MIN_CLARITY = 0.5
 const MAX_STRING_OFFSET = 100
+const TARGET_SAMPLE_RATE = 24000
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const PITCH_CLASS: Record<string, number> = {
   C: 0,
@@ -54,24 +55,48 @@ export const TUNER_PRESETS: TunerPreset[] = [
 ]
 
 /**
+ * A long-enough time window for the lowest note, while keeping the analyser
+ * buffer bounded on high-sample-rate devices.
+ */
+export function analysisWindowSize(sampleRate: number): number {
+  const needed = Math.ceil((sampleRate / MIN_FREQUENCY) * 2)
+  let size = 2048
+  while (size < needed && size < 8192) size *= 2
+  return size
+}
+
+/**
  * Detect the fundamental with the YIN cumulative-mean normalized difference.
- * Returns null for silence, noise, or a pitch outside the tuner range.
+ * The signal is averaged down to roughly 24 kHz first: that keeps the quadratic
+ * search cheap and still leaves enough periods for a low guitar string.
  */
 export function detectPitch(
   buffer: Float32Array<ArrayBufferLike>,
   sampleRate: number,
 ): Pitch | null {
-  const length = buffer.length
-  if (!length || !sampleRate) return null
+  if (!buffer.length || !sampleRate) return null
 
+  const decimation = Math.max(1, Math.round(sampleRate / TARGET_SAMPLE_RATE))
+  const effectiveRate = sampleRate / decimation
+  const length = Math.floor(buffer.length / decimation)
+  if (length < 64) return null
+
+  const centered = new Float32Array(length)
   let mean = 0
-  for (let index = 0; index < length; index += 1) mean += buffer[index]
+  for (let index = 0; index < length; index += 1) {
+    let value = 0
+    for (let offset = 0; offset < decimation; offset += 1) {
+      value += buffer[index * decimation + offset]
+    }
+    value /= decimation
+    centered[index] = value
+    mean += value
+  }
   mean /= length
 
   let sumSquares = 0
-  const centered = new Float32Array(length)
   for (let index = 0; index < length; index += 1) {
-    const value = buffer[index] - mean
+    const value = centered[index] - mean
     centered[index] = value
     sumSquares += value * value
   }
@@ -80,9 +105,9 @@ export function detectPitch(
 
   const maxTau = Math.min(
     Math.floor(length / 2),
-    Math.floor(sampleRate / MIN_FREQUENCY),
+    Math.floor(effectiveRate / MIN_FREQUENCY),
   )
-  const minTau = Math.max(2, Math.floor(sampleRate / MAX_FREQUENCY))
+  const minTau = Math.max(2, Math.floor(effectiveRate / MAX_FREQUENCY))
   if (maxTau <= minTau) return null
 
   const yin = new Float32Array(maxTau + 1)
@@ -118,7 +143,7 @@ export function detectPitch(
   const denominator = 2 * (s0 - 2 * s1 + s2)
   const shift = denominator === 0 ? 0 : (s0 - s2) / denominator
   const tau = tauEstimate + Math.max(-1, Math.min(1, shift))
-  const frequency = sampleRate / tau
+  const frequency = effectiveRate / tau
   const clarity = Math.max(0, Math.min(1, 1 - s1))
   if (
     frequency < MIN_FREQUENCY ||
