@@ -244,6 +244,7 @@ function retryPlayer() {
   fileName.value = ''
   createPlayer()
   if (
+    storedSource.value &&
     typeof route.query.song === 'string' &&
     typeof route.query.tab === 'string'
   ) {
