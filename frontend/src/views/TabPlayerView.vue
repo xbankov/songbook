@@ -32,6 +32,8 @@ const appliedVolume = ref(0.8)
 const appliedLooping = ref(false)
 const tracks = ref<{ index: number; name: string }[]>([])
 const selectedTrack = ref(0)
+const appliedTrack = ref(0)
+const appliedPosition = ref(0)
 let loadedScore: alphaTab.model.Score | null = null
 
 let api: alphaTab.AlphaTabApi | null = null
@@ -68,6 +70,7 @@ function setError(message: string) {
 }
 
 async function handleFile(file: File) {
+  if (loading.value) return
   const requestId = ++loadRequest
   storedSource.value = false
   const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
@@ -112,6 +115,7 @@ async function onFileChange(event: Event) {
 }
 
 async function loadStoredTab() {
+  if (loading.value) return
   const songId = route.query.song
   const tabId = route.query.tab
   if (typeof songId !== 'string' || typeof tabId !== 'string') return
@@ -162,10 +166,12 @@ function applyTrackSelection(index: number) {
   loadedScore.tracks.forEach((track, trackIndex) => {
     api?.changeTrackMute([track], trackIndex !== index)
   })
+  const name = selected.name || `Track ${index + 1}`
   trackLabel.value =
     loadedScore.tracks.length > 1
-      ? `${selected.name} (track ${index + 1} of ${loadedScore.tracks.length})`
-      : selected.name
+      ? `${name} (track ${index + 1} of ${loadedScore.tracks.length})`
+      : name
+  appliedTrack.value = api.tracks[0]?.index ?? index
 }
 
 function selectTrack(index: number) {
@@ -180,6 +186,7 @@ function selectTrack(index: number) {
 function seek() {
   if (!api || !duration.value) return
   api.timePosition = position.value
+  appliedPosition.value = api.timePosition
 }
 
 function applyPlaybackSettings() {
@@ -275,6 +282,7 @@ function createPlayer() {
     api.playerPositionChanged.on((args) => {
       position.value = args.currentTime
       duration.value = args.endTime
+      appliedPosition.value = args.currentTime
     })
     api.playerFinished.on(() => {
       playing.value = false
@@ -349,7 +357,7 @@ onBeforeUnmount(() => {
       <div class="tool-heading">
         <div>
           <h2 id="tab-player-title">Load a tab</h2>
-          <p>GP3–GP8 files, up to 10 MB. The first track is shown.</p>
+          <p>GP3–GP8 files, up to 10 MB. Multi-track files get a track picker.</p>
         </div>
         <span class="tool-badge">{{ storedSource ? 'Private' : 'Local only' }}</span>
       </div>
@@ -403,6 +411,8 @@ onBeforeUnmount(() => {
           :data-speed="appliedSpeed.toFixed(2)"
           :data-volume="appliedVolume.toFixed(2)"
           :data-loop="String(appliedLooping)"
+          :data-track="appliedTrack"
+          :data-position="Math.round(appliedPosition)"
         >
           <label v-if="tracks.length > 1" class="setting">
             <span>Track</span>
