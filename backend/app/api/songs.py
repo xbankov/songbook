@@ -2,7 +2,7 @@ import os
 import uuid
 
 from app.database import get_db
-from app.models.song import Song, SongTab, SongVersion
+from app.models.song import Song, SongVersion
 from app.models.tag import Tag, song_tags
 from app.schemas.song import (
     SongCreate,
@@ -37,7 +37,6 @@ from app.services.converters import (
 from app.services.http import content_disposition
 from app.services.scraper import SongImportError, import_from_url
 from app.services.settings import get_or_create_settings as get_global_settings
-from app.services.song_tabs import remove_tab_file
 from app.services.tags import resolve_tags
 from app.services.youtube import canonical_youtube_url
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -244,17 +243,14 @@ async def update_song(
 
 @router.delete("/{song_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
+    # Lock the song so a concurrent tab upload cannot add a row between the
+    # lookup and the cascade delete.
+    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
     song = result.scalar_one_or_none()
     if not song:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
         )
-    result = await db.execute(
-        select(SongTab.storage_name).where(SongTab.song_id == song_id)
-    )
-    for storage_name in result.scalars():
-        remove_tab_file(storage_name)
     await db.delete(song)
     await db.flush()
 

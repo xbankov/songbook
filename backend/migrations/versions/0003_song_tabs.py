@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("format", sa.String(length=16), nullable=False),
         sa.Column("size", sa.Integer(), nullable=False),
         sa.Column("checksum", sa.String(length=64), nullable=False),
-        sa.Column("storage_name", sa.String(length=255), nullable=False),
+        sa.Column("content", sa.LargeBinary(), nullable=False),
         sa.Column(
             "is_default",
             sa.Boolean(),
@@ -37,7 +37,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["song_id"], ["songs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("storage_name", name="uq_song_tabs_storage_name"),
     )
     op.create_index("ix_song_tabs_song_id", "song_tabs", ["song_id"], unique=False)
     op.create_index(
