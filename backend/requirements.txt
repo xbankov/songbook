@@ -1,5 +1,8 @@
 # Web framework
 fastapi==0.165.0
+# FastAPI's telemetry breaks with opentelemetry-api 1.46 (every request 500s);
+# pin until a FastAPI release supports it.
+opentelemetry-api==1.45.3
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34
 
