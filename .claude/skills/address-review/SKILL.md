@@ -37,6 +37,7 @@ rewrites). Do not push unless asked; the agent loop pushes.
 
 ## Output
 
-Every finding and comment gets one line: `fixed` (the commit that fixes it)
-or `answered` (why not). Interactive: list them. Unattended: the runner asks for
+Every finding and comment gets one bullet: `fixed` (the commit that fixes
+it) or `answered` (why not, in one short sentence). Replies on the PR follow
+AGENTS.md "Writing for people": bullets, plain words, no filler. Interactive: list them. Unattended: the runner asks for
 a JSON result and posts it on the PR.
