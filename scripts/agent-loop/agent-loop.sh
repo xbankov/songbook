@@ -504,7 +504,6 @@ Reply here, then remove the \`agent:blocked\` label.")"
   grep -q "Closes #$n" <<<"$body" || body="Closes #$n
 
 $body"
-  body+=$'\n\n🤖 Implemented by the Songbook agent loop with [Claude Code](https://claude.com/claude-code). Review follows once CI passes.'
   url="$(cd "$WT" && gh pr create --base main --head "$branch" --title "$title" --body "$body" --label agent)" || {
     event error "Could not open a PR for $branch"; return 1; }
   pr_set "$(grep -oE '[0-9]+$' <<<"$url")" handled_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
