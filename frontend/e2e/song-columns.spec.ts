@@ -61,9 +61,17 @@ function columnCount(page: Page) {
   return page.locator('.song-body').evaluate((el) => getComputedStyle(el).columnCount)
 }
 
-/** No horizontal page scroll; no row wider than its box or the song body. */
+/**
+ * No horizontal page scroll; no row wider than its box or the song body.
+ * The song view measures again on the next animation frame after a size
+ * change, so this polls until the layout settles instead of checking once.
+ */
 async function expectNoOverflow(page: Page, label: string) {
-  const problems = await page.evaluate(() => {
+  await expect.poll(() => findOverflow(page), { message: label }).toEqual([])
+}
+
+function findOverflow(page: Page) {
+  return page.evaluate(() => {
     const issues: string[] = []
     const root = document.documentElement
     if (root.scrollWidth !== root.clientWidth) {
@@ -83,7 +91,6 @@ async function expectNoOverflow(page: Page, label: string) {
     }
     return issues
   })
-  expect(problems, label).toEqual([])
 }
 
 test.describe('Song view columns (#197)', () => {
