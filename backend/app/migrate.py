@@ -9,7 +9,7 @@ Run as ``python -m app.migrate``; the API also runs it at startup.
 * Database already under Alembic: ``alembic upgrade head``.
 
 A PostgreSQL advisory lock serialises concurrent runs (API startup,
-crawler.py, several workers).
+several workers).
 """
 
 import asyncio
