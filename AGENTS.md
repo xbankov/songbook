@@ -120,14 +120,30 @@ an experienced engineer would sign off, not the first draft that passes.
 - Shell scripts use `set -euo pipefail` (or check each result) and quote
   variables.
 
+### Writing for people
+
+Applies to everything people read: PR descriptions, reviews, issues, PR and
+issue comments, and replies in an interactive session. Commit messages are
+the exception; see "Commits".
+
+- Bullet points, not paragraphs. One fact per bullet, one line where possible.
+- Lead with the result or decision; details follow.
+- Plain, common words. No obscure jargon or unexplained abbreviations; if a
+  technical term is needed, explain it in a few words.
+- Cut filler: no restating the request, no narration of steps, no praise, no
+  closing summary of what was already said.
+- Compact, not incomplete: keep every fact the reader needs (what, why,
+  risk, what they must do).
+
 ### Commits
 
 - One planned change per commit. Do not mix a refactor, a fix and a
   formatting change in one commit.
 - The title is imperative, at most 72 characters, and ends with `(#<issue>)`.
-- The body has at most 8 sentences. It states the problem, the chosen
-  solution and why it was chosen over the alternatives. It does not list the
-  edited files; the diff shows those.
+- The body is one or two short paragraphs, at most 8 sentences, in plain
+  words. Give enough context for someone reading `git log` later: the
+  problem, the chosen solution, and why it beat the alternatives. It does not
+  list the edited files; the diff shows those.
 
 ### Comments and docstrings
 
@@ -197,9 +213,10 @@ Closes #<issue>
 ## Review
 ```
 
+Every section is bullets, written as "Writing for people" describes.
 `Commits` is a reviewer's guide, read side by side with the diff. It has one
-entry per commit: the commit title, what to look at and why it was done this
-way, in two to four sentences. Under `Review`, link the Claude review
+entry per commit: the commit title, then two to four sub-bullets on what to
+look at and why it was done this way. Under `Review`, link the Claude review
 comment, or write "pending".
 
 **No AI attribution, ever:** no "Generated with Claude Code" (or similar)
