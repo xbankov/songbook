@@ -1,4 +1,5 @@
 import io
+import logging
 from pathlib import Path
 
 from app.models.settings import Settings
@@ -6,6 +7,8 @@ from app.services.music_theory import SongModel
 from jinja2 import Environment, FileSystemLoader
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
+
+logger = logging.getLogger(__name__)
 
 
 def _build_line_data(line_parts: list) -> dict:
@@ -174,76 +177,97 @@ def _render_song_fpdf(pdf, song: SongModel, settings: Settings):
         pdf.ln(1)
 
 
-def generate_song_pdf(song: SongModel, settings: Settings) -> io.BytesIO:
+class PdfRenderingUnavailable(RuntimeError):
+    """WeasyPrint cannot render PDFs on this server."""
+
+
+def _load_weasyprint_html() -> type | None:
+    """Return WeasyPrint's ``HTML`` class, or None when it cannot be loaded.
+
+    WeasyPrint loads Pango/GObject when it is imported, so missing system
+    libraries raise OSError rather than ImportError (#207).
+    """
     try:
         from weasyprint import HTML
+    except (ImportError, OSError):
+        logger.exception("WeasyPrint is unavailable; PDF rendering is degraded")
+        return None
+    return HTML
 
-        if settings.transpose:
-            song = song.transpose(settings.transpose)
-        env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
-        template = env.get_template("song_pdf.html")
-        data = _build_song_data(song)
-        html = template.render(
-            title=data["title"],
-            artist=data["artist"],
-            meta=data["meta"],
-            sections=data["sections"],
-            double_column=settings.double_column,
-            font=settings.font,
-            font_size=settings.font_size,
-            display_mode="above",
-        )
-        pdf_bytes = HTML(string=html).write_pdf()
-        return io.BytesIO(pdf_bytes)
-    except ImportError:
-        from fpdf import FPDF
 
-        class NumberedPDF(FPDF):
-            def footer(self):
-                self.set_y(-15)
-                self.set_font("DejaVu", "", 8)
-                self.set_text_color(102, 102, 102)
-                self.cell(0, 10, f"{self.page_no()} / {{nb}}", align="C")
+def generate_song_pdf(song: SongModel, settings: Settings) -> io.BytesIO:
+    html_class = _load_weasyprint_html()
+    if html_class is None:
+        return _generate_song_fpdf(song, settings)
+    if settings.transpose:
+        song = song.transpose(settings.transpose)
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
+    template = env.get_template("song_pdf.html")
+    data = _build_song_data(song)
+    html = template.render(
+        title=data["title"],
+        artist=data["artist"],
+        meta=data["meta"],
+        sections=data["sections"],
+        double_column=settings.double_column,
+        font=settings.font,
+        font_size=settings.font_size,
+        display_mode="above",
+    )
+    pdf_bytes = html_class(string=html).write_pdf()
+    return io.BytesIO(pdf_bytes)
 
-        pdf = NumberedPDF(orientation="P", unit="mm", format="A4")
-        pdf.set_auto_page_break(auto=True, margin=20)
-        pdf.add_font(
-            "DejaVu", "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", uni=True
-        )
-        pdf.add_font(
-            "DejaVu",
-            "B",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            uni=True,
-        )
-        pdf.add_font(
-            "DejaVuMono",
-            "",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-            uni=True,
-        )
-        pdf.add_font(
-            "DejaVuMono",
-            "B",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
-            uni=True,
-        )
-        pdf.add_font(
-            "DejaVuSans",
-            "",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            uni=True,
-        )
-        pdf.add_font(
-            "DejaVuSans",
-            "B",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            uni=True,
-        )
-        pdf.alias_nb_pages()
-        pdf.add_page()
-        _render_song_fpdf(pdf, song, settings)
-        return io.BytesIO(pdf.output())
+
+def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
+    """Plain fallback when WeasyPrint is unavailable."""
+    from fpdf import FPDF
+
+    class NumberedPDF(FPDF):
+        def footer(self):
+            self.set_y(-15)
+            self.set_font("DejaVu", "", 8)
+            self.set_text_color(102, 102, 102)
+            self.cell(0, 10, f"{self.page_no()} / {{nb}}", align="C")
+
+    pdf = NumberedPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=20)
+    pdf.add_font(
+        "DejaVu", "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", uni=True
+    )
+    pdf.add_font(
+        "DejaVu",
+        "B",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        uni=True,
+    )
+    pdf.add_font(
+        "DejaVuMono",
+        "",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        uni=True,
+    )
+    pdf.add_font(
+        "DejaVuMono",
+        "B",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+        uni=True,
+    )
+    pdf.add_font(
+        "DejaVuSans",
+        "",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        uni=True,
+    )
+    pdf.add_font(
+        "DejaVuSans",
+        "B",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        uni=True,
+    )
+    pdf.alias_nb_pages()
+    pdf.add_page()
+    _render_song_fpdf(pdf, song, settings)
+    return io.BytesIO(pdf.output())
 
 
 def generate_songbook_pdf(
@@ -259,33 +283,31 @@ def generate_songbook_pdf(
     ``metadata`` is a list of (label, value) pairs for the cover.
     """
     per_song = per_song or [{} for _ in songs]
-    try:
-        from weasyprint import HTML
-
-        env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
-        template = env.get_template("songbook_pdf.html")
-        songs_data = []
-        for index, song in enumerate(songs):
-            options = per_song[index]
-            if settings.transpose:
-                song = song.transpose(settings.transpose)
-            if options.get("transpose"):
-                song = song.transpose(options["transpose"])
-            data = _build_song_data(song)
-            data["double_column"] = options.get(
-                "double_column", bool(settings.double_column)
-            )
-            songs_data.append(data)
-        html = template.render(
-            songbook_title=title,
-            songbook_description=description,
-            songbook_metadata=metadata or [],
-            songs=songs_data,
-            font=settings.font,
-            font_size=settings.font_size,
-            display_mode="above",
+    html_class = _load_weasyprint_html()
+    if html_class is None:
+        raise PdfRenderingUnavailable("PDF rendering is unavailable on this server.")
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
+    template = env.get_template("songbook_pdf.html")
+    songs_data = []
+    for index, song in enumerate(songs):
+        options = per_song[index]
+        if settings.transpose:
+            song = song.transpose(settings.transpose)
+        if options.get("transpose"):
+            song = song.transpose(options["transpose"])
+        data = _build_song_data(song)
+        data["double_column"] = options.get(
+            "double_column", bool(settings.double_column)
         )
-        pdf_bytes = HTML(string=html).write_pdf()
-        return io.BytesIO(pdf_bytes)
-    except ImportError as exc:
-        raise RuntimeError("WeasyPrint is required for songbook PDF export") from exc
+        songs_data.append(data)
+    html = template.render(
+        songbook_title=title,
+        songbook_description=description,
+        songbook_metadata=metadata or [],
+        songs=songs_data,
+        font=settings.font,
+        font_size=settings.font_size,
+        display_mode="above",
+    )
+    pdf_bytes = html_class(string=html).write_pdf()
+    return io.BytesIO(pdf_bytes)

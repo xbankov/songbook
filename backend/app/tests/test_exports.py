@@ -146,3 +146,94 @@ def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
 
     assert response.status_code == 200
     assert [opts["double_column"] for opts in captured["per_song"]] == [False, True]
+
+
+def _broken_weasyprint(monkeypatch):
+    """Make importing WeasyPrint fail as it does without its system libs (#207)."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "weasyprint" or name.startswith("weasyprint."):
+            raise OSError("cannot load library 'libgobject-2.0-0'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+
+
+def _pdf_settings():
+    return SimpleNamespace(
+        double_column=0, transpose=0, font="DejaVu Sans Mono", font_size=10
+    )
+
+
+def test_song_pdf_falls_back_when_weasyprint_libraries_are_missing(monkeypatch):
+    from app.services.converters import song_model_from_row
+    from app.services.pdf import generate_song_pdf
+
+    _broken_weasyprint(monkeypatch)
+    song = song_model_from_row(_song("Fallback", "[G]Hello world"))
+
+    pdf = generate_song_pdf(song, settings=_pdf_settings()).getvalue()
+
+    assert pdf.startswith(b"%PDF")
+
+
+def test_songbook_pdfs_answer_503_when_weasyprint_libraries_are_missing(
+    monkeypatch,
+):
+    now = datetime.now(timezone.utc)
+    song = _song("Broken", "[G]Hello")
+    songbook = Songbook(
+        id=uuid4(), name="Book", description="", created_at=now, updated_at=now
+    )
+    entry = SongbookEntry(
+        id=uuid4(),
+        songbook_id=songbook.id,
+        song_id=song.id,
+        sort_order=0,
+        transpose=0,
+        double_column=0,
+    )
+    entry.song = song
+    songbook.entries = [entry]
+
+    async def fake_settings(_db):
+        return _pdf_settings()
+
+    monkeypatch.setattr(export_api, "get_global_settings", fake_settings)
+    _broken_weasyprint(monkeypatch)
+    headers = {"Authorization": f"Bearer {create_access_token()}"}
+    requests = [
+        (
+            _ListResult([song]),
+            lambda client: client.post(
+                "/api/export/selected/pdf",
+                json={"ids": [str(song.id)]},
+                headers=headers,
+            ),
+        ),
+        (
+            _OneResult(songbook),
+            lambda client: client.get(
+                f"/api/export/songbook/{songbook.id}/pdf", headers=headers
+            ),
+        ),
+    ]
+    for result, send in requests:
+        db = _Session([result])
+
+        async def override_get_db(db=db):
+            yield db
+
+        app.dependency_overrides[get_db] = override_get_db
+        try:
+            response = send(TestClient(app))
+        finally:
+            app.dependency_overrides.clear()
+
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "PDF rendering is unavailable on this server."
+        }
