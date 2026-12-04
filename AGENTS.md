@@ -119,3 +119,7 @@ Closes #<issue>
 ```
 
 Under `Review`, link the Claude review comment, or write "pending".
+
+**No AI attribution, ever:** no "Generated with Claude Code" (or similar)
+lines in PR descriptions, issues or comments, and no `Co-Authored-By: Claude`
+trailers in commits.
