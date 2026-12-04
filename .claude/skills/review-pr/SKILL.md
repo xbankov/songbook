@@ -20,7 +20,9 @@ change as it is.
 ## Check, in this order
 
 1. **Correctness:** logic errors, edge cases (empty, huge, unicode, concurrent),
-   error handling, async misuse (blocking calls in async code, missing
+   error handling (AGENTS.md "Robust code": swallowed exceptions, broad
+   catches away from a boundary, silent or untested fallbacks, fake
+   defaults, unbounded retries, missing timeouts), async misuse (blocking calls in async code, missing
    `await`, session/transaction scope), off-by-one, wrong status codes.
 2. **Scope:** meets every acceptance criterion; nothing unrelated changed; no
    dependency upgrades or reformatting.

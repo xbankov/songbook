@@ -35,7 +35,10 @@ confirmation. Unattended sessions go on, without the out-of-scope items.
    behaviour, then the fix. UI behaviour gets a Playwright test in
    `frontend/e2e/`.
 4. Schema change → Alembic migration that preserves data and downgrades.
-5. Update `docs/ROADMAP.md` only if the product direction, a phase status or
+5. Once it works, refactor it as AGENTS.md "Robust code" says: no hidden or
+   swallowed errors, narrow catches, deliberate and logged fallbacks, input
+   checked at the edges, failure paths tested, draft code cleaned up.
+6. Update `docs/ROADMAP.md` only if the product direction, a phase status or
    a decision changed.
 
 ## 3. Check and commit
@@ -44,7 +47,7 @@ confirmation. Unattended sessions go on, without the out-of-scope items.
    never weaken a test. If a failure is unrelated to your change and also
    fails on `origin/main`, stop and report it.
 2. Read your own diff (`git diff origin/main...HEAD`) once as a reviewer:
-   leftover debug code, missed edge cases, unrelated edits.
+   leftover debug code, missed edge cases, hidden errors, unrelated edits.
 3. Commit each planned change on its own, in plan order, with a title and a
    body as AGENTS.md "Commits" describes. Comments follow AGENTS.md
    "Comments and docstrings". Leave the working tree clean. Do not push unless the user asks; the agent
