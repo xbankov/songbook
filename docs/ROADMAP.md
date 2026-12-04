@@ -243,8 +243,8 @@ plays with the bundled Sonivox soundfont.
 | 24 | #70 Mobile app epic | L | Umbrella; split into sub-issues |
 
 **Recommended stack:** reuse the Vue 3 app with **Capacitor** + **PWA**, local
-**SQLite**, and a delta sync protocol. The repo already has Capacitor packages
-and a PWA plugin.
+**SQLite**, and a delta sync protocol. The repo already has a PWA plugin;
+Capacitor is added with the Android project.
 
 **Single-user assumption:** v1 sync must use a scoped, revocable per-device API
 key. Implement a minimal single-user key list (create/list/revoke, hashed at
@@ -584,3 +584,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-04 | Agent manual (§9) moved to AGENTS.md and docs/agent-loop.md; work order moved to GitHub work order issues; Sourcery gate replaced by the Claude review gate (#241) |
 | 2026-12-04 | #207 fixed: the backend image installs WeasyPrint's Pango/HarfBuzz libraries, so song, selected and songbook PDFs render again; a single song falls back to fpdf and songbook PDFs answer 503 when WeasyPrint cannot load; `opentelemetry-api` is pinned to 1.45.3 because 1.46 breaks FastAPI 0.165 telemetry (every request 500s) |
 | 2026-12-04 | #277: `backend/crawler.py` bulk import retired (imports stay user-initiated) |
+| 2026-12-04 | #277: unused Capacitor scaffold removed; the Android project adds Capacitor back with a real `android/` project |

@@ -29,9 +29,6 @@
     "@playwright/test": "^1.65.1",
     "eslint": "^10.14.0",
     "eslint-plugin-vue": "^10.12.1",
-    "@capacitor/core": "^8.6.2",
-    "@capacitor/cli": "^8.6.2",
-    "@capacitor/android": "^8.6.2",
     "@coderline/alphatab-vite": "^1.9.0"
   }
 }

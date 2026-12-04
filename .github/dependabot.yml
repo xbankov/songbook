@@ -62,10 +62,6 @@ updates:
       typescript:
         applies-to: version-updates
         patterns: ["typescript", "vue-tsc"]
-      # core, cli and android must share a major (peer dependencies).
-      capacitor:
-        applies-to: version-updates
-        patterns: ["@capacitor/*"]
       # The persisted-state plugin's major follows pinia's.
       pinia:
         applies-to: version-updates
