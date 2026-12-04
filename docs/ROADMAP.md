@@ -1,6 +1,6 @@
-# Songbook — Roadmap and Agent Guide
+# Songbook — Roadmap
 
-> **Status:** living document. Last updated: 2026-11-18.
+> **Status:** living document. Last updated: 2026-12-04.
 > **Product lane:** A — personal/band songbook (see §1).
 > **Owner:** @xbankov. **Audience:** maintainers and AI agents.
 
@@ -12,29 +12,12 @@ If the two disagree, fix this document in the same PR that changes the issue.
 
 ## 0. How to use this document
 
-### For humans
-
-- §1 explains the product direction.
-- §4 is the ordered queue. Pick from the top.
-- §7 lists what we are **not** doing (or not yet).
-- §8 lists decisions that block work. Resolve these before coding.
-
-### For AI agents
-
-1. Read this document, `AGENTS.md`, and the issue the user asked you to work on.
-   Do not pick issues yourself.
-2. Check the issue against §4. If it is out of order or blocked, say so and let
-   the user decide.
-3. If the issue is an **epic**, do not implement it directly. Split it into
-   sub-issues first (§9.4).
-4. State a short plan in the session and wait for maintainer approval.
-5. Branch, implement, validate, and commit (never push `main`). Stop there: the
-   user pushes and opens the PR.
-6. When the user asks, address the Sourcery review on the open PR (§9.3.1).
-7. Update this roadmap in the same PR if the order, scope, or a decision changed
-   (§10).
-
-If anything is unclear, stop and ask.
+- §1 explains the product direction; §2 what exists today; §4 the phases.
+- The order of upcoming work lives in GitHub work order issues (§4, "Work
+  order"), not here.
+- §7 lists what we are not doing (yet); §8 the decisions that block work.
+- How to work (branches, validation, review, PRs) is in
+  [`AGENTS.md`](../AGENTS.md).
 
 ---
 
@@ -141,6 +124,18 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 
 Sizes: **S** ≈ half day, **M** ≈ 1–3 days, **L** ≈ 1–2 weeks.
 
+### Work order
+
+The order of work lives in GitHub, not in this file: tracking issues whose
+title contains "work order" (for example #232) list their items as an ordered
+checklist (`- [ ] #n`; only checklist items are queued), with "blocked by"
+links between them. `High Priority`
+issues come first. The agent loop follows exactly that
+([`agent-loop.md`](agent-loop.md)); issues outside a work order are not picked.
+
+Phase 6 (multi-user) stays out of every work order until the single-user
+product is liked (§1).
+
 ### Phase 0 — Foundations (do first)
 
 **Status:** done (all closed by 2026-11-15).
@@ -216,7 +211,7 @@ toolbox).
 
 **Not scheduled — #78 catalog & acquisition epic ("Lidarr for chord sheets").**
 A MusicBrainz-backed metadata catalog plus a reviewable acquisition queue. It is a
-design epic: resolve its open decisions (§8) and split it (§9.4) before any code.
+design epic: resolve its open decisions (§8) and split it (see AGENTS.md) before any code.
 The issue itself recommends starting only after the Alembic baseline (#69).
 
 ### Phase 4 — Performance mode
@@ -489,106 +484,8 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
 
 ## 9. Agent operating manual
 
-### 9.1 Read order
-
-1. `AGENTS.md` — repository rules and validation.
-2. This roadmap — direction and order.
-3. The issue + its comments — scope and acceptance criteria.
-4. The relevant code and tests.
-
-### 9.2 Pick work
-
-- Work on **one issue at a time**: the one the user asked for.
-- The user normally asks from the top of §4. If the requested issue is out of
-  order, point that out; proceed only if the maintainer confirms.
-- Do not start an **epic** directly; split it first.
-- If the issue is blocked, ask; do not guess.
-
-### 9.3 Plan and approval
-
-- Post a short plan: what changes, what does not, how it will be tested, risks.
-- Wait for maintainer approval before coding.
-- If the plan changes after approval, say so before proceeding.
-
-### 9.3.1 Review gate (Sourcery)
-
-A PR is never “ready” after the first CI run. It must pass this gate:
-
-- CI is green on the **latest** commit.
-- Sourcery has reviewed the **latest** commit.
-- Every Sourcery finding is fixed, or explicitly answered with a reason.
-- Push the fixes and wait for a fresh review; repeat until no blocking findings.
-
-If a Sourcery finding is unclear, ask the maintainer. Do not ignore, dismiss, or
-silently skip it.
-
-Dependabot minor/patch PRs are the exception: they auto-merge once the required checks
-"CI passed" and "Sourcery review" succeed (see the decision log).
-
-### 9.4 Epics
-
-An epic is too large for one PR. Before starting it:
-
-- Split it into issues that each fit one PR.
-- Each sub-issue gets its own acceptance criteria and dependencies.
-- Link sub-issues with “Part of #<epic>”.
-- Add the sub-issues to §4 and update the roadmap.
-
-### 9.5 Implementation rules
-
-- Branch from an up-to-date `main`: `fix/<issue>-<topic>` or `feat/<issue>-<topic>`.
-- Python: type hints, black, isort.
-- Frontend: `npm run build` must pass; do not commit `dist/`.
-- UI: `npm run test:e2e` must pass; add a Playwright test for user-facing behavior.
-- **Single-user first:** until Phase 6, do not add `users`, `owner_id`, roles, or
-  ownership checks. Multi-user is a later data-separation layer.
-- **Schema changes:** ship an Alembic migration (`alembic revision
-  --autogenerate`, reviewed) that preserves data and downgrades. Never reset a
-  real database.
-- Tests: add or update tests for behavior changes; never weaken tests to pass.
-- Keep PRs small and focused on one issue.
-- You may edit `.github/` and `docker-compose.yml` when the task requires it;
-  explain why in the PR. Never commit `.env` or secrets.
-- Do not upgrade dependencies or reformat unrelated files.
-- Never push to `main`; never merge.
-
-### 9.6 Definition of done
-
-- Acceptance criteria met.
-- Tests added/updated.
-- Validation passes:
-  ```sh
-  isort --check-only backend/app
-  black --check backend/app
-  cd backend && pytest -q app/tests
-  cd frontend && npm run build
-  cd frontend && npm run test:e2e
-  ```
-- Roadmap updated if order/scope/decision changed.
-- Sourcery reviewed the latest commit; every finding fixed or explicitly answered.
-- PR description follows the format: `Closes #<issue>`, what changed, validation,
-  risk, rollback, and Sourcery status.
-
-### 9.7 When to stop and ask
-
-- The issue is ambiguous or has no acceptance criteria.
-- A change would affect data safety, auth, or another user’s data.
-- The work is larger than one PR.
-- You need a product decision (§8).
-- Tests fail for reasons unrelated to your change.
-
-Ask in the session or on the issue.
-
-### 9.8 Roadmap maintenance
-
-Update this file in the **same PR** when:
-
-- an issue is added, split, closed, or reprioritized;
-- a phase starts or finishes;
-- a decision in §8 is made (add it to the decision log);
-- the product direction changes.
-
-Keep the changelog at the bottom current. Do not rewrite history; append.
+Moved to [`AGENTS.md`](../AGENTS.md) (workflow, validation, review gate, PR
+format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 
 ---
 
@@ -627,6 +524,8 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-11-17 | Releases are `v*` tags on `main`; production runs on the home server from the private `home-server` repo (submodule + own Compose project) and a self-hosted runner deploys the newest tag with a pre-deploy `pg_dump` and a health-check rollback | agent (user chose in session) |
 | 2026-12-01 | #182 first slice is local-only: the browser renders GP3–GP8 with alphaTab and plays the first track with the bundled Sonivox soundfont; no upload or per-song storage yet | agent (user asked to start super small) |
 | 2026-12-01 | #182 tab storage: per-song `song_tabs` rows for user-supplied GP3–GP8 files, bytes as `bytea` so database backups include them; private to the instance, auth on every route, no public links or bundled tabs; 10 MB per file, 20 tabs per song, checksum dedupe, one default. Mutations lock the song row | agent (user asked to continue #182) |
+| 2026-12-04 | Sourcery is disabled. Claude reviews every PR (`/review-pr`, `Claude review` status); the review gate is CI green plus a passing Claude review of the latest commit. Dependabot minor/patch PRs auto-merge on `CI passed` alone | @xbankov |
+| 2026-12-04 | Work order lives in GitHub tracking issues ("… work order", ordered checklist, sub-issues, blocked-by), not in this file. An unattended agent loop (#241) implements them, opens PRs, addresses CI/review/comments on its own PRs, and never merges | @xbankov |
 
 ---
 
@@ -682,3 +581,4 @@ Keep the changelog at the bottom current. Do not rewrite history; append.
 | 2026-12-01 | #159 tuner done: chromatic YIN/autocorrelation microphone tuner with A4 calibration, guitar/uke/mandolin/banjo presets, no-signal and permission-denied states, and no recording |
 | 2026-12-01 | #60 resolved: README now documents the import/source policy (user-initiated, private use, no redistribution, deletion on request) |
 | 2026-12-01 | #152 provenance: URL imports store `song_sources` and the song page shows the source host and fetch date; adapter interface, staging jobs, and refresh remain |
+| 2026-12-04 | Agent manual (§9) moved to AGENTS.md and docs/agent-loop.md; work order moved to GitHub work order issues; Sourcery gate replaced by the Claude review gate (#241) |
