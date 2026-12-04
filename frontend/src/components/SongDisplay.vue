@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useSettingsStore } from '../stores/settings'
 import { useAutoScroll } from '../composables/useAutoScroll'
+import {
+  type ColumnLayout,
+  twoColumnsFit,
+  useColumnLayout,
+} from '../composables/useColumnLayout'
 import { getChordShape } from '../api/chords'
 import { transposeChord } from '../utils/chords'
 import ChordDiagram from './ChordDiagram.vue'
@@ -54,10 +59,59 @@ const transpose = computed(
 const displayMode = computed(
   () => props.displayModeOverride ?? settingsStore.displayMode,
 )
-const doubleColumn = computed(() => {
+// Print keeps its own column choice: an override, else the saved setting.
+const printDoubleColumn = computed(() => {
   if (props.columnsOverride === 1) return false
   if (props.columnsOverride === 2) return true
   return settingsStore.doubleColumn
+})
+
+// Screen layout (#197): per device, Auto by default; an override forces 1 or 2.
+const { layout: columnLayout, setLayout: setColumnLayout } = useColumnLayout()
+const requestedLayout = computed<ColumnLayout>(() => {
+  if (props.columnsOverride === 1) return '1'
+  if (props.columnsOverride === 2) return '2'
+  return columnLayout.value
+})
+const layoutOptions: { value: ColumnLayout; label: string; title: string }[] = [
+  { value: 'auto', label: 'Auto', title: 'Two columns only when they fit' },
+  { value: '1', label: '1 col', title: 'One column' },
+  { value: '2', label: '2 col', title: 'Two columns when the screen is wide enough' },
+]
+
+// Measured on screen: the song body width and one monospace character.
+const songBody = ref<HTMLElement | null>(null)
+const charProbe = ref<HTMLElement | null>(null)
+const bodyWidth = ref(0)
+const charWidth = ref(0)
+const gapPx = ref(32)
+let resizeObserver: ResizeObserver | null = null
+let measureFrame: number | null = null
+
+function measure() {
+  if (songBody.value) bodyWidth.value = songBody.value.clientWidth
+  if (charProbe.value) {
+    charWidth.value = charProbe.value.getBoundingClientRect().width / 10
+  }
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+  if (Number.isFinite(rem) && rem > 0) gapPx.value = rem * 2
+}
+
+onMounted(() => {
+  measure()
+  if (typeof ResizeObserver === 'undefined') return
+  // The probe resizes with the font size; the body with the viewport. Measure
+  // on the next frame so a column change does not re-trigger the observer
+  // inside the same frame.
+  resizeObserver = new ResizeObserver(() => {
+    if (measureFrame !== null) return
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = null
+      measure()
+    })
+  })
+  if (songBody.value) resizeObserver.observe(songBody.value)
+  if (charProbe.value) resizeObserver.observe(charProbe.value)
 })
 
 interface ChordSpan { type: 'chord'; chord: string; position: number }
@@ -184,6 +238,108 @@ function chordColumns(spans: Span[]): RenderedChord[] {
   return rendered
 }
 
+function lineLength(spans: Span[]): number {
+  if (displayMode.value === 'inline') {
+    return spans.reduce(
+      (n, s) => n + (s.type === 'chord' ? s.chord.length + 2 : s.text.length),
+      0,
+    )
+  }
+  const chords = chordColumns(spans)
+  const last = chords[chords.length - 1]
+  return Math.max(lyricRow(spans).length, last ? last.column + last.chord.length : 0)
+}
+
+const longestLine = computed(() => {
+  let longest = 0
+  for (const section of parsed.value.sections) {
+    for (const line of section.lines) longest = Math.max(longest, lineLength(line.spans))
+  }
+  return longest
+})
+
+const twoColumnsFitNow = computed(() =>
+  twoColumnsFit(bodyWidth.value, gapPx.value, charWidth.value, longestLine.value),
+)
+const screenDoubleColumn = computed(
+  () => requestedLayout.value !== '1' && twoColumnsFitNow.value,
+)
+/** 2 columns were asked for but cannot fit: say why instead of overlapping. */
+const columnsFallback = computed(
+  () => requestedLayout.value === '2' && bodyWidth.value > 0 && !twoColumnsFitNow.value,
+)
+
+/** Characters that fit on one rendered line; Infinity before measuring. */
+const maxLineChars = computed(() => {
+  if (bodyWidth.value <= 0 || charWidth.value <= 0) return Infinity
+  const width = screenDoubleColumn.value
+    ? (bodyWidth.value - gapPx.value) / 2
+    : bodyWidth.value
+  return Math.max(1, Math.floor(width / charWidth.value))
+})
+
+interface AboveSegment {
+  chordText: string
+  lyricText: string
+  chords: RenderedChord[]
+}
+
+/**
+ * Split a chords-above line that is wider than the column. The chord row and
+ * the lyric row break at the same column, between words and never inside a
+ * chord, so every chord stays above its syllable (#197).
+ */
+function aboveSegments(spans: Span[], maxChars: number): AboveSegment[] {
+  const chords = chordColumns(spans)
+  const chordText = chordRow(spans)
+  const lyricText = lyricRow(spans)
+  const total = Math.max(chordText.length, lyricText.length)
+  if (total <= maxChars) return [{ chordText, lyricText, chords }]
+
+  const covered = new Array<boolean>(total).fill(false)
+  const starts = new Set<number>()
+  for (const c of chords) {
+    starts.add(c.column)
+    for (let i = c.column; i < c.column + c.chord.length; i++) covered[i] = true
+  }
+  const insideChord = (i: number) => covered[i] && !starts.has(i)
+  const blankAt = (i: number) => (lyricText[i] ?? ' ') === ' ' && !covered[i]
+  const wordBoundary = (i: number) =>
+    i >= lyricText.length || lyricText[i] === ' ' || lyricText[i - 1] === ' '
+
+  const segments: AboveSegment[] = []
+  let start = 0
+  while (start < total) {
+    if (segments.length > 0) {
+      while (start < total && blankAt(start)) start++
+      if (start >= total) break
+    }
+    let end = Math.min(total, start + maxChars)
+    if (end < total) {
+      let cut = end
+      while (cut > start && (insideChord(cut) || !wordBoundary(cut))) cut--
+      if (cut > start) {
+        end = cut
+      } else {
+        // One very long word: cut it, but still not through a chord.
+        cut = end
+        while (cut > start && insideChord(cut)) cut--
+        if (cut > start) end = cut
+      }
+    }
+    const chordSlice = chordText.slice(start, end)
+    segments.push({
+      chordText: chordSlice.trim() ? chordSlice : '\xa0',
+      lyricText: lyricText.slice(start, end),
+      chords: chords
+        .filter((c) => c.column >= start && c.column < end)
+        .map((c) => ({ chord: c.chord, column: c.column - start })),
+    })
+    start = end
+  }
+  return segments
+}
+
 const chordVariants = computed(() => {
   const chord = activeChord.value
   if (!chord) return []
@@ -281,6 +437,8 @@ function chooseVariant(chord: string) {
 }
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  if (measureFrame !== null) cancelAnimationFrame(measureFrame)
   document.removeEventListener('pointerdown', onChordPointerDown)
   document.removeEventListener('keydown', onChordKeydown, true)
 })
@@ -298,8 +456,23 @@ onBeforeUnmount(() => {
       <div v-if="!hideSettingsControls" class="mode-toggle">
         <button :class="['ctrl-btn', { active: displayMode === 'above' }]" @click="settingsStore.setDisplayMode('above')" title="Chords above lyrics">Above</button>
         <button :class="['ctrl-btn', { active: displayMode === 'inline' }]" @click="settingsStore.setDisplayMode('inline')" title="Chords inline with text">Inline</button>
-        <button :class="['ctrl-btn', { active: doubleColumn }]" @click="settingsStore.setDoubleColumn(!doubleColumn)" title="Toggle double column">
-          2-col
+      </div>
+      <div
+        v-if="!hideSettingsControls && columnsOverride === undefined"
+        class="column-toggle"
+        role="group"
+        aria-label="Columns"
+      >
+        <button
+          v-for="option in layoutOptions"
+          :key="option.value"
+          type="button"
+          :class="['ctrl-btn', { active: columnLayout === option.value }]"
+          :aria-pressed="columnLayout === option.value"
+          :title="option.title"
+          @click="setColumnLayout(option.value)"
+        >
+          {{ option.label }}
         </button>
       </div>
       <div class="autoscroll-controls">
@@ -324,7 +497,19 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="song-body" :class="['mode-' + displayMode, { 'double-column': doubleColumn }]">
+    <p v-if="columnsFallback" class="columns-note" role="status">
+      Two columns do not fit this screen at this text size, so the song is shown in one column.
+    </p>
+
+    <div
+      ref="songBody"
+      class="song-body"
+      :class="[
+        'mode-' + displayMode,
+        { 'double-column': printDoubleColumn, 'screen-double-column': screenDoubleColumn },
+      ]"
+    >
+      <span ref="charProbe" class="char-probe" aria-hidden="true">0000000000</span>
       <div v-for="(section, si) in parsed.sections" :key="si" :class="['section', { long: section.lines.length > 10 }]">
         <div v-if="section.label" class="section-label">
           {{ section.title || section.label.charAt(0).toUpperCase() + section.label.slice(1) }}
@@ -336,21 +521,26 @@ onBeforeUnmount(() => {
             :data-line="lineIndex(si, li)"
             @click="emit('line-select', lineIndex(si, li))"
           >
-            <div class="chord-row">
-              <span class="chord-text" aria-hidden="true">{{ chordRow(line.spans) }}</span>
-              <button
-                v-for="(chord, ci) in chordColumns(line.spans)"
-                :key="`${chord.chord}-${chord.column}-${ci}`"
-                type="button"
-                class="chord-btn chord-above-btn"
-                :style="{ left: `${chord.column}ch`, width: `${chord.chord.length}ch` }"
-                :aria-label="chord.chord"
-                aria-haspopup="dialog"
-                :aria-expanded="activeChord === chord.chord"
-                @click.stop="openChord(chord.chord, lineIndex(si, li), $event)"
-              />
-            </div>
-            <div class="lyric-row"><span>{{ lyricRow(line.spans) }}</span></div>
+            <template
+              v-for="(segment, gi) in aboveSegments(line.spans, maxLineChars)"
+              :key="gi"
+            >
+              <div class="chord-row">
+                <span class="chord-text" aria-hidden="true">{{ segment.chordText }}</span>
+                <button
+                  v-for="(chord, ci) in segment.chords"
+                  :key="`${chord.chord}-${chord.column}-${ci}`"
+                  type="button"
+                  class="chord-btn chord-above-btn"
+                  :style="{ left: `${chord.column}ch`, width: `${chord.chord.length}ch` }"
+                  :aria-label="chord.chord"
+                  aria-haspopup="dialog"
+                  :aria-expanded="activeChord === chord.chord"
+                  @click.stop="openChord(chord.chord, lineIndex(si, li), $event)"
+                />
+              </div>
+              <div class="lyric-row"><span>{{ segment.lyricText }}</span></div>
+            </template>
           </div>
           <div
             v-else
@@ -423,7 +613,7 @@ onBeforeUnmount(() => {
   gap: 0.5rem; margin-bottom: 1rem; padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
 }
-.transpose-control, .mode-toggle { display: flex; align-items: center; gap: 0.35rem; }
+.transpose-control, .mode-toggle, .column-toggle { display: flex; align-items: center; gap: 0.35rem; }
 .ctrl-btn {
   background: var(--surface); border: 1px solid var(--border); color: var(--text);
   padding: 0.3rem 0.65rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem; font-family: inherit;
@@ -449,8 +639,21 @@ onBeforeUnmount(() => {
 
 /* Above mode */
 .mode-above { font-family: 'Courier New', 'Consolas', 'Liberation Mono', monospace; font-size: var(--song-font-size, 1rem); }
-.double-column.mode-above { column-count: 2; column-gap: 2rem; }
-.double-column.mode-inline { column-count: 2; column-gap: 2rem; }
+/* Screen columns (#197): only when two columns fit; see screenDoubleColumn. */
+.song-body { position: relative; min-width: 0; }
+.char-probe {
+  position: absolute; visibility: hidden; pointer-events: none;
+  white-space: pre; top: 0; left: 0;
+}
+.columns-note { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 0.75rem; }
+@media screen {
+  .screen-double-column { column-count: 2; column-gap: 2rem; }
+  .screen-double-column .section { break-inside: avoid; }
+  .screen-double-column .section.long { break-inside: auto; }
+  .screen-double-column .section-label { break-after: avoid; }
+  .screen-double-column .line-above,
+  .screen-double-column .line-inline { break-inside: avoid; }
+}
 .line-above { margin-bottom: 0.15rem; }
 .chord-row { position: relative; white-space: pre; overflow: visible; min-height: 1.2em; }
 .chord-text { font-weight: 700; color: var(--accent); }
@@ -554,6 +757,7 @@ onBeforeUnmount(() => {
 @media print {
   .song-display { padding-bottom: 0 !important; }
   .song-controls { display: none !important; }
+  .columns-note { display: none !important; }
   .chord-popover { display: none !important; }
   .mode-above { font-size: 9pt !important; }
   .mode-inline { font-size: 9pt !important; }

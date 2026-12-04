@@ -112,6 +112,21 @@ async function logout() {
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
+/* Phones (#197): wrap the links instead of widening the page. */
+@media (max-width: 640px) {
+  .navbar-inner {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 48px;
+    padding: 0.4rem 0;
+    gap: 0.4rem 1rem;
+  }
+  .navbar-links {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.35rem;
+  }
+}
 .pending-badge {
   font-size: 0.7rem;
   padding: 0.15rem 0.4rem;
