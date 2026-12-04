@@ -3,7 +3,7 @@
   "required": ["verdict", "summary", "findings"],
   "properties": {
     "verdict": { "enum": ["pass", "fail"] },
-    "summary": { "type": "string", "description": "One or two sentences" },
+    "summary": { "type": "string", "description": "One sentence: the reason for the verdict" },
     "findings": {
       "type": "array",
       "items": {
@@ -13,9 +13,9 @@
           "severity": { "enum": ["blocker", "major", "minor", "nit"] },
           "file": { "type": "string" },
           "line": { "type": "string" },
-          "title": { "type": "string" },
-          "detail": { "type": "string" },
-          "fix": { "type": "string" }
+          "title": { "type": "string", "description": "The problem in one line" },
+          "detail": { "type": "string", "description": "At most two short sentences: what is wrong and why it matters" },
+          "fix": { "type": "string", "description": "One short sentence" }
         }
       }
     }

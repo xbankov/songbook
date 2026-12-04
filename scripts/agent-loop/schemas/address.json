@@ -11,11 +11,11 @@
         "properties": {
           "item": { "type": "string", "description": "The finding, CI failure or comment, in a few words" },
           "resolution": { "enum": ["fixed", "answered"] },
-          "note": { "type": "string" }
+          "note": { "type": "string", "description": "Fixed: the commit. Answered: why not, in one short sentence" }
         }
       }
     },
-    "summary": { "type": "string" },
+    "summary": { "type": "string", "description": "One sentence" },
     "question": { "type": "string" }
   }
 }
