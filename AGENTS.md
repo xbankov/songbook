@@ -3,7 +3,7 @@
 How to work in this repository. It applies to every agent session, interactive
 or unattended. Product direction is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 The order of work lives in GitHub: `High Priority` issues, then tracking
-issues titled "… work order" (ordered checklist, sub-issues, "blocked by"
+issues titled "… work order" (ordered `- [ ] #n` checklist, "blocked by"
 links). Details of each task are in its issue. This file is the only place that defines the workflow: do not restate
 it elsewhere.
 

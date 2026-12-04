@@ -128,14 +128,13 @@ Sizes: **S** ≈ half day, **M** ≈ 1–3 days, **L** ≈ 1–2 weeks.
 
 The order of work lives in GitHub, not in this file: tracking issues whose
 title contains "work order" (for example #232) list their items as an ordered
-checklist, with native sub-issues and "blocked by" links. `High Priority`
+checklist (`- [ ] #n`; only checklist items are queued), with "blocked by"
+links between them. `High Priority`
 issues come first. The agent loop follows exactly that
 ([`agent-loop.md`](agent-loop.md)); issues outside a work order are not picked.
 
 Phase 6 (multi-user) stays out of every work order until the single-user
 product is liked (§1).
-
-### Phase history
 
 ### Phase 0 — Foundations (do first)
 
@@ -582,3 +581,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-01 | #159 tuner done: chromatic YIN/autocorrelation microphone tuner with A4 calibration, guitar/uke/mandolin/banjo presets, no-signal and permission-denied states, and no recording |
 | 2026-12-01 | #60 resolved: README now documents the import/source policy (user-initiated, private use, no redistribution, deletion on request) |
 | 2026-12-01 | #152 provenance: URL imports store `song_sources` and the song page shows the source host and fetch date; adapter interface, staging jobs, and refresh remain |
+| 2026-12-04 | Agent manual (§9) moved to AGENTS.md and docs/agent-loop.md; work order moved to GitHub work order issues; Sourcery gate replaced by the Claude review gate (#241) |
