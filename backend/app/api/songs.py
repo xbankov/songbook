@@ -129,7 +129,7 @@ async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)):
         capo=fields["capo"] or 0,
         key=fields["key"] or None,
         body=clean_body,
-        metadata_=body.metadata if hasattr(body, "metadata_") else {},
+        metadata_=body.metadata,
         tags=tags,
     )
     db.add(song)
