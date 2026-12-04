@@ -88,6 +88,20 @@ const gapPx = ref(32)
 let resizeObserver: ResizeObserver | null = null
 let measureFrame: number | null = null
 
+// Screen wrapping must not leak into print/PDF, which keeps whole lines and
+// wraps them with its own print CSS (#197).
+const printing = ref(false)
+let printQuery: MediaQueryList | null = null
+function onPrintChange(event: MediaQueryListEvent) {
+  printing.value = event.matches
+}
+function onBeforePrint() {
+  printing.value = true
+}
+function onAfterPrint() {
+  printing.value = printQuery?.matches ?? false
+}
+
 function measure() {
   if (songBody.value) bodyWidth.value = songBody.value.clientWidth
   if (charProbe.value) {
@@ -98,6 +112,13 @@ function measure() {
 }
 
 onMounted(() => {
+  if (typeof window.matchMedia === 'function') {
+    printQuery = window.matchMedia('print')
+    printing.value = printQuery.matches
+    printQuery.addEventListener('change', onPrintChange)
+  }
+  window.addEventListener('beforeprint', onBeforePrint)
+  window.addEventListener('afterprint', onAfterPrint)
   measure()
   if (typeof ResizeObserver === 'undefined') return
   // The probe resizes with the font size; the body with the viewport. Measure
@@ -271,7 +292,7 @@ const columnsFallback = computed(
 
 /** Characters that fit on one rendered line; Infinity before measuring. */
 const maxLineChars = computed(() => {
-  if (bodyWidth.value <= 0 || charWidth.value <= 0) return Infinity
+  if (printing.value || bodyWidth.value <= 0 || charWidth.value <= 0) return Infinity
   const width = screenDoubleColumn.value
     ? (bodyWidth.value - gapPx.value) / 2
     : bodyWidth.value
@@ -438,6 +459,9 @@ function chooseVariant(chord: string) {
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect()
+  printQuery?.removeEventListener('change', onPrintChange)
+  window.removeEventListener('beforeprint', onBeforePrint)
+  window.removeEventListener('afterprint', onAfterPrint)
   if (measureFrame !== null) cancelAnimationFrame(measureFrame)
   document.removeEventListener('pointerdown', onChordPointerDown)
   document.removeEventListener('keydown', onChordKeydown, true)

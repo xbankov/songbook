@@ -181,4 +181,17 @@ test.describe('Song view columns (#197)', () => {
     for (let i = 0; i < 6; i++) await larger.click()
     await expectNoOverflow(page, 'performance, larger text')
   })
+
+  test('print keeps whole lines even when the screen wrapped them', async ({ page }) => {
+    await openSong(page, 320, { layout: '1' })
+    const line = page.locator('.line-above').first()
+    expect(await line.locator('.lyric-row').count()).toBeGreaterThan(1)
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(line.locator('.lyric-row')).toHaveCount(1)
+    await expect(line.locator('.lyric-row')).toHaveText('Down the road where the river runs slow')
+
+    await page.emulateMedia({ media: 'screen' })
+    await expect.poll(() => line.locator('.lyric-row').count()).toBeGreaterThan(1)
+  })
 })
