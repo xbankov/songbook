@@ -6,57 +6,61 @@
 
 ## Overview
 
-The Songbook app is a simple app to host your own songbook database. It can be used to add your own chords in a chorpro format, edit them and print them in a songbook.
+Songbook is a private, self-hosted chordbook for a musician or a small band:
+import songs, clean them up in ChordPro, organize them into songbooks, then
+print a PDF or play from a tablet or phone. Stack: FastAPI and Postgres, a
+Vue 3 frontend, Docker Compose. Direction and status: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Installation
+## Features
 
-To get started with the Songbook app, make sure you have Docker and Docker Compose installed on your system.
+- ChordPro editor with highlighting, live preview, transposition, key
+  detection and clickable chord diagrams; version history with restore.
+- Library with tags, an alphabet index, filters and pagination.
+- Songbooks with ordering, per-song settings, a table of contents and
+  metadata.
+- Print-quality PDFs for a song, a selection or a whole songbook (1 or 2
+  columns); export to ChordPro, text, ABC or LilyPond.
+- Import from Ultimate Guitar search, pisnicky-akordy.cz, URLs, pasted text,
+  or a batch of files/zip with a dry run.
+- Performance mode: full screen, line highlight, page-turner pedals,
+  autoscroll, wake lock; YouTube link per song.
+- Practice tools: metronome, tuner, circle of fifths, Guitar Pro tab player.
+- Single login, Alembic migrations on startup, backup and restore, optional
+  HTTPS on your own domain.
 
-### Docker Installation
+## Quick start
 
-Follow the instructions on the official Docker website to install Docker for your operating system:
-[Install Docker](https://docs.docker.com/get-docker/)
-
-### Docker Compose Installation
-
-Docker Compose usually comes bundled with Docker installation. If you need to install Docker Compose separately, follow the instructions here:
-[Install Docker Compose](https://docs.docker.com/compose/install/)
-
-## Building and Running the App
-
-Once you have Docker and Docker Compose installed, building and running the Songbook app is straightforward.
-
-### Build
-
-To build the Docker images for the Songbook app, navigate to the project directory in your terminal and run the following command:
+You need Docker with Docker Compose.
 
 ```bash
-docker compose build
+cp .env.example .env
 ```
 
-This command will download the necessary dependencies and build the Docker images for the app.
+Edit `.env` before the first start. `.env.example` sets
+`ENVIRONMENT=production`, and in production the backend refuses to start with
+the default `SECRET_KEY` or `AUTH_PASSWORD`:
 
-### Run
+- `SECRET_KEY`: generate one with `openssl rand -hex 32`.
+- `AUTH_USERNAME` / `AUTH_PASSWORD`: your login.
+- `POSTGRES_PASSWORD`: a new password, and the same password inside
+  `DATABASE_URL`.
 
-After the build process is complete, you can start the Songbook app by running the following command:
+Then start the stack:
 
 ```bash
-docker compose up
+docker compose up -d --build
 ```
 
 ### Accessing the App
 
 Once the app is up and running, you can access it by opening your web browser and navigating to the following URL:
 
-```bash
-http://localhost:8080
+```text
+http://localhost:8081
 ```
 
-You can access API documentation:
-
-```bash
-http://localhost:8000/docs
-```
+Log in with `AUTH_USERNAME` and `AUTH_PASSWORD` from `.env`. The API
+documentation is at <http://localhost:8000/api/docs>.
 
 ### Database migrations
 
@@ -101,17 +105,28 @@ DOMAIN=songs.example.com ACME_EMAIL=you@example.com \
 
 ## Development
 
-Run `scripts/validate.sh` before committing. It runs the same checks as CI;
-see [AGENTS.md](AGENTS.md) for the workflow.
-
-### Standards
-
-Install pre-commit hook
+Run the database, Redis and the backend in Docker, and the frontend with hot
+reload. The Vite dev server proxies `/api` to the backend on port 8000:
 
 ```bash
-pip install pre-commit
-pre-commit install
+docker compose up -d postgres redis backend
+npm ci --prefix frontend
+npm run dev --prefix frontend      # http://localhost:5173
 ```
+
+Backend tooling and tests run in a virtual environment:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+scripts/validate.sh                # what CI runs; see AGENTS.md
+```
+
+Optional: `pip install pre-commit && pre-commit install` runs the formatters
+on commit.
+
+Contributing rules, the review gate and the PR format are in
+[AGENTS.md](AGENTS.md).
 
 ## Song sources and copyright
 
