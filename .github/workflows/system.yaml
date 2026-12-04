@@ -46,7 +46,6 @@ jobs:
             backend:
               - 'backend/**'
               - 'tests/**'
-              - 'pytest.ini'
               - 'pyproject.toml'
               - '.github/workflows/system.yaml'
             frontend:

@@ -16,7 +16,7 @@ steps=()
 if [[ "${1:-}" == "--changed" ]]; then
   base="$(git merge-base origin/main HEAD)"
   changed="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)"
-  if grep -qE '^(backend/|tests/|pytest\.ini$|pyproject\.toml$|\.github/workflows/system\.yaml$)' <<<"$changed"; then
+  if grep -qE '^(backend/|tests/|pyproject\.toml$|\.github/workflows/system\.yaml$)' <<<"$changed"; then
     steps+=(backend)
   fi
   if grep -qE '^(frontend/|\.github/workflows/system\.yaml$)' <<<"$changed"; then
