@@ -34,10 +34,15 @@ The runner picks deterministically, without asking Claude:
    contains "work order" (for example #232), lowest tracking issue first, in
    checklist order (sub-issues not in the checklist are not queued). To queue
    work, add it to a work order; to reorder, edit the checklist. Issues in no work order are never picked.
-3. Skipped: epics, `Decide:` issues, labels `needs spec`, `discuss`, `parked`,
-   `blocked`, `experimental`, `duplicate`, `invalid`, `wontfix`, any `agent*`
-   label; issues with an open "blocked by" dependency; issues that already
-   have an open PR or a `fix/<n>-*`/`feat/<n>-*` branch.
+   An epic in the checklist (title `Epic:` or label `epic`, for example the
+   stories in #272) is replaced by its open sub-issues, in their GitHub order;
+   nested epics expand the same way. To reorder an epic's slices, reorder its
+   sub-issues in GitHub.
+3. Skipped: the epics themselves, `Decide:` issues, labels `needs spec`,
+   `discuss`, `parked`, `blocked`, `duplicate`, `invalid`, `wontfix`, any
+   `agent*` label; issues with an open "blocked by" dependency; issues that
+   already have an open PR or a `fix/<n>-*`/`feat/<n>-*` branch.
+   `experimental` issues are not skipped.
 
 `agent-loop.sh plan` prints the next step and the queue without doing
 anything.

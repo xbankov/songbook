@@ -7,12 +7,12 @@ issues titled "… work order" (ordered `- [ ] #n` checklist, "blocked by"
 links). Details of each task are in its issue. This file is the only place that defines the workflow: do not restate
 it elsewhere.
 
-The product's user stories are mapped in #272. Each story is an `Epic:`
-issue whose sub-issues are its slices, in order, with "blocked by" links.
-A story epic is not a work order: its slices are queued only when they are
-added to a work order. When you file new work, attach it as a sub-issue of
-the matching story epic (or list it under "Supporting tracks" in #272), not
-in the roadmap.
+The product's user stories are listed in the work order #272. Each story is
+an `Epic:` issue whose sub-issues are its slices, in order, with "blocked by"
+links. An epic in a work order is never implemented itself: its open
+sub-issues are queued in its place, in their GitHub order. When you file new
+work, attach it as a sub-issue of the matching story epic (or list it under
+"Supporting tracks" in #272), not in the roadmap.
 
 ## Project
 
