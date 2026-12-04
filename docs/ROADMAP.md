@@ -88,7 +88,7 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Import provenance (#152) | Partial — URL imports store a `song_sources` row (source type, URL, fetched time, content hash, parser version) and the song page shows it. Source adapters, staging jobs, and refresh diffs remain |
 | Bulk import (#29) | Done — paste, plus files/one zip with a dry run and selective import |
 | Export (#54) | Done — single, selected, and all songs as ChordPro/text/ABC/LilyPond; per-songbook export is **ChordPro only** |
-| Print (#55, #56, #57, #58, #59) | Done, but PDF export fails in the production image (#207) — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
+| Print (#55, #56, #57, #58, #59) | Done — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
 | Library pagination (#27) | Done |
 | Backup and restore | API exists; fails in Docker because `pg_dump`/`psql` are missing (#208) |
 | Version rows + list/get APIs (#45) | Done — history + restore; authors/forks/favourites/permalink split to #88 |
@@ -584,4 +584,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-04 | #207 fixed: the backend image installs WeasyPrint's Pango/HarfBuzz libraries, so song, selected and songbook PDFs render again; a single song falls back to fpdf and songbook PDFs answer 503 when WeasyPrint cannot load; `opentelemetry-api` is pinned to 1.45.3 because 1.46 breaks FastAPI 0.165 telemetry (every request 500s) |
 | 2026-12-04 | #277: `backend/crawler.py` bulk import retired (imports stay user-initiated) |
 | 2026-12-04 | #277: unused Capacitor scaffold removed; the Android project adds Capacitor back with a real `android/` project |
-| 2026-12-04 | #216 docs: README quick start, features and current dev setup (no MongoDB/Cloud Run); §2 duplicate rows removed and known breakages noted |
+| 2026-12-04 | #216 docs: README quick start, features and current dev setup (no MongoDB/Cloud Run); §2 duplicate rows removed and the open backup breakage noted (#208) |
