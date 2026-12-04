@@ -91,6 +91,35 @@ Every change starts with a plan, in interactive and unattended sessions:
   not made without approval. Unattended sessions leave it out and mention it
   in the PR.
 
+### Robust code
+
+Get a first version working, then refactor it before committing. Ship what
+an experienced engineer would sign off, not the first draft that passes.
+
+- **Never hide errors.** No swallowed exceptions (`except: pass`, an empty
+  `catch`, `|| true`), no fake defaults that make a failure look like
+  success, no retries without a limit.
+- **Catch narrowly.** Catch the specific error where you can do something
+  useful about it; otherwise let it propagate. A broad catch belongs only at
+  a boundary (a request handler, a background job), and it logs the error
+  and reports it.
+- **Fallbacks are deliberate.** Only when they are intended behaviour, and
+  then logged and covered by a test (for example, single-song PDFs fall back
+  to fpdf when WeasyPrint cannot load).
+- **Clear failures.** Users and API clients get a message that says what
+  failed and what to do, with the right status code; logs keep the cause and
+  context, never secrets.
+- **Check input at the edges.** Validate API input, uploads, imported pages,
+  config and environment; fail fast on bad config instead of running half
+  configured.
+- **Edge cases and limits.** Empty, very large, unicode and concurrent input;
+  timeouts on network calls; size limits on uploads.
+- **Clean up the draft.** Remove dead code, debug output and duplicated
+  logic; use clear names and small functions.
+- **Test the failure paths,** not only the happy path.
+- Shell scripts use `set -euo pipefail` (or check each result) and quote
+  variables.
+
 ### Commits
 
 - One planned change per commit. Do not mix a refactor, a fix and a
