@@ -7,6 +7,13 @@ issues titled "… work order" (ordered `- [ ] #n` checklist, "blocked by"
 links). Details of each task are in its issue. This file is the only place that defines the workflow: do not restate
 it elsewhere.
 
+The product's user stories are mapped in #272. Each story is an `Epic:`
+issue whose sub-issues are its slices, in order, with "blocked by" links.
+A story epic is not a work order: its slices are queued only when they are
+added to a work order. When you file new work, attach it as a sub-issue of
+the matching story epic (or list it under "Supporting tracks" in #272), not
+in the roadmap.
+
 ## Project
 
 Self-hosted songbook: FastAPI + async SQLAlchemy on Postgres, Celery + Redis
@@ -62,7 +69,8 @@ builds the Docker images and runs the Compose smoke test.
   `frontend/dist/`, `.env` or secrets.
 - `.github/` and `docker-compose*.yml` may change when the issue needs it; say
   why in the PR.
-- New work goes into GitHub issues (and a work order), not into the roadmap.
+- New work goes into GitHub issues (under a story epic in #272, and into a
+  work order when it is scheduled), not into the roadmap.
   Update `docs/ROADMAP.md` in the same PR only when the product direction,
   phase status or a decision changes.
 

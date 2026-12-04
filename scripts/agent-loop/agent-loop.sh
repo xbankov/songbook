@@ -26,7 +26,7 @@ POLL="${AGENT_POLL:-300}"
 SESSION_TIMEOUT="${AGENT_SESSION_TIMEOUT:-7200}"
 LIMIT_FALLBACK="${AGENT_LIMIT_SLEEP:-1800}"
 
-SKIP_LABELS='epic|needs spec|discuss|parked|blocked|experimental|duplicate|invalid|wontfix|question|agent.*'
+SKIP_LABELS='epic|needs spec|discuss|parked|blocked|duplicate|invalid|wontfix|question|agent.*'
 MARK='<!-- agent-loop'
 MODE="${1:-run}"
 
