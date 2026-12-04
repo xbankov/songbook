@@ -52,9 +52,16 @@ preferences without a concrete cost.
 
 Verdict `pass` when there are no `blocker` or `major` findings, otherwise
 `fail`. Every finding names `file:line`, what is wrong, why it matters and a
-concrete fix. Be specific and brief; no praise, no summaries of the diff.
+concrete fix. Write as AGENTS.md "Writing for people" says:
+
+- `title`: the problem in one line.
+- `detail`: at most two short sentences: what is wrong and why it matters.
+- `fix`: one short sentence.
+- `summary`: one sentence with the verdict reason.
+- No praise, no summary of the diff, no restating the PR.
 
 ## Output
 
-Interactive: a short verdict line, then the findings, most severe first.
+Interactive: a one-line verdict, then one bullet per finding, most severe
+first.
 Unattended: the runner asks for a JSON result; it posts the review on the PR.

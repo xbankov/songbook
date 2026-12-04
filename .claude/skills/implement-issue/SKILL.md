@@ -55,8 +55,9 @@ confirmation. Unattended sessions go on, without the out-of-scope items.
 
 ## Output
 
-Interactive: summarise what changed, how it was validated, and what is left.
+Interactive: bullets for what changed, how it was validated, and what is
+left, as AGENTS.md "Writing for people" says.
 
 Unattended: the runner asks for a JSON result. Fill `pr_title` (imperative,
 ending with `(#<n>)`) and `pr_body` in the AGENTS.md PR format, including the `Commits` reviewer's
-guide, with `Review: pending`.
+guide, with `Review: pending`. Every section is bullets.
