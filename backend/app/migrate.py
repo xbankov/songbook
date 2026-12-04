@@ -8,7 +8,7 @@ Run as ``python -m app.migrate``; the API also runs it at startup.
   stamped at the baseline revision, and then upgraded. No data is touched.
 * Database already under Alembic: ``alembic upgrade head``.
 
-A PostgreSQL advisory lock serialises concurrent runs (API startup, seed.py,
+A PostgreSQL advisory lock serialises concurrent runs (API startup,
 crawler.py, several workers).
 """
 
