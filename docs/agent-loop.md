@@ -32,8 +32,8 @@ The runner picks deterministically, without asking Claude:
 1. Open `High Priority` issues, oldest first.
 2. The unchecked items (`- [ ] #n`) of every open tracking issue whose title
    contains "work order" (for example #232), lowest tracking issue first, in
-   checklist order. To queue work, add it to a work order; to reorder, edit
-   the checklist. Issues in no work order are never picked.
+   checklist order (sub-issues not in the checklist are not queued). To queue
+   work, add it to a work order; to reorder, edit the checklist. Issues in no work order are never picked.
 3. Skipped: epics, `Decide:` issues, labels `needs spec`, `discuss`, `parked`,
    `blocked`, `experimental`, `duplicate`, `invalid`, `wontfix`, any `agent*`
    label; issues with an open "blocked by" dependency; issues that already
@@ -49,7 +49,7 @@ anything.
 | Issue unclear or needs a decision | Comments the question, labels `agent:blocked` | Answer on the issue, remove the label |
 | PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds | Labels `agent:stuck` | Take over, or remove the label to retry |
 | Usage limit reached | Sleeps until the reset, then resumes the same session | Nothing |
-| Session or validation failure on a new issue | Skips the issue (local `state/skip-issues`) | Delete the line to retry |
+| Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`) | Delete the line to retry |
 
 ## Following its progress
 
@@ -105,9 +105,9 @@ a reviewed PR like any other change.
 | `~/.local/share/songbook-agent/worktree/` | The loop's own git worktree; your checkout is never touched |
 | `~/.local/share/songbook-agent/state/` | Timeline, logs, per-PR state |
 
-- **Review sessions are read-only.** They get an allowlist of read tools
-  (`Read`, `Grep`, `Glob`, `git diff/log/show`, `gh pr view/diff`,
-  `gh issue view`), do not load the checkout's `.claude/` settings or hooks,
+- **Review sessions are read-only.** The runner writes the diff to a file;
+  the session gets an allowlist of read tools (`Read`, `Grep`, `Glob`,
+  `gh pr view/diff`, `gh issue view`), do not load the checkout's `.claude/` settings or hooks,
   and run no installs or tests. Only PRs whose author has write access, or
   Dependabot, are reviewed; other PRs are left alone.
 - **Implement and fix sessions** work only on the loop's own branches. They run
@@ -116,6 +116,8 @@ a reviewed PR like any other change.
   (`gh pr`/`issue` changes, `gh api`), no Docker, `sudo` or `systemctl`. Only
   the runner pushes and talks to GitHub. A deny list is a guard, not a
   sandbox.
+- Only comments by the repository owner and collaborators are passed to fix
+  sessions as instructions; everyone else's text is treated as data.
 - Results come back as JSON validated against `scripts/agent-loop/schemas/`.
 - The runner validates every change locally (`scripts/validate.sh --changed`)
   before pushing.
