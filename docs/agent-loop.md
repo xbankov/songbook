@@ -1,0 +1,124 @@
+# Agent loop
+
+An unattended runner that uses Claude Code to implement roadmap issues and to
+review every pull request, around the clock, within the Claude plan's usage
+limits. The workflow it follows is defined in [`AGENTS.md`](../AGENTS.md) and
+the skills in `.claude/skills/`; this page covers how the runner drives it.
+
+## What it does
+
+The runner (`scripts/agent-loop/agent-loop.sh`) repeats one decision: **the
+most important next step**, in this order.
+
+1. **Fix an agent PR** (label `agent`) that has a merge conflict, failing CI,
+   a failed Claude review, or new human comments → `/address-review`, then
+   local validation, then push.
+2. **Review a PR** whose latest commit has green CI and no Claude review yet →
+   `/review-pr`. The review is posted as a PR comment and as the
+   `Claude review` commit status. PRs by people with write access and by
+   Dependabot are reviewed too (`AGENT_REVIEW_HUMAN_PRS=0` turns that off);
+   only agent PRs get fixes.
+3. **Implement the next issue** if fewer than `AGENT_MAX_OPEN_PRS` agent PRs
+   are open → `/implement-issue`, local validation, push, open a PR.
+4. Otherwise wait `AGENT_POLL` seconds (CI, review or your merge).
+
+It **never merges**. A PR is ready for you when its latest commit has green
+CI and a passing Claude review (the timeline says "ready").
+
+### Which issue is next
+
+The runner picks deterministically, without asking Claude:
+
+1. Open `High Priority` issues, oldest first.
+2. The unchecked items (`- [ ] #n`) of every open tracking issue whose title
+   contains "work order" (for example #232), lowest tracking issue first, in
+   checklist order. To queue work, add it to a work order; to reorder, edit
+   the checklist. Issues in no work order are never picked.
+3. Skipped: epics, `Decide:` issues, labels `needs spec`, `discuss`, `parked`,
+   `blocked`, `experimental`, `duplicate`, `invalid`, `wontfix`, any `agent*`
+   label; issues with an open "blocked by" dependency; issues that already
+   have an open PR or a `fix/<n>-*`/`feat/<n>-*` branch.
+
+`agent-loop.sh plan` prints the next step and the queue without doing
+anything.
+
+### When it cannot continue
+
+| Situation | What the loop does | What you do |
+| --- | --- | --- |
+| Issue unclear or needs a decision | Comments the question, labels `agent:blocked` | Answer on the issue, remove the label |
+| PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds | Labels `agent:stuck` | Take over, or remove the label to retry |
+| Usage limit reached | Sleeps until the reset, then resumes the same session | Nothing |
+| Session or validation failure on a new issue | Skips the issue (local `state/skip-issues`) | Delete the line to retry |
+
+## Following its progress
+
+- **Activity issue on GitHub.** A pinned issue titled "Agent loop activity"
+  (label `agent:activity`) is rewritten after every step: what the loop is
+  doing now, open agent PRs, the next issues, and a timeline of the last 30
+  events with links. It works on the GitHub mobile app; subscribe to it for
+  notifications.
+- **Per item.** Each PR and issue the loop touches gets its review, fix
+  summaries and questions as comments, so GitHub's own timeline shows the
+  history.
+- **Locally.** `agent-loop.sh status [n]` prints the last events from
+  `state/events.jsonl`; `state/loop.log` has the runner's log and
+  `state/logs/` the full transcript and cost of every Claude session.
+
+## Install and control
+
+```sh
+scripts/agent-loop/install.sh                     # copies the runner, writes config, installs the unit
+~/.local/share/songbook-agent/bin/agent-loop.sh plan
+systemctl --user enable --now songbook-agent      # start; also starts at boot
+touch ~/.local/share/songbook-agent/PAUSE         # pause before the next step (rm to resume)
+systemctl --user stop songbook-agent              # stop now
+```
+
+Label an issue or PR `agent:skip` to keep the loop away from it.
+
+The runner updates itself: when `scripts/agent-loop/` or `.claude/skills/`
+changes on `origin/main`, it installs that version before its next step.
+Sessions follow that copy of the skills, so a PR based on an older `main` is
+still reviewed with the current rules. Changes to the loop go through
+a reviewed PR like any other change.
+
+### Settings
+
+`~/.local/share/songbook-agent/config.env`; restart the service after editing.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `AGENT_MODEL` | `claude-opus-5-5` | Model for every session |
+| `AGENT_EFFORT` | `medium` | Reasoning effort (`low` … `max`); higher costs more usage |
+| `AGENT_MAX_OPEN_PRS` | `2` | Agent PRs waiting for you before it stops starting new issues |
+| `AGENT_MAX_FIX_ROUNDS` | `3` | Fix rounds per PR before `agent:stuck` |
+| `AGENT_REVIEW_HUMAN_PRS` | `1` | Also review human and Dependabot PRs |
+| `AGENT_POLL` | `300` | Seconds between checks when idle |
+| `AGENT_SESSION_TIMEOUT` | `7200` | Maximum seconds per session |
+
+## Layout and safety
+
+| Path | What |
+| --- | --- |
+| `~/.local/share/songbook-agent/bin/` | Installed copy of `scripts/agent-loop/` (the service runs this) |
+| `~/.local/share/songbook-agent/worktree/` | The loop's own git worktree; your checkout is never touched |
+| `~/.local/share/songbook-agent/state/` | Timeline, logs, per-PR state |
+
+- **Review sessions are read-only.** They get an allowlist of read tools
+  (`Read`, `Grep`, `Glob`, `git diff/log/show`, `gh pr view/diff`,
+  `gh issue view`), do not load the checkout's `.claude/` settings or hooks,
+  and run no installs or tests. Only PRs whose author has write access, or
+  Dependabot, are reviewed; other PRs are left alone.
+- **Implement and fix sessions** work only on the loop's own branches. They run
+  without permission prompts, inside the worktree, with the deny list in
+  `scripts/agent-loop/claude-settings.json`: no `git push`, no GitHub writes
+  (`gh pr`/`issue` changes, `gh api`), no Docker, `sudo` or `systemctl`. Only
+  the runner pushes and talks to GitHub. A deny list is a guard, not a
+  sandbox.
+- Results come back as JSON validated against `scripts/agent-loop/schemas/`.
+- The runner validates every change locally (`scripts/validate.sh --changed`)
+  before pushing.
+- Usage: one session per step, at the configured model and effort. It shares
+  the plan with your own Claude Code sessions; pause it when you need the
+  quota yourself.
