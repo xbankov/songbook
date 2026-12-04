@@ -81,17 +81,16 @@ Every roadmap item should make this loop faster, more reliable, or more enjoyabl
 | Chord inside a word `bri[C]ght` (#15) | Done — regression test in `test_music_theory.py` |
 | Title/artist/capo/key fields (#37) | Done — the fields are the source of truth. Saving strips `{title}`/`{artist}`/`{capo}`/`{key}` from the body; every export and the song view use the fields; ChordPro exports add the tags back. Existing bodies are not rewritten; old tags are ignored until the next save |
 | Expand ChordPro (#44) | Done — optional `{starting_note:}` and `{rhythm:}` directives are parsed, preserved, transposed (starting note) and shown in the song header/PDF; `capo`/`key` are fields |
-| Song view: chords above lyrics, styling, 2 columns, autoscroll (#38/#41) | Mostly done |
 | Songbooks: CRUD, add/remove, PDF (#24, #89) | Done — delete/rename, reorder, per-entry transpose/columns, TOC, and metadata (author/date/genre/difficulty). The per-songbook chord chart was removed in #143; the songbook PDF uses each entry's column setting (fixed in #96) |
 | Song view: chords above lyrics, styling, 2 columns, autoscroll (#38) | Done — responsive columns (#197): a per-device Auto / 1 col / 2 col choice (Auto by default) uses two columns only when each is ≥ 360 px and holds the longest line; a forced 2 col that cannot fit shows one column with a note; long lines wrap chord and lyric rows together. The saved `double_column` setting stays the print/PDF default |
 | Play/sing view (#41, #140) | Done — the song page has a Performance toggle: full screen, adjustable text size, current-line highlight moved by tap, arrows, Space or PageUp/PageDown (page-turner pedals), smooth shared autoscroll (#144), screen wake lock. `/songs/:id/play` redirects with `?performance=1`. Record mode stays with #42 |
-| Songbooks: CRUD, add/remove, PDF (#24) | Done — delete/rename, reorder, per-entry transpose/columns, TOC; metadata → #89; the chord chart was removed in #143. The songbook PDF uses each entry's column setting (fixed in #96) |
 | Import by URL + UG search/pick/import (#46, #51, #132) | Done for UG: chords merged into lyrics, sections and capo kept, one polite fetch path (#132), no page chrome or footnotes in the body (#149), and search rows show version, rating, key and difficulty (#161); supermusic and pisnicky-akordy.cz block automated access (#133, #50), so paste is the fallback |
 | Import provenance (#152) | Partial — URL imports store a `song_sources` row (source type, URL, fetched time, content hash, parser version) and the song page shows it. Source adapters, staging jobs, and refresh diffs remain |
 | Bulk import (#29) | Done — paste, plus files/one zip with a dry run and selective import |
 | Export (#54) | Done — single, selected, and all songs as ChordPro/text/ABC/LilyPond; per-songbook export is **ChordPro only** |
-| Print (#55, #56, #57, #58, #59) | Done — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
+| Print (#55, #56, #57, #58, #59) | Done, but PDF export fails in the production image (#207) — single/selected/songbook, 1/2-column long-song layout, chords above lyrics, margins/headings/page numbers |
 | Library pagination (#27) | Done |
+| Backup and restore | API exists; fails in Docker because `pg_dump`/`psql` are missing (#208) |
 | Version rows + list/get APIs (#45) | Done — history + restore; authors/forks/favourites/permalink split to #88 |
 | Audio record/upload/playback (#42) | Partial — no record mode/privacy |
 | Practice tools (#159, #182) | Metronome, chromatic tuner, and circle of fifths done. Guitar Pro tabs are stored per song and listed/played from the song page; the player supports track selection, per-track mute/solo, seek, speed, volume, and looping |
@@ -585,3 +584,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-04 | #207 fixed: the backend image installs WeasyPrint's Pango/HarfBuzz libraries, so song, selected and songbook PDFs render again; a single song falls back to fpdf and songbook PDFs answer 503 when WeasyPrint cannot load; `opentelemetry-api` is pinned to 1.45.3 because 1.46 breaks FastAPI 0.165 telemetry (every request 500s) |
 | 2026-12-04 | #277: `backend/crawler.py` bulk import retired (imports stay user-initiated) |
 | 2026-12-04 | #277: unused Capacitor scaffold removed; the Android project adds Capacitor back with a real `android/` project |
+| 2026-12-04 | #216 docs: README quick start, features and current dev setup (no MongoDB/Cloud Run); §2 duplicate rows removed and known breakages noted |
