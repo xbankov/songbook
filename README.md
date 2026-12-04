@@ -43,8 +43,9 @@ the default `SECRET_KEY` or `AUTH_PASSWORD`:
 
 - `SECRET_KEY`: generate one with `openssl rand -hex 32`.
 - `AUTH_USERNAME` / `AUTH_PASSWORD`: your login.
-- `POSTGRES_PASSWORD`: a new password, and the same password inside
-  `DATABASE_URL`.
+- `POSTGRES_PASSWORD`: a new password. Compose builds the database URLs
+  from it; `DATABASE_URL` in `.env` is used only when the backend runs
+  outside Compose.
 
 Then start the stack:
 
