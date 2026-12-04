@@ -99,41 +99,10 @@ DOMAIN=songs.example.com ACME_EMAIL=you@example.com \
   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
 ```
 
-## Cloud Deployment
+## Development
 
-Using MongoDB Atlas (database) and Google Cloud Run (backend)
-
-Create an account and database and copy `database uri`.
-<https://www.mongodb.com/products/platform/atlas-database>
-
-Set `MONGODB_URI="<your-database-uri"` before running the application with local backend or put as environmental variable in cloud settings.
-
-Follow this guide to build and deploy backend as docker container to google cloud.
-**Hint:** setup maximum instances to 2-3 to save yourself money against DDoS attacks, infinite loop code or sudden spike of interests in your platform.
-
-<https://github.com/sekR4/FastAPI-on-Google-Cloud-Run>
-
-Optional: Use domain name for the app.
-
-## Dev Mode
-
-To access devmode (changes immediatelly applied), it is recommended to run `docker compose up` to spin up `mongodb` and run *dev* version of backend using this .vscode configurations:
-
-```yaml
-"cwd": "${workspaceFolder}/backend/src",
-"module": "uvicorn",
-"args": ["main:app", "--reload", "--port", "8001"],
-"jinja": true,
-"env": {
-    "MONGODB_HOST": "localhost",
-},
-```
-
-Which could roughly translate to run this in terminal inside `/songbook/backend/src`:
-
-```bash
-env MONGODB_HOST=localhost python3 -m uvicorn main:app --reload --port 8001
-```
+Run `scripts/validate.sh` before committing. It runs the same checks as CI;
+see [AGENTS.md](AGENTS.md) for the workflow.
 
 ### Standards
 
