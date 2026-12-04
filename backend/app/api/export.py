@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from app.database import get_db
 from app.models.song import Song
@@ -10,7 +11,12 @@ from app.services.converters import (
     transpose_chordpro_body,
 )
 from app.services.http import content_disposition
-from app.services.pdf import generate_song_pdf, generate_songbook_pdf
+from app.services.music_theory import SongModel
+from app.services.pdf import (
+    PdfRenderingUnavailable,
+    generate_song_pdf,
+    generate_songbook_pdf,
+)
 from app.services.settings import get_or_create_settings as get_global_settings
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -19,6 +25,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 router = APIRouter(prefix="/api/export", tags=["export"])
+
+
+def _render_songbook_pdf(songs: list[SongModel], **kwargs: Any) -> bytes:
+    """Render a songbook PDF, or answer 503 when the server cannot render one."""
+    try:
+        return generate_songbook_pdf(songs, **kwargs).getvalue()
+    except PdfRenderingUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/song/{song_id}/pdf")
@@ -61,14 +75,14 @@ async def export_selected_pdf(
     per_song = [
         {"transpose": 0, "double_column": bool(settings.double_column)} for _ in songs
     ]
-    pdf = generate_songbook_pdf(
+    pdf = _render_songbook_pdf(
         songs,
         settings=settings,
         title="Selected songs",
         per_song=per_song,
     )
     return Response(
-        content=pdf.getvalue(),
+        content=pdf,
         media_type="application/pdf",
         headers={
             "Content-Disposition": content_disposition("selected.pdf", inline=True)
@@ -114,7 +128,7 @@ async def export_songbook_pdf(
                 "double_column": bool(entry.double_column),
             }
         )
-    pdf = generate_songbook_pdf(
+    pdf = _render_songbook_pdf(
         songs,
         settings=settings,
         title=songbook.name,
@@ -123,7 +137,7 @@ async def export_songbook_pdf(
         metadata=songbook_metadata(songbook),
     )
     return Response(
-        content=pdf.getvalue(),
+        content=pdf,
         media_type="application/pdf",
         headers={
             "Content-Disposition": content_disposition(
