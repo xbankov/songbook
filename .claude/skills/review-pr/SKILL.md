@@ -31,7 +31,10 @@ change as it is.
    `v-html` with untrusted content, secrets in code or logs.
 5. **Tests:** behaviour covered, UI behaviour has a Playwright test, no test
    weakened or deleted, tests would fail without the fix.
-6. **Project rules** (AGENTS.md): single-user first, type hints, roadmap
+6. **Engineering standards** (AGENTS.md): one concern per commit, commit
+   bodies that explain why, comments that explain reasoning in plain
+   sentences, a `Commits` guide in the PR body.
+7. **Project rules** (AGENTS.md): single-user first, type hints, roadmap
    updated when needed, PR format.
 
 Do not report style that black, isort or the build already enforce, or
