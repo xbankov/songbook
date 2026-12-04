@@ -26,7 +26,7 @@ for background jobs, Vue 3 + TypeScript (Vite) frontend, Docker Compose.
 | `backend/migrations/` | Alembic migrations, applied at startup by `app/migrate.py` |
 | `frontend/src/`, `frontend/e2e/` | Vue app and its Playwright tests |
 | `tests/` | Smoke tests against the running Compose stack (CI only) |
-| `docker-compose*.yml`, `deploy/`, `nginx/` | Runtime, TLS (Caddy) and the frontend web server |
+| `docker-compose*.yml`, `deploy/` | Runtime and public HTTPS (Caddy); the frontend web server config is `frontend/nginx.conf` |
 | `docs/` | `ROADMAP.md`, `deployment.md`, `agent-loop.md` |
 | `.claude/` | Agent skills and permissions; `scripts/agent-loop/` is the unattended runner |
 
