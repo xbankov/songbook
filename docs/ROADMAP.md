@@ -470,8 +470,8 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
    but is no longer read or exposed: the chart was removed in #143.
 10. **#78 catalog & acquisition (blocking #78).** Approve the catalog / library /
     acquisition model; MusicBrainz work/recording MBIDs as canonical identity;
-    the source policy (UG manual-only, no public chord catalog); whether to retire
-    `backend/crawler.py` bulk import; and the first slice to build.
+    the source policy (UG manual-only, no public chord catalog); and the first
+    slice to build. The `backend/crawler.py` bulk import was retired in #277.
 11. **Play mode (#140) (resolved).** Fold the separate play view into the song
     page as a Performance toggle, and redirect `/songs/:id/play` to
     `/songs/:id?performance=1` so old links and bookmarks keep working.
@@ -583,3 +583,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-01 | #152 provenance: URL imports store `song_sources` and the song page shows the source host and fetch date; adapter interface, staging jobs, and refresh remain |
 | 2026-12-04 | Agent manual (§9) moved to AGENTS.md and docs/agent-loop.md; work order moved to GitHub work order issues; Sourcery gate replaced by the Claude review gate (#241) |
 | 2026-12-04 | #207 fixed: the backend image installs WeasyPrint's Pango/HarfBuzz libraries, so song, selected and songbook PDFs render again; a single song falls back to fpdf and songbook PDFs answer 503 when WeasyPrint cannot load; `opentelemetry-api` is pinned to 1.45.3 because 1.46 breaks FastAPI 0.165 telemetry (every request 500s) |
+| 2026-12-04 | #277: `backend/crawler.py` bulk import retired (imports stay user-initiated) |

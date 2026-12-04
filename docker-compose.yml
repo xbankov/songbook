@@ -49,8 +49,6 @@ services:
     volumes:
       - backup-data:/backups
       - upload-data:/uploads
-      - /tmp/bluegrass-songbook:/tmp/bluegrass-songbook:ro
-      - /home/ubuntu/data/songbook/chordonomicon:/data/chordonomicon:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,8 +77,6 @@ services:
     volumes:
       - backup-data:/backups
       - upload-data:/uploads
-      - /tmp/bluegrass-songbook:/tmp/bluegrass-songbook:ro
-      - /tmp/chordonomicon:/tmp/chordonomicon:ro
     depends_on:
       postgres:
         condition: service_healthy
