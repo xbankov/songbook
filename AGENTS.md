@@ -66,6 +66,47 @@ builds the Docker images and runs the Compose smoke test.
   Update `docs/ROADMAP.md` in the same PR only when the product direction,
   phase status or a decision changes.
 
+## Engineering standards
+
+### Plan before coding
+
+Every change starts with a plan, in interactive and unattended sessions:
+
+- A numbered list of planned changes, in the order they will be made. Each
+  change fits in one commit and covers one concern: one bug fix, one
+  improvement, one feature or one UI change.
+- Each change is rated for its impact on the architecture: **none** (local
+  to a function or file), **low** (one module), **medium** (crosses modules,
+  or changes an API, schema or config), **high** (changes how the system is
+  structured). Explain every medium or high rating in one sentence.
+- A change that may be outside the issue is marked **out of scope?** and is
+  not made without approval. Unattended sessions leave it out and mention it
+  in the PR.
+
+### Commits
+
+- One planned change per commit. Do not mix a refactor, a fix and a
+  formatting change in one commit.
+- The title is imperative, at most 72 characters, and ends with `(#<issue>)`.
+- The body has at most 8 sentences. It states the problem, the chosen
+  solution and why it was chosen over the alternatives. It does not list the
+  edited files; the diff shows those.
+
+### Comments and docstrings
+
+- Write short, grammatical sentences with common words and terms. Avoid rare
+  phrases and jargon the code does not already use.
+- Explain why: the reason, constraint or trade-off behind the code. Do not
+  narrate what the code does.
+- A comment must make sense to someone who sees only that file or function.
+  Do not refer to issues, review threads, earlier versions or "the new
+  approach".
+
+### Scope
+
+Apply good practice inside the scope of the issue and the plan. Improvements
+elsewhere become a note in the PR or a new issue, not part of the diff.
+
 ## Workflow
 
 The steps live in skills, so interactive and unattended sessions do the same
@@ -113,12 +154,16 @@ Title: imperative summary with the issue, e.g. `Fix 2-column overlap on narrow s
 Closes #<issue>
 
 ## What changed
+## Commits
 ## Validation
 ## Risk and rollback
 ## Review
 ```
 
-Under `Review`, link the Claude review comment, or write "pending".
+`Commits` is a reviewer's guide, read side by side with the diff. It has one
+entry per commit: the commit title, what to look at and why it was done this
+way, in two to four sentences. Under `Review`, link the Claude review
+comment, or write "pending".
 
 **No AI attribution, ever:** no "Generated with Claude Code" (or similar)
 lines in PR descriptions, issues or comments, and no `Co-Authored-By: Claude`

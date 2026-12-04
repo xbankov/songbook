@@ -30,12 +30,13 @@ Work on the PR's branch, checked out locally. Follow `AGENTS.md`.
 
 ## Check and commit
 
-`scripts/validate.sh --changed` must pass. Commit fixes with messages ending
-`(#<issue>)`; do not amend or squash existing commits (except what a rebase
+`scripts/validate.sh --changed` must pass. Each finding, comment thread or CI
+failure that needs code gets its own commit, with a title and body as AGENTS.md
+"Commits" describes, ending `(#<issue>)`; do not amend or squash existing commits (except what a rebase
 rewrites). Do not push unless asked; the agent loop pushes.
 
 ## Output
 
-Every finding and comment gets one line: `fixed` (what and where) or
-`answered` (why not). Interactive: list them. Unattended: the runner asks for
+Every finding and comment gets one line: `fixed` (the commit that fixes it)
+or `answered` (why not). Interactive: list them. Unattended: the runner asks for
 a JSON result and posts it on the PR.

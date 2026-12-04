@@ -20,8 +20,10 @@ Follow `AGENTS.md`. It is authoritative; this skill only orders the steps.
 is too big for one PR, or is blocked. Interactive: ask. Unattended: report
 `blocked` with one concrete question a maintainer can answer.
 
-Interactive sessions now state a short plan (what changes, what does not, how
-it is tested, risks) and wait for confirmation. Unattended sessions go on.
+Write the plan as AGENTS.md "Plan before coding" describes: numbered changes,
+one commit each, with an architecture impact rating and out-of-scope marks.
+Add how the change is tested. Interactive sessions show the plan and wait for
+confirmation. Unattended sessions go on, without the out-of-scope items.
 
 ## 2. Build
 
@@ -43,8 +45,9 @@ it is tested, risks) and wait for confirmation. Unattended sessions go on.
    fails on `origin/main`, stop and report it.
 2. Read your own diff (`git diff origin/main...HEAD`) once as a reviewer:
    leftover debug code, missed edge cases, unrelated edits.
-3. Commit with a message that ends with `(#<n>)`. Several commits are fine.
-   Leave the working tree clean. Do not push unless the user asks; the agent
+3. Commit each planned change on its own, in plan order, with a title and a
+   body as AGENTS.md "Commits" describes. Comments follow AGENTS.md
+   "Comments and docstrings". Leave the working tree clean. Do not push unless the user asks; the agent
    loop pushes for you.
 
 ## Output
@@ -52,5 +55,5 @@ it is tested, risks) and wait for confirmation. Unattended sessions go on.
 Interactive: summarise what changed, how it was validated, and what is left.
 
 Unattended: the runner asks for a JSON result. Fill `pr_title` (imperative,
-ending with `(#<n>)`) and `pr_body` in the AGENTS.md PR format with
-`Review: pending`.
+ending with `(#<n>)`) and `pr_body` in the AGENTS.md PR format, including the `Commits` reviewer's
+guide, with `Review: pending`.
