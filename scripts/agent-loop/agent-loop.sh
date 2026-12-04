@@ -254,17 +254,37 @@ self_update() {
 
 # ------------------------------------------------------------ issue queue
 
+# expand_epics <epic numbers> <depth>: copies issue numbers from stdin to
+# stdout, but puts each open epic's open sub-issues, in their GitHub order, in
+# place of the epic. An epic is too large for one PR, so its slices are done
+# one by one instead. Nested epics expand too; the depth limit stops a loop.
+expand_epics() {
+  local epics="$1" depth="$2" n
+  while read -r n; do
+    if (( depth < 5 )) && grep -qx "$n" <<<"$epics"; then
+      gh api --paginate "repos/{owner}/{repo}/issues/$n/sub_issues" \
+        -q '.[] | select(.state == "open") | .number' </dev/null |
+        expand_epics "$epics" $((depth + 1))
+    else
+      echo "$n"
+    fi
+  done
+}
+
 # next_issues [count]: eligible issues in work order (docs/agent-loop.md):
 # High Priority issues first (oldest first), then the unchecked items of every
 # open tracking issue titled "... work order ...", lowest issue number first,
-# in checklist order. Nothing else is picked.
+# in checklist order, with epics replaced by their sub-issues. Nothing else is
+# picked.
 next_issues() {
-  local count="${1:-1}" order taken eligible
+  local count="${1:-1}" open_issues epics order taken eligible
+  open_issues="$(gh issue list --state open --limit 500 --json number,title,labels)"
+  epics="$(jq -r '.[] | select((.title | test("^epic:"; "i")) or any(.labels[]; .name == "epic")) | .number' <<<"$open_issues")"
   order="$( {
     gh issue list --state open --label "High Priority" --limit 100 --json number -q '.[].number' | sort -n
     gh issue list --state open --search 'in:title "work order"' --limit 50 --json number,body \
       -q 'sort_by(.number) | .[].body' | grep -oE '^[[:space:]]*[-*] \[ \] #[0-9]+' | grep -oE '[0-9]+$'
-  } | awk '!seen[$0]++')"
+  } | expand_epics "$epics" 0 | awk '!seen[$0]++')"
   # Issues already in progress: referenced by an open PR or with a branch.
   taken="$( {
     gh pr list --state open --limit 200 --json body,headRefName \
@@ -274,14 +294,13 @@ next_issues() {
       grep -oE '/(fix|feat)/[0-9]+' | grep -oE '[0-9]+$'
     cat "$STATE/skip-issues"
   } | sort -u)"
-  eligible="$(gh issue list --state open --limit 500 --json number,title,labels |
-    jq -r --arg skip "^($SKIP_LABELS)$" --arg taken "$taken" '
+  eligible="$(jq -r --arg skip "^($SKIP_LABELS)$" --arg taken "$taken" '
       ($taken | split("\n")) as $t
       | .[] | select(
           ([.labels[].name | test($skip; "i")] | any | not)
           and (.title | test("^(epic|decide):|work order"; "i") | not)
           and ((.number | tostring) as $n | $t | index($n) | not))
-      | .number')"
+      | .number' <<<"$open_issues")"
   for n in $order; do
     (( count <= 0 )) && break
     grep -qx "$n" <<<"$eligible" || continue
