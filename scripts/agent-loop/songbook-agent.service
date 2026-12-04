@@ -1,0 +1,19 @@
+[Unit]
+Description=Songbook agent loop (docs/agent-loop.md)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=%h
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GIT_TERMINAL_PROMPT=0
+ExecStart=%h/.local/share/songbook-agent/bin/agent-loop.sh run
+StandardOutput=append:%h/.local/share/songbook-agent/state/loop.log
+StandardError=append:%h/.local/share/songbook-agent/state/loop.log
+Restart=always
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target

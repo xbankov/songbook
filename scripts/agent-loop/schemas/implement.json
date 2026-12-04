@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["status", "summary"],
+  "properties": {
+    "status": { "enum": ["done", "blocked"] },
+    "branch": { "type": "string" },
+    "pr_title": { "type": "string" },
+    "pr_body": { "type": "string" },
+    "question": { "type": "string", "description": "For blocked: one concrete question for a maintainer" },
+    "summary": { "type": "string" }
+  }
+}

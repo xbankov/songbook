@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "required": ["status", "items", "summary"],
+  "properties": {
+    "status": { "enum": ["done", "blocked"] },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["item", "resolution", "note"],
+        "properties": {
+          "item": { "type": "string", "description": "The finding, CI failure or comment, in a few words" },
+          "resolution": { "enum": ["fixed", "answered"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "summary": { "type": "string" },
+    "question": { "type": "string" }
+  }
+}

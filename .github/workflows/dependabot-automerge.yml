@@ -2,9 +2,9 @@ name: Dependabot auto-merge
 
 # Enables GitHub auto-merge on Dependabot minor and patch updates. Major
 # updates (including grouped PRs that contain any major bump) stay open for a
-# manual review. GitHub merges an enabled PR once
-# the required checks of the "Protect main" ruleset ("CI passed" and
-# "Sourcery review") succeed. A failing check leaves the PR open for a human.
+# manual review. GitHub merges an enabled PR once the required check of the
+# "Protect main" ruleset ("CI passed") succeeds. A failing check leaves the PR
+# open for a human.
 #
 # This workflow never checks out or runs PR code.
 #
