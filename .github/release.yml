@@ -1,0 +1,13 @@
+# Categories for the notes GitHub generates when the release workflow creates
+# a release. A PR goes into the first category whose label it carries; the
+# labels match the issue templates and Dependabot's default label.
+changelog:
+  categories:
+    - title: New features
+      labels: ["enhancement"]
+    - title: Bug fixes
+      labels: ["bug"]
+    - title: Dependency updates
+      labels: ["dependencies"]
+    - title: Other changes
+      labels: ["*"]
