@@ -1,0 +1,9 @@
+# The image runs its own npm ci and build. Host packages and build output
+# must not be copied over them: host-built native binaries (esbuild, rollup)
+# can break the build or produce a different bundle.
+node_modules
+dist
+test-results
+playwright-report
+android
+.env*
