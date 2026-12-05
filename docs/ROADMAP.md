@@ -525,6 +525,7 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-01 | #182 tab storage: per-song `song_tabs` rows for user-supplied GP3–GP8 files, bytes as `bytea` so database backups include them; private to the instance, auth on every route, no public links or bundled tabs; 10 MB per file, 20 tabs per song, checksum dedupe, one default. Mutations lock the song row | agent (user asked to continue #182) |
 | 2026-12-04 | Sourcery is disabled. Claude reviews every PR (`/review-pr`, `Claude review` status); the review gate is CI green plus a passing Claude review of the latest commit. Dependabot minor/patch PRs auto-merge on `CI passed` alone | @xbankov |
 | 2026-12-04 | Work order lives in GitHub tracking issues ("… work order", ordered checklist, sub-issues, blocked-by), not in this file. An unattended agent loop (#241) implements them, opens PRs, addresses CI/review/comments on its own PRs, and never merges | @xbankov |
+| 2026-12-05 | #229: release images (backend and frontend, amd64 and arm64) go to GHCR on `v*` tags, tagged `vX.Y.Z`, `vX.Y`, `latest`; the existing Docker Hub push of the backend on every `main` commit stays unchanged | agent (the issue left the Docker Hub choice to the PR) |
 
 ---
 
