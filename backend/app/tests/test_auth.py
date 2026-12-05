@@ -1,10 +1,12 @@
 import asyncio
 
 import pytest
+from app.config import settings
 from app.database import get_db
 from app.dependencies import require_auth
 from app.main import app as main_app
-from app.services.auth import create_access_token
+from app.services import auth as auth_service
+from app.services.auth import create_access_token, verify_credentials
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.testclient import TestClient
@@ -126,3 +128,41 @@ def test_authenticated_tags_request_succeeds():
         assert response.json() == []
     finally:
         main_app.dependency_overrides.clear()
+
+
+def test_verify_credentials_accepts_the_configured_pair(monkeypatch):
+    monkeypatch.setattr(settings, "auth_username", "admin")
+    monkeypatch.setattr(settings, "auth_password", "s3cret-Žluťoučký")
+    assert verify_credentials("admin", "s3cret-Žluťoučký") is True
+
+
+@pytest.mark.parametrize(
+    ("username", "password"),
+    [
+        ("admin", "wrong"),
+        ("wrong", "s3cret-Žluťoučký"),
+        ("", ""),
+        ("admin", "s3cret-Žluťoučk"),
+        ("admin", "s3cret-Žluťoučký "),
+    ],
+)
+def test_verify_credentials_rejects_wrong_values(monkeypatch, username, password):
+    monkeypatch.setattr(settings, "auth_username", "admin")
+    monkeypatch.setattr(settings, "auth_password", "s3cret-Žluťoučký")
+    assert verify_credentials(username, password) is False
+
+
+def test_verify_credentials_compares_both_fields_in_constant_time(monkeypatch):
+    calls: list[tuple[bytes, bytes]] = []
+
+    def fake_compare_digest(a: bytes, b: bytes) -> bool:
+        calls.append((a, b))
+        return a == b
+
+    monkeypatch.setattr(settings, "auth_username", "admin")
+    monkeypatch.setattr(settings, "auth_password", "pw")
+    monkeypatch.setattr(auth_service.secrets, "compare_digest", fake_compare_digest)
+
+    # A wrong username must not skip the password comparison.
+    assert verify_credentials("nobody", "pw") is False
+    assert calls == [(b"nobody", b"admin"), (b"pw", b"pw")]
