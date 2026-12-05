@@ -43,6 +43,9 @@ class _Session:
     async def refresh(self, obj):
         pass
 
+    async def commit(self):
+        pass
+
 
 def _song(metadata: dict | None = None) -> Song:
     return Song(id=SONG_ID, title="Song", metadata_=metadata or {})
@@ -189,6 +192,22 @@ def test_replacing_audio_leaves_one_file_per_song(upload_dir):
     )
     assert (upload_dir / f"{SONG_ID}.m4a").read_bytes() == b"third"
     assert song.metadata_ == {"audio_file": f"{SONG_ID}.m4a"}
+
+
+def test_replacing_audio_keeps_the_old_file_when_the_commit_fails(
+    upload_dir, monkeypatch
+):
+    song = _song()
+    assert _upload(song, "take.mp3", b"first").status_code == 200
+
+    async def failing_commit(self):
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(_Session, "commit", failing_commit)
+    with pytest.raises(RuntimeError, match="database down"):
+        _upload(song, "take.m4a", b"second")
+
+    assert (upload_dir / f"{SONG_ID}.mp3").read_bytes() == b"first"
 
 
 def test_replacing_audio_never_removes_a_file_outside_the_song(upload_dir):
