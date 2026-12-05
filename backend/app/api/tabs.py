@@ -10,6 +10,7 @@ from app.schemas.song import SongTabDefaultUpdate, SongTabOut
 from app.services.http import content_disposition
 from app.services.song_tabs import (
     MAX_TAB_BYTES,
+    MAX_TAB_LABEL,
     MAX_TABS_PER_SONG,
     tab_checksum,
     tab_extension,
@@ -110,7 +111,7 @@ async def upload_tab(
     if len(content) > MAX_TAB_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="That file is too large. The limit is 10 MB.",
+            detail=f"That file is too large. The limit is {MAX_TAB_LABEL}.",
         )
     if not content:
         raise HTTPException(
