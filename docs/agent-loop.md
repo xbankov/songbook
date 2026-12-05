@@ -102,7 +102,7 @@ a reviewed PR like any other change.
 | --- | --- | --- |
 | `AGENT_MODEL` | `claude-opus-5-5` | Model for every session |
 | `AGENT_EFFORT` | `medium` | Reasoning effort (`low` … `max`); higher costs more usage |
-| `AGENT_MAX_OPEN_PRS` | `2` | Agent PRs waiting for you before it stops starting new issues |
+| `AGENT_MAX_OPEN_PRS` | `5` | Agent PRs waiting for you before it stops starting new issues |
 | `AGENT_MAX_FIX_ROUNDS` | `3` | Fix rounds per PR before `agent:stuck` |
 | `AGENT_REVIEW_HUMAN_PRS` | `1` | Also review human and Dependabot PRs |
 | `AGENT_POLL` | `300` | Seconds between checks when idle |
