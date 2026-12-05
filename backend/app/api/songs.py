@@ -2,6 +2,7 @@ import hashlib
 import os
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 
 from app.database import get_db
 from app.models.song import Song, SongSource, SongVersion
@@ -52,6 +53,17 @@ from starlette.concurrency import run_in_threadpool
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 
+SongSort = Literal["title", "artist", "created_at", "updated_at"]
+# An explicit map, not getattr on the model: a free lookup would also accept
+# relationships and SQLAlchemy internals such as `metadata`.
+SORT_COLUMNS = {
+    "title": Song.title,
+    "artist": Song.artist,
+    "created_at": Song.created_at,
+    "updated_at": Song.updated_at,
+}
+
+
 @router.get("", response_model=list[SongOut])
 async def list_songs(
     response: Response,
@@ -63,8 +75,8 @@ async def list_songs(
     letter: str | None = Query(
         None, min_length=1, max_length=1, pattern=r"^[A-Za-z#]$"
     ),
-    sort: str = Query("updated_at"),
-    order: str = Query("desc"),
+    sort: SongSort = Query("updated_at"),
+    order: Literal["asc", "desc"] = Query("desc"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -95,7 +107,7 @@ async def list_songs(
         query = query.where(Song.title.ilike(f"{letter}%"))
     total_column = func.count().over().label("total")
     query = query.add_columns(total_column)
-    sort_col = getattr(Song, sort, Song.updated_at)
+    sort_col = SORT_COLUMNS[sort]
     if order == "asc":
         query = query.order_by(sort_col.asc(), Song.id.asc())
     else:
