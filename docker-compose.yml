@@ -5,6 +5,10 @@ x-app-defaults: &app-defaults
 
 # APP_VERSION (the release tag without its "v") is baked into both images at
 # build time; see docs/deployment.md. Unset, the app reports "dev".
+#
+# Each app service names its published image next to its build. `up --build`
+# builds from the checkout; `up --no-build` pulls the release named by
+# SONGBOOK_VERSION (a tag such as v2.1.0, default latest) instead.
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,6 +36,7 @@ services:
       retries: 5
 
   backend:
+    image: ghcr.io/xbankov/songbook-backend:${SONGBOOK_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -66,6 +71,7 @@ services:
       - "8000:8000"
 
   celery_worker:
+    image: ghcr.io/xbankov/songbook-backend:${SONGBOOK_VERSION:-latest}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -94,6 +100,7 @@ services:
         condition: service_healthy
 
   frontend:
+    image: ghcr.io/xbankov/songbook-frontend:${SONGBOOK_VERSION:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
