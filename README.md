@@ -120,7 +120,7 @@ Backend tooling and tests run in a virtual environment:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+.venv/bin/pip install -r backend/requirements-dev.txt
 scripts/validate.sh                # what CI runs; see AGENTS.md
 ```
 
