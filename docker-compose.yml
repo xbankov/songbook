@@ -46,6 +46,10 @@ services:
       AUTH_PASSWORD: ${AUTH_PASSWORD:?AUTH_PASSWORD is required}
       BACKUP_DIR: /backups
       UPLOAD_DIR: /uploads
+      # Proxies (nginx in the frontend container, Caddy) whose X-Forwarded-For
+      # uvicorn trusts. Docker's default network ranges are in 172.16.0.0/12;
+      # the sign-in limit needs the real client IP, not the proxy's.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
     volumes:
       - backup-data:/backups
       - upload-data:/uploads
