@@ -13,7 +13,7 @@ alembic==1.20.1
 
 # Auth
 bcrypt==5.0.0
-python-jose[cryptography]==3.5.0
+PyJWT==2.15.1
 python-multipart==0.0.34
 
 # Celery
