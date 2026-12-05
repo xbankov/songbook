@@ -7,6 +7,7 @@ from typing import Literal
 
 from app.config import settings as app_settings
 from app.database import get_db
+from app.dependencies import load_song, load_song_for_update
 from app.models.song import Song, SongSource, SongVersion
 from app.models.tag import Tag, song_tags
 from app.schemas.song import (
@@ -226,12 +227,11 @@ async def import_song(
 
 
 @router.get("/{song_id}/sources", response_model=list[SongSourceOut])
-async def list_song_sources(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    if result.scalar_one_or_none() is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def list_song_sources(
+    song_id: uuid.UUID,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
+):
     result = await db.execute(
         select(SongSource)
         .where(SongSource.song_id == song_id)
@@ -241,27 +241,16 @@ async def list_song_sources(song_id: uuid.UUID, db: AsyncSession = Depends(get_d
 
 
 @router.get("/{song_id}", response_model=SongOut)
-async def get_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def get_song(song: Song = Depends(load_song)):
     return song
 
 
 @router.put("/{song_id}", response_model=SongOut)
 async def update_song(
-    song_id: uuid.UUID, body: SongUpdate, db: AsyncSession = Depends(get_db)
+    body: SongUpdate,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
-
     data = body.model_dump(exclude_none=True, by_alias=True)
     for field in ("title", "artist"):
         if field in data and not data[field].strip():
@@ -298,15 +287,12 @@ async def update_song(
 
 
 @router.delete("/{song_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    # Lock the song so a concurrent tab upload cannot add a row between the
-    # lookup and the cascade delete.
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def delete_song(
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+):
+    # The song is locked so a concurrent tab upload cannot add a row between
+    # the lookup and the cascade delete.
     await db.delete(song)
     await db.flush()
 
@@ -340,15 +326,11 @@ async def get_version(
 
 @router.post("/{song_id}/versions/{version_number}/restore", response_model=SongOut)
 async def restore_version(
-    song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
+    song_id: uuid.UUID,
+    version_number: int,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
-
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number
@@ -384,14 +366,11 @@ async def restore_version(
 
 @router.post("/{song_id}/versions/{version_number}/favorite", response_model=SongOut)
 async def favorite_version(
-    song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
+    song_id: uuid.UUID,
+    version_number: int,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number
@@ -413,14 +392,11 @@ async def favorite_version(
 
 @router.delete("/{song_id}/versions/{version_number}/favorite", response_model=SongOut)
 async def unfavorite_version(
-    song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
+    song_id: uuid.UUID,
+    version_number: int,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     meta = dict(song.metadata_ or {})
     favorites = set(meta.get("favorite_versions", []))
     favorites.discard(version_number)
@@ -437,14 +413,11 @@ async def unfavorite_version(
     status_code=status.HTTP_201_CREATED,
 )
 async def fork_version(
-    song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
+    song_id: uuid.UUID,
+    version_number: int,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number
@@ -487,13 +460,7 @@ async def fork_version(
 
 
 @router.get("/{song_id}/analyze")
-async def analyze_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def analyze_song(song: Song = Depends(load_song)):
     from app.services.music_theory import SongModel as ST
     from app.services.music_theory import analyze_key
 
@@ -516,16 +483,11 @@ async def analyze_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 async def upload_audio(
     song_id: uuid.UUID,
     file: UploadFile = File(...),
+    song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
 ):
-    # Lock the song so two uploads with different extensions cannot both
+    # The song is locked so two uploads with different extensions cannot both
     # keep their file.
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     ext = audio_extension(file.filename or "")
     if ext is None:
         raise HTTPException(
@@ -569,13 +531,10 @@ async def upload_audio(
 
 
 @router.get("/{song_id}/audio")
-async def get_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def get_audio(
+    song_id: uuid.UUID,
+    song: Song = Depends(load_song),
+):
     meta = song.metadata_ or {}
     if not meta.get("audio_file"):
         raise HTTPException(status_code=404, detail="No audio file")
@@ -599,13 +558,11 @@ async def get_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 
 
 @router.delete("/{song_id}/audio", status_code=status.HTTP_200_OK)
-async def delete_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
+async def delete_audio(
+    song_id: uuid.UUID,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
+):
     meta = dict(song.metadata_) if song.metadata_ else {}
     audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
     song.metadata_ = meta
@@ -619,18 +576,14 @@ async def delete_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 
 @router.put("/{song_id}/youtube", response_model=SongOut)
 async def set_youtube_link(
-    song_id: uuid.UUID, body: YoutubeLinkUpdate, db: AsyncSession = Depends(get_db)
+    body: YoutubeLinkUpdate,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
 ):
     """Set or clear the song's YouTube link (#25).
 
     The link lives in song metadata, so it does not create a new version.
     """
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     meta = dict(song.metadata_ or {})
     if body.url and body.url.strip():
         url = canonical_youtube_url(body.url)
@@ -855,16 +808,10 @@ async def export_selected_songs(
 
 @router.get("/{song_id}/export")
 async def export_song_format(
-    song_id: uuid.UUID,
     format: str = Query("chordpro"),
+    song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id))
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     settings = await get_global_settings(db)
     model = song_model_from_row(song)
     if settings.transpose:
@@ -892,16 +839,10 @@ async def export_song_format(
 
 @router.get("/{song_id}/transpose", response_model=SongOut)
 async def transpose_song(
-    song_id: uuid.UUID,
     interval: int = Query(..., description="Semitones to transpose"),
+    song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id).with_for_update())
-    song = result.scalar_one_or_none()
-    if not song:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Song not found"
-        )
     # Transpose the stored text instead of round-tripping it through SongModel,
     # which drops directives such as {comment} and {tempo}.
     song.body = transpose_chordpro_body(song.body, interval)
