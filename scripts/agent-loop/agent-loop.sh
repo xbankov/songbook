@@ -202,7 +202,7 @@ deps_refresh() {
   h="$(cat "$WT"/backend/requirements*.txt | sha256sum | cut -c1-16)"
   if [[ ! -x "$WT/.venv/bin/pytest" || "$h" != "$(cat "$STATE/py.sha" 2>/dev/null)" ]]; then
     [[ -d "$WT/.venv" ]] || python3 -m venv "$WT/.venv"
-    "$WT/.venv/bin/pip" install -q -r "$WT/backend/requirements.txt" -r "$WT/backend/requirements-dev.txt" &&
+    "$WT/.venv/bin/pip" install -q -r "$WT/backend/requirements-dev.txt" &&
       echo "$h" > "$STATE/py.sha"
   fi
   h="$(sha256sum "$WT/frontend/package-lock.json" | cut -c1-16)"
