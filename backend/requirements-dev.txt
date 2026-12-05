@@ -1,4 +1,6 @@
 # Test and lint tools. Production images install requirements.txt only.
+# black and isort must match the revs in .pre-commit-config.yaml;
+# app/tests/test_dev_requirements.py checks this.
 -r requirements.txt
 
 # Testing

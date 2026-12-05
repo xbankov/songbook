@@ -79,6 +79,23 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
+  # Hook revs in .pre-commit-config.yaml. black and isort are also pinned in
+  # backend/requirements-dev.txt, and a test fails when the two disagree, so
+  # their pip and pre-commit updates have to land together.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
+        applies-to: version-updates
+        patterns: ["*"]
+      pre-commit-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
