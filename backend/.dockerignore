@@ -1,0 +1,8 @@
+# Caches, secrets and the test suite do not belong in the production image.
+# Patterns match from the build context root, so nested caches need **/.
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+.coverage
+app/tests
+.env*
