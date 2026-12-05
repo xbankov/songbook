@@ -1,8 +1,8 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
+import jwt
 from app.config import settings
-from jose import JWTError, jwt
 
 
 def verify_credentials(username: str, password: str) -> bool:
@@ -32,5 +32,5 @@ def decode_token(token: str) -> dict | None:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         return payload
-    except JWTError:
+    except jwt.PyJWTError:
         return None

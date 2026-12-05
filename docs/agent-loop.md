@@ -25,6 +25,12 @@ most important next step**, in this order.
 It **never merges**. A PR is ready for you when its latest commit has green
 CI and a passing Claude review (the timeline says "ready").
 
+Green CI means every check on the commit has finished and none failed, was
+cancelled or timed out; skipped checks are fine and the loop's own
+`Claude review` status does not count. A check still running means the PR
+waits. A fix session gets each failing check's log tail, if it has one, and its
+annotations, which is where CodeQL reports its alerts.
+
 ### Which issue is next
 
 The runner picks deterministically, without asking Claude:
@@ -96,7 +102,7 @@ a reviewed PR like any other change.
 | --- | --- | --- |
 | `AGENT_MODEL` | `claude-opus-5-5` | Model for every session |
 | `AGENT_EFFORT` | `medium` | Reasoning effort (`low` … `max`); higher costs more usage |
-| `AGENT_MAX_OPEN_PRS` | `2` | Agent PRs waiting for you before it stops starting new issues |
+| `AGENT_MAX_OPEN_PRS` | `5` | Agent PRs waiting for you before it stops starting new issues |
 | `AGENT_MAX_FIX_ROUNDS` | `3` | Fix rounds per PR before `agent:stuck` |
 | `AGENT_REVIEW_HUMAN_PRS` | `1` | Also review human and Dependabot PRs |
 | `AGENT_POLL` | `300` | Seconds between checks when idle |

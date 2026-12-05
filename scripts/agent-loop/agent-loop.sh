@@ -19,7 +19,7 @@ SKILLS="$AGENT_HOME/skills"  # copy of .claude/skills from origin/main
 STATE="$AGENT_HOME/state"
 MODEL="${AGENT_MODEL:-claude-opus-5-5}"
 EFFORT="${AGENT_EFFORT:-medium}"
-MAX_OPEN_PRS="${AGENT_MAX_OPEN_PRS:-2}"
+MAX_OPEN_PRS="${AGENT_MAX_OPEN_PRS:-5}"
 MAX_FIX_ROUNDS="${AGENT_MAX_FIX_ROUNDS:-3}"
 REVIEW_HUMAN_PRS="${AGENT_REVIEW_HUMAN_PRS:-1}"
 POLL="${AGENT_POLL:-300}"
@@ -317,11 +317,17 @@ next_issues() {
 
 pr_json() { gh pr view "$1" --json number,title,url,headRefName,headRefOid,isDraft,mergeable,labels,author,statusCheckRollup,createdAt; }
 
-ci_state() { # SUCCESS | FAILURE | PENDING
-  jq -r '[.statusCheckRollup[]? | select(.name == "CI passed")][0]
-    | if . == null then "PENDING"
-      elif .conclusion == "SUCCESS" then "SUCCESS"
-      elif (.conclusion // "") | test("FAILURE|CANCELLED|TIMED_OUT|ACTION_REQUIRED") then "FAILURE"
+# ci_state <pr-json> → SUCCESS | FAILURE | PENDING. Every check on the head
+# commit counts, not only "CI passed": checks outside that workflow, such as
+# CodeQL, can fail on their own. The loop's own "Claude review" status is left
+# out, so an old review verdict never decides whether CI is green.
+ci_state() {
+  jq -r '[.statusCheckRollup[]? | select((.context // "") != "Claude review")] as $checks
+    | if any($checks[]; (.conclusion // .state // "")
+          | test("^(FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE|STALE)$")) then "FAILURE"
+      elif any($checks[]; .name == "CI passed") | not then "PENDING"
+      elif all($checks[]; (.status // "COMPLETED") == "COMPLETED"
+          and ((.state // "SUCCESS") | test("^(PENDING|EXPECTED)$") | not)) then "SUCCESS"
       else "PENDING" end' <<<"$1"
 }
 
@@ -356,6 +362,37 @@ new_human_comments() {
     gh api --paginate "repos/{owner}/{repo}/pulls/$n/reviews" -q '.[] | select(.body != "" and (.author_association | test("OWNER|MEMBER|COLLABORATOR"))) | {at: .submitted_at, who: .user.login, body: .body, where: "review"}'
   } 2>/dev/null | jq -sc --arg since "$since" --arg mark "$MARK" \
     'map(select(.at > $since and (.body | contains($mark) | not) and (.who | test("\\[bot\\]$") | not)))'
+}
+
+# ci_failures <sha>: Markdown for the fix session, one section per failing
+# check on the commit. A GitHub Actions job gets the tail of its failed log.
+# Every check also gets its annotations, because some checks, such as CodeQL,
+# report their findings only there and have no log.
+ci_failures() {
+  local sha="$1" checks id name url job
+  echo -e "\n## Failing checks"
+  if ! checks="$(gh api "repos/{owner}/{repo}/commits/$sha/check-runs?per_page=100" \
+    -q '[.check_runs[] | select((.conclusion // "") | test("^(failure|cancelled|timed_out|action_required|startup_failure|stale)$"))]')"; then
+    echo "(could not list the checks of commit $sha; run gh pr checks to see them)"
+    return 0
+  fi
+  while IFS=$'\t' read -r id name url; do
+    echo -e "\n### $name\n"
+    jq -r --argjson id "$id" '.[] | select(.id == $id) | "Conclusion: \(.conclusion). \(.output.title // "")\n\n\(.output.summary // "" | .[0:2000])"' <<<"$checks"
+    job="$(grep -oE '/actions/runs/[0-9]+/job/[0-9]+' <<<"$url" | grep -oE '[0-9]+$' || true)"
+    if [[ -n "$job" ]]; then
+      echo -e "\nFailed log (last 200 lines):\n\`\`\`"
+      gh run view --job "$job" --log-failed | tail -n 200 || echo "(could not read the log of job $job)"
+      echo '```'
+    fi
+    echo -e "\nAnnotations:"
+    gh api "repos/{owner}/{repo}/check-runs/$id/annotations?per_page=50" \
+      -q '.[] | "- \(.annotation_level) \(.path):\(.start_line) \(.title // "") \(.message | gsub("\n"; " ") | .[0:500])"' ||
+      echo "(could not read the annotations of check $id)"
+  done < <(jq -r '.[] | [.id, .name, (.details_url // "")] | @tsv' <<<"$checks")
+  gh api "repos/{owner}/{repo}/commits/$sha/status" \
+    -q '.statuses[] | select(.context != "Claude review" and (.state | test("^(failure|error)$"))) | "\n### \(.context)\n\n\(.state): \(.description // "") \(.target_url // "")"' ||
+    echo "(could not read the commit statuses of $sha)"
 }
 
 # --------------------------------------------------------------------- jobs
@@ -418,14 +455,7 @@ The agent loop stopped working on this PR after $MAX_FIX_ROUNDS fix rounds ($rea
     if [[ "$reasons" == *conflict* ]]; then
       echo -e "\n## Merge conflict\nThe branch conflicts with origin/main. Rebase it onto origin/main and resolve the conflicts."
     fi
-    if [[ "$reasons" == *ci* ]]; then
-      local run
-      run="$(gh run list --branch "$head" --workflow system.yaml --status failure --limit 1 --json databaseId -q '.[0].databaseId')"
-      echo -e "\n## Failing CI (last 200 lines)\n\`\`\`"
-      if [[ -n "$run" ]]; then gh run view "$run" --log-failed 2>/dev/null | tail -n 200
-      else echo "(no failed CI run found; check gh pr checks $n)"; fi
-      echo '```'
-    fi
+    [[ "$reasons" == *ci* ]] && ci_failures "$(jq -r .headRefOid <<<"$pj")"
     if [[ "$reasons" == *review* ]]; then
       echo -e "\n## Claude review findings"
       jq -r '.findings[] | "- [\(.severity)] \(.file):\(.line // "") \(.title) — \(.detail) Fix: \(.fix)"' "$STATE/pr-$n-review.json"

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea to discuss
+    url: https://github.com/xbankov/songbook/discussions
+    about: Ask how to use or set up Songbook, or talk an idea through before filing it.
+  - name: Security vulnerability
+    url: https://github.com/xbankov/songbook/security/advisories/new
+    about: Report it privately, never in a public issue.

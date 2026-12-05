@@ -1,4 +1,9 @@
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import time
 
 import pytest
 from app.api import auth as auth_api
@@ -247,3 +252,101 @@ def test_failed_logins_are_counted_per_client_address(known_credentials):
 
     assert _login(attacker, "right").status_code == 429
     assert _login(owner, "right").status_code == 200
+
+
+# Tokens are built by hand rather than with a JWT library, so these tests check
+# the wire format the app accepts and do not depend on the library it uses.
+TOKEN_TEST_SECRET = "legacy-test-secret"
+FAR_FUTURE = 4102444800  # 2100-01-01
+
+# Issued by an earlier release of the app (python-jose, HS256) with
+# TOKEN_TEST_SECRET. It must keep working so upgrades do not log anyone out.
+LEGACY_TOKEN = (
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+    ".eyJyb2xlIjoiYWRtaW4iLCJleHAiOjQxMDI0NDQ4MDAsInR5cGUiOiJhY2Nlc3MifQ"
+    ".5rMXt80JHPY30JggM4N1KUDBVxOGEpCFsVld4cGQO-k"
+)
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _token(header: dict, payload: dict, secret: str = TOKEN_TEST_SECRET) -> str:
+    signing_input = (
+        f"{_b64url(json.dumps(header).encode())}"
+        f".{_b64url(json.dumps(payload).encode())}"
+    )
+    if header.get("alg") == "none":
+        return f"{signing_input}."
+    signature = hmac.new(
+        secret.encode(), signing_input.encode(), hashlib.sha256
+    ).digest()
+    return f"{signing_input}.{_b64url(signature)}"
+
+
+@pytest.fixture
+def token_secret(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "secret_key", TOKEN_TEST_SECRET)
+
+
+def test_token_issued_by_an_earlier_release_still_authenticates(token_secret):
+    payload = auth_service.decode_token(LEGACY_TOKEN)
+    assert payload == {"role": "admin", "exp": FAR_FUTURE, "type": "access"}
+
+
+def test_new_token_round_trips(token_secret):
+    payload = auth_service.decode_token(create_access_token())
+    assert payload is not None
+    assert payload["type"] == "access"
+    assert payload["role"] == "admin"
+
+
+def test_hand_built_token_is_accepted(token_secret):
+    # Guards the helper below: a correctly signed token must pass, so the
+    # rejections in the other tests come from the defect each one adds.
+    token = _token(
+        {"alg": "HS256", "typ": "JWT"}, {"type": "access", "exp": FAR_FUTURE}
+    )
+    assert auth_service.decode_token(token) is not None
+
+
+def test_expired_token_is_rejected(token_secret):
+    token = _token(
+        {"alg": "HS256", "typ": "JWT"},
+        {"type": "access", "exp": int(time.time()) - 60},
+    )
+    assert auth_service.decode_token(token) is None
+
+
+def test_token_signed_with_another_secret_is_rejected(token_secret):
+    token = _token(
+        {"alg": "HS256", "typ": "JWT"},
+        {"type": "access", "exp": FAR_FUTURE},
+        secret="some-other-secret",
+    )
+    assert auth_service.decode_token(token) is None
+
+
+def test_token_with_a_tampered_payload_is_rejected(token_secret):
+    header, _, signature = LEGACY_TOKEN.split(".")
+    forged = _b64url(
+        json.dumps({"role": "admin", "exp": FAR_FUTURE + 1, "type": "access"}).encode()
+    )
+    assert auth_service.decode_token(f"{header}.{forged}.{signature}") is None
+
+
+def test_unsigned_alg_none_token_is_rejected(token_secret):
+    token = _token({"alg": "none", "typ": "JWT"}, {"type": "access", "exp": FAR_FUTURE})
+    assert auth_service.decode_token(token) is None
+
+
+@pytest.mark.parametrize("token", ["", "not-a-token", "a.b.c", "Bearer x.y"])
+def test_malformed_token_is_rejected(token_secret, token: str):
+    assert auth_service.decode_token(token) is None
+
+
+def test_request_with_alg_none_token_gets_401(client: TestClient, token_secret):
+    token = _token({"alg": "none", "typ": "JWT"}, {"type": "access", "exp": FAR_FUTURE})
+    response = client.get("/api/tags", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 401
