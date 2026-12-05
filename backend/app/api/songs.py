@@ -558,8 +558,9 @@ async def upload_audio(
     previous = stored_audio_name(song_id, meta.get("audio_file"))
     meta["audio_file"] = filename
     song.metadata_ = meta
-    await db.flush()
-    await db.refresh(song)
+    # Commit before removing the old recording, so a failed commit cannot
+    # leave the metadata pointing at a file that is already gone.
+    await db.commit()
     if previous and previous != filename:
         previous_path = upload_path(app_settings.upload_dir, previous)
         if os.path.exists(previous_path):
