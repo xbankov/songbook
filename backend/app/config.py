@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -15,12 +15,23 @@ class Settings(BaseSettings):
     backup_retention_days: int = 7
     database_url_sync: str = "postgresql://songbook:changeme@localhost:5432/songbook"
     upload_dir: str = "/uploads"
+    # Set at image build time from the release tag (or commit), so the running
+    # app reports what was deployed. "dev" marks a build without one.
+    app_version: str = "dev"
 
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
         "extra": "ignore",
     }
+
+    @field_validator("app_version")
+    @classmethod
+    def _validate_app_version(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("APP_VERSION must not be empty; leave it unset for dev")
+        return value
 
     @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":

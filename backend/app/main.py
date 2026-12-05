@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Songbook API",
     description="Personal guitar chords songbook with versioning, import, and PDF export.",
-    version="2.0.0",
+    version=settings.app_version,
     lifespan=lifespan,
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
@@ -103,4 +103,4 @@ app.include_router(tags.router, dependencies=[Depends(require_auth)])
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "version": "2.0.0"}
+    return {"status": "ok", "version": settings.app_version}
