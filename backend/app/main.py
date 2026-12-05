@@ -7,7 +7,8 @@ from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
 from app.services.auth import decode_token
-from app.services.song_tabs import MAX_TAB_BYTES
+from app.services.song_audio import MAX_AUDIO_BYTES, MAX_AUDIO_LABEL
+from app.services.song_tabs import MAX_TAB_BYTES, MAX_TAB_LABEL
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -29,27 +30,33 @@ app = FastAPI(
 )
 
 
-def tab_upload_is_too_large(content_length: str | None) -> bool:
+# Uploads checked before FastAPI parses the multipart body, keyed by the last
+# path segment of POST /api/songs/{id}/<segment>: (byte limit, limit label).
+UPLOAD_LIMITS = {
+    "tabs": (MAX_TAB_BYTES, MAX_TAB_LABEL),
+    "audio": (MAX_AUDIO_BYTES, MAX_AUDIO_LABEL),
+}
+
+
+def upload_is_too_large(content_length: str | None, max_bytes: int) -> bool:
     if content_length is None:
         return False
     if not content_length.isdigit():
         return True
-    # Multipart boundaries add a little overhead beyond the 10 MB file cap.
-    return int(content_length) > MAX_TAB_BYTES + 1024 * 1024
+    # Multipart boundaries add a little overhead beyond the file cap.
+    return int(content_length) > max_bytes + 1024 * 1024
 
 
 @app.middleware("http")
-async def guard_tab_upload(request: Request, call_next):
-    """Reject tab uploads before FastAPI parses/spools the multipart body."""
+async def guard_uploads(request: Request, call_next):
+    """Reject large uploads before FastAPI parses/spools the multipart body."""
     parts = request.url.path.split("/")
-    is_tab_upload = (
-        request.method == "POST"
-        and len(parts) == 5
-        and parts[1:3] == ["api", "songs"]
-        and parts[4] == "tabs"
-    )
-    if not is_tab_upload:
+    limit = None
+    if request.method == "POST" and len(parts) == 5 and parts[1:3] == ["api", "songs"]:
+        limit = UPLOAD_LIMITS.get(parts[4])
+    if limit is None:
         return await call_next(request)
+    max_bytes, label = limit
 
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     payload = decode_token(token) if scheme.lower() == "bearer" and token else None
@@ -63,12 +70,12 @@ async def guard_tab_upload(request: Request, call_next):
     length = request.headers.get("content-length")
     if length is None:
         return JSONResponse(
-            {"detail": "Content-Length is required for tab uploads."},
+            {"detail": "Content-Length is required for file uploads."},
             status_code=411,
         )
-    if tab_upload_is_too_large(length):
+    if upload_is_too_large(length, max_bytes):
         return JSONResponse(
-            {"detail": "That file is too large. The limit is 10 MB."},
+            {"detail": f"That file is too large. The limit is {label}."},
             status_code=413,
         )
     return await call_next(request)
