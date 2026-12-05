@@ -140,3 +140,33 @@ async def test_other_requests_complete_while_a_backup_runs(api, tmp_path, monkey
     assert listing.status_code == 200
     assert response.status_code == 200
     assert released_in_time == [True]
+
+
+SECRET_STDERR = (
+    'pg_dump: error: connection to "postgresql://songbook:hunter2@db:5432/songbook"'
+    " failed: FATAL: password authentication failed for user songbook"
+)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("post", "/api/backup/create"), ("post", "/api/backup/restore?filename=a.sql")],
+)
+async def test_failure_logs_stderr_but_does_not_return_it(
+    api, tmp_path, monkeypatch, caplog, method, path
+):
+    (tmp_path / "a.sql").write_text("CREATE TABLE public.alembic_version ();\n")
+
+    def failing_run(command, **kwargs):
+        return SimpleNamespace(returncode=2, stderr=SECRET_STDERR)
+
+    monkeypatch.setattr(backup_api.subprocess, "run", failing_run)
+
+    response = await api.request(method, path)
+
+    assert response.status_code == 500
+    detail = response.json()["detail"]
+    assert "server log" in detail
+    for leaked in ("hunter2", "postgresql://", "songbook", "FATAL"):
+        assert leaked not in response.text
+    assert SECRET_STDERR in caplog.text

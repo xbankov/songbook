@@ -40,9 +40,16 @@ async def create_backup():
             ["pg_dump", url, "--clean", "--if-exists", "-f", filepath], timeout=120
         )
         if result.returncode != 0:
-            logger.error(f"pg_dump failed: {result.stderr}")
+            # stderr can name the database URL, user and server paths, so it
+            # goes only to the log.
+            logger.error(
+                "pg_dump failed with exit code %s: %s",
+                result.returncode,
+                result.stderr,
+            )
             raise HTTPException(
-                status_code=500, detail=f"Backup failed: {result.stderr}"
+                status_code=500,
+                detail="Backup failed. See the server log for details.",
             )
         logger.info(f"Backup created: {filepath}")
         return {
@@ -134,9 +141,18 @@ async def restore_backup(filename: str):
             command += ["-c", "DROP TABLE IF EXISTS alembic_version"]
         result = await _run(command + ["-f", filepath], timeout=300)
         if result.returncode != 0:
-            logger.error(f"Restore failed: {result.stderr}")
+            # stderr can name the database URL, user and server paths, so it
+            # goes only to the log.
+            logger.error(
+                "psql restore of %s failed with exit code %s: %s",
+                filename,
+                result.returncode,
+                result.stderr,
+            )
             raise HTTPException(
-                status_code=500, detail=f"Restore failed: {result.stderr}"
+                status_code=500,
+                detail="Restore failed; the database was not changed. "
+                "See the server log for details.",
             )
         # Bring an older backup's schema up to the current revision.
         await init_db()
