@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from app.config import settings
@@ -5,7 +6,15 @@ from jose import JWTError, jwt
 
 
 def verify_credentials(username: str, password: str) -> bool:
-    return username == settings.auth_username and password == settings.auth_password
+    # Compare both fields in constant time and always evaluate both, so the
+    # response time does not reveal which field or how many characters matched.
+    username_ok = secrets.compare_digest(
+        username.encode("utf-8"), settings.auth_username.encode("utf-8")
+    )
+    password_ok = secrets.compare_digest(
+        password.encode("utf-8"), settings.auth_password.encode("utf-8")
+    )
+    return username_ok & password_ok
 
 
 def create_access_token() -> str:
