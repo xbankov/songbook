@@ -350,3 +350,11 @@ def test_request_with_alg_none_token_gets_401(client: TestClient, token_secret):
     token = _token({"alg": "none", "typ": "JWT"}, {"type": "access", "exp": FAR_FUTURE})
     response = client.get("/api/tags", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
+
+
+def test_health_reports_the_configured_version(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(settings, "app_version", "2.1.0")
+    body = client.get("/api/health").json()
+    assert body == {"status": "ok", "version": "2.1.0"}
