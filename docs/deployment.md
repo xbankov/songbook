@@ -141,6 +141,23 @@ and point your proxy at the frontend container (port `8081` on the host, or
 `frontend:80` on the `songbook-net` network), and terminate TLS there. The app
 uses relative URLs and same-origin API calls, so it needs no forwarded-header
 configuration. Note that the frontend's nginx sets `X-Forwarded-Proto` to its
-own scheme (`http`) and uvicorn only trusts proxy headers from `127.0.0.1`, so
-the backend does not see the original scheme; nothing in the app depends on it
-today.
+own scheme (`http`), so the backend does not see the original scheme; nothing
+in the app depends on it today.
+
+### Client IP and the sign-in limit
+
+After five failed sign-ins within a minute, the backend refuses further
+attempts from that client IP until the minute has passed. It takes the client
+IP from `X-Forwarded-For` only when the request comes from an address in
+`FORWARDED_ALLOW_IPS` (default `172.16.0.0/12`, Docker's usual network range),
+so outside clients cannot fake it.
+
+- Check the range of your Compose network with
+  `docker network inspect songbook_songbook-net --format '{{(index .IPAM.Config 0).Subnet}}'`.
+- If it is outside `172.16.0.0/12`, set `FORWARDED_ALLOW_IPS` in `.env` to that
+  subnet and restart the backend.
+- If the range is wrong, every client shows up as the proxy's address and
+  shares one limit: five failures by anyone block sign-in for everyone for a
+  minute.
+- Your own proxy must replace, not pass on, a client's `X-Forwarded-For`
+  (Caddy and Traefik do this by default).
