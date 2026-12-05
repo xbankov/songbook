@@ -317,11 +317,17 @@ next_issues() {
 
 pr_json() { gh pr view "$1" --json number,title,url,headRefName,headRefOid,isDraft,mergeable,labels,author,statusCheckRollup,createdAt; }
 
-ci_state() { # SUCCESS | FAILURE | PENDING
-  jq -r '[.statusCheckRollup[]? | select(.name == "CI passed")][0]
-    | if . == null then "PENDING"
-      elif .conclusion == "SUCCESS" then "SUCCESS"
-      elif (.conclusion // "") | test("FAILURE|CANCELLED|TIMED_OUT|ACTION_REQUIRED") then "FAILURE"
+# ci_state <pr-json> → SUCCESS | FAILURE | PENDING. Every check on the head
+# commit counts, not only "CI passed": checks outside that workflow, such as
+# CodeQL, can fail on their own. The loop's own "Claude review" status is left
+# out, so an old review verdict never decides whether CI is green.
+ci_state() {
+  jq -r '[.statusCheckRollup[]? | select((.context // "") != "Claude review")] as $checks
+    | if any($checks[]; (.conclusion // .state // "")
+          | test("^(FAILURE|ERROR|CANCELLED|TIMED_OUT|ACTION_REQUIRED|STARTUP_FAILURE|STALE)$")) then "FAILURE"
+      elif any($checks[]; .name == "CI passed") | not then "PENDING"
+      elif all($checks[]; (.status // "COMPLETED") == "COMPLETED"
+          and ((.state // "SUCCESS") | test("^(PENDING|EXPECTED)$") | not)) then "SUCCESS"
       else "PENDING" end' <<<"$1"
 }
 
