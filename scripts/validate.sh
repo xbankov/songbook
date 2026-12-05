@@ -46,6 +46,7 @@ for step in "${steps[@]}"; do
       run pytest -q backend/app/tests
       ;;
     frontend)
+      run npm run test:unit --prefix frontend
       run npm run build --prefix frontend
       ;;
     e2e)
