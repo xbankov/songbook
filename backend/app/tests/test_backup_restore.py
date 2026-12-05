@@ -1,9 +1,15 @@
 """Restoring a backup re-runs the migrations (#69)."""
 
+import asyncio
+import os
+import threading
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from app.api import backup as backup_api
+from app.dependencies import require_auth
+from app.main import app as main_app
 from fastapi import HTTPException
 
 
@@ -97,3 +103,40 @@ async def test_restore_keeps_song_tabs_when_the_dump_contains_them(
 
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" not in commands[0]
     assert "DROP TABLE IF EXISTS alembic_version" not in commands[0]
+
+
+@pytest.fixture
+async def api(tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
+    main_app.dependency_overrides[require_auth] = lambda: None
+    transport = httpx.ASGITransport(app=main_app)
+    try:
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            yield client
+    finally:
+        main_app.dependency_overrides.pop(require_auth, None)
+
+
+async def test_other_requests_complete_while_a_backup_runs(api, tmp_path, monkeypatch):
+    released = threading.Event()
+    released_in_time: list[bool] = []
+
+    def slow_pg_dump(command, **kwargs):
+        # Waits until the test has finished another request. If the dump ran
+        # on the event loop, that request could not run and this times out.
+        released_in_time.append(released.wait(timeout=5))
+        (tmp_path / os.path.basename(command[-1])).write_text("dump")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(backup_api.subprocess, "run", slow_pg_dump)
+
+    backup = asyncio.create_task(api.post("/api/backup/create"))
+    listing = await asyncio.wait_for(api.get("/api/backup/list"), timeout=5)
+    released.set()
+    response = await backup
+
+    assert listing.status_code == 200
+    assert response.status_code == 200
+    assert released_in_time == [True]
