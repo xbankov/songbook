@@ -7,6 +7,9 @@ import { apiDownload, apiGet, apiPost } from '../api/client'
 import type { GlobalSettingsUpdate } from '../api/settings'
 import AppNotice from '../components/AppNotice.vue'
 
+// Baked in at build time from the release tag; "dev" marks a local build.
+const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
+
 interface EditableSettings {
   font: string
   font_size: number
@@ -241,7 +244,8 @@ async function restoreBackup(filename: string) {
     </section>
 
     <section class="section about">
-      <h2>Songbook v2.0</h2>
+      <h2>Songbook</h2>
+      <p class="app-version">Version {{ appVersion }}</p>
       <p>Built with FastAPI, PostgreSQL, Vue 3. ChordPro format. Versioned songs. PDF export.</p>
       <p class="links">
         <a href="/api/docs" target="_blank">API Docs (Swagger)</a>
