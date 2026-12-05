@@ -4,6 +4,7 @@ import hashlib
 import os
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
+MAX_TAB_LABEL = "10 MB"
 MAX_TABS_PER_SONG = 20
 ALLOWED_TAB_EXTENSIONS = frozenset({".gp3", ".gp4", ".gp5", ".gpx", ".gp"})
 
