@@ -219,6 +219,36 @@ def test_create_strips_tags_and_uses_them_only_for_missing_fields():
     assert data["body"] == "{start_of_verse}\n[G]Hello [C]world\n{end_of_verse}"
 
 
+def test_create_stores_the_sent_metadata():
+    db = _Session()
+    metadata = {"youtube_url": "https://youtu.be/abc", "notes": "Píseň"}
+
+    created = _call(
+        db,
+        "POST",
+        "/api/songs",
+        json={"title": "Song", "body": CLEAN_BODY, "metadata_": metadata},
+    )
+
+    assert created.status_code == 201
+    assert created.json()["metadata"] == metadata
+    song = next(obj for obj in db.added if isinstance(obj, Song))
+    fetched = _call(_Session([song]), "GET", f"/api/songs/{song.id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["metadata"] == metadata
+
+
+def test_create_without_metadata_stores_an_empty_dict():
+    db = _Session()
+
+    response = _call(db, "POST", "/api/songs", json={"title": "Song"})
+
+    assert response.status_code == 201
+    assert response.json()["metadata"] == {}
+    song = next(obj for obj in db.added if isinstance(obj, Song))
+    assert song.metadata_ == {}
+
+
 def test_update_strips_tags_and_keeps_the_sent_fields():
     song = _song()
     db = _Session([song])
