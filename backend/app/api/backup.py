@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import subprocess
@@ -13,6 +14,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/backup", tags=["backup"])
 
 
+async def _run(command: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
+    """Run a command in a worker thread.
+
+    A dump or restore can take minutes; running it on the event loop would
+    stall every other request until it finishes.
+    """
+    return await asyncio.to_thread(
+        subprocess.run, command, capture_output=True, text=True, timeout=timeout
+    )
+
+
 @router.post("/create")
 async def create_backup():
     os.makedirs(settings.backup_dir, exist_ok=True)
@@ -24,11 +36,8 @@ async def create_backup():
         # Parse the sync URL to extract components
         url = settings.database_url_sync
         # postgresql://user:pass@host:port/db
-        result = subprocess.run(
-            ["pg_dump", url, "--clean", "--if-exists", "-f", filepath],
-            capture_output=True,
-            text=True,
-            timeout=120,
+        result = await _run(
+            ["pg_dump", url, "--clean", "--if-exists", "-f", filepath], timeout=120
         )
         if result.returncode != 0:
             logger.error(f"pg_dump failed: {result.stderr}")
@@ -123,12 +132,7 @@ async def restore_backup(filename: str):
             # A pre-Alembic dump does not replace alembic_version; drop it so
             # the migration below re-adopts the restored schema (#69).
             command += ["-c", "DROP TABLE IF EXISTS alembic_version"]
-        result = subprocess.run(
-            command + ["-f", filepath],
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
+        result = await _run(command + ["-f", filepath], timeout=300)
         if result.returncode != 0:
             logger.error(f"Restore failed: {result.stderr}")
             raise HTTPException(
