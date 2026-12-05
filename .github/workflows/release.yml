@@ -1,0 +1,143 @@
+name: Release
+
+# A release is an annotated `v*` tag on main (docs/deployment.md). For each
+# release tag this workflow publishes the backend and frontend images to GHCR
+# for amd64 and arm64, then creates a GitHub Release whose notes are grouped
+# by PR label (.github/release.yml).
+#
+# Images are tagged `vX.Y.Z`, `vX.Y` and `latest`, with the leading "v" so the
+# tag a user sets in SONGBOOK_VERSION is the release tag itself. Pre-releases
+# (`v2.1.0-rc.1`) get only their exact tag and never move `latest` or `vX.Y`.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# One run per tag; never cancel a half-published release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Check release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app_version: ${{ steps.tag.outputs.app_version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+      image_prefix: ${{ steps.tag.outputs.image_prefix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Fail before anything is published: a tag that is not a version, or a
+      # commit that is not on main, must not become a release.
+      - name: Validate tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '$TAG' is not a release version such as v2.1.0 or v2.1.0-rc.1" >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag '$TAG' points to $GITHUB_SHA, which is not on main" >&2
+            exit 1
+          fi
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then
+            prerelease=true
+          fi
+          {
+            echo "app_version=${TAG#v}"
+            echo "prerelease=$prerelease"
+            # GHCR image names must be lowercase.
+            echo "image_prefix=ghcr.io/${OWNER,,}/songbook"
+          } >> "$GITHUB_OUTPUT"
+
+  images:
+    name: Publish ${{ matrix.component }} image
+    needs: prepare
+    runs-on: ubuntu-latest
+    # arm64 is built under QEMU emulation, which is several times slower.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ needs.prepare.outputs.image_prefix }}-${{ matrix.component }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease == 'false' }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.component }}
+          file: ./${{ matrix.component }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ needs.prepare.outputs.app_version }}
+          cache-from: type=gha,scope=release-${{ matrix.component }}
+          cache-to: type=gha,scope=release-${{ matrix.component }},mode=max
+
+  github-release:
+    name: Create GitHub Release
+    needs: [prepare, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Notes are generated from the PRs merged since the previous release
+      # and grouped by the categories in .github/release.yml.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          args=(--repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Songbook $TAG")
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"
