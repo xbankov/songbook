@@ -1,7 +1,7 @@
 """Backups against the running Compose stack.
 
 These need the Postgres client tools inside the backend image, which unit
-tests cannot see, so a missing or too old client only shows up here.
+tests cannot see, so a missing or mismatched client only shows up here.
 """
 
 import json
@@ -58,7 +58,10 @@ def test_postgres_client_matches_server(service: str, tool: str):
     output = _exec(service, tool, "--version")
     match = re.search(r"\(PostgreSQL\) (\d+)", output)
     assert match, output
-    assert int(match.group(1)) >= SERVER_MAJOR, output
+    # The client must match the server exactly: an older pg_dump refuses to
+    # dump the server, and a newer one writes settings the server rejects on
+    # restore.
+    assert int(match.group(1)) == SERVER_MAJOR, output
 
 
 def test_backup_create_and_restore(auth_headers: dict[str, str]):
