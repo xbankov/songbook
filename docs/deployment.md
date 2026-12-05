@@ -68,6 +68,34 @@ Caddy and with the plain-HTTP ports published.
 Follow "Database migrations" in the README: back up, then
 `git pull && docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build`.
 
+### Published images instead of building
+
+Every release publishes the backend and frontend images to GHCR (GitHub's
+container registry) for `linux/amd64` and `linux/arm64` (Raspberry Pi, Apple
+Silicon):
+
+| Image | Tags |
+| --- | --- |
+| `ghcr.io/xbankov/songbook-backend` | `v2.1.0`, `v2.1`, `latest` |
+| `ghcr.io/xbankov/songbook-frontend` | `v2.1.0`, `v2.1`, `latest` |
+
+`latest` and `vX.Y` follow the newest release; a pre-release such as
+`v2.1.0-rc.1` gets only its own tag. To run a release without building, set
+`SONGBOOK_VERSION` to its tag (default `latest`) and use `--no-build`:
+
+```bash
+export SONGBOOK_VERSION=v2.1.0
+docker compose -f docker-compose.yml -f docker-compose.tls.yml pull
+docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --no-build
+```
+
+You still need the checkout (or at least the Compose files, `deploy/` and
+`.env`). The images already carry their version, so `APP_VERSION` is not
+needed. Upgrade by backing up, changing `SONGBOOK_VERSION` and running the
+same two commands. A plain `up -d` without `--build` or `--no-build` also
+pulls the published image when none exists locally, so pass one of the two
+flags to say which you mean.
+
 The home server's instance upgrades itself on release tags; see §5.
 
 ## 5. Releases and auto-deploy (home server)
@@ -87,6 +115,18 @@ git push origin v2.0.1
 
 Tag only a commit whose CI is green. Until the first tag exists, the runner
 deploys the tip of `main`.
+
+Pushing the tag starts the `Release` workflow (`.github/workflows/release.yml`):
+- it refuses a tag that is not `vX.Y.Z` (optionally `-suffix`) or not on `main`;
+- it builds and pushes both images to GHCR for amd64 and arm64 (see §4);
+- it then creates a GitHub Release with notes generated from the merged PRs,
+  grouped by PR label (`enhancement`, `bug`, `dependencies`, then the rest;
+  see `.github/release.yml`). Label PRs so they land in the right group.
+
+After the first release, a maintainer makes both GHCR packages public once
+(package page → Package settings → Change visibility); GHCR creates new
+packages as private. Docker Hub keeps receiving the backend image from the CI
+run on every `main` commit, as before.
 
 ### App version
 
