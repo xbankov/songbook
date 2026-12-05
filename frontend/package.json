@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "pretest:e2e": "node scripts/copy-alphatab-assets.mjs",
+    "test:unit": "vitest run",
     "lint": "eslint . --ext .vue,.ts"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@playwright/test": "^1.65.1",
     "eslint": "^10.16.0",
     "eslint-plugin-vue": "^10.12.1",
-    "@coderline/alphatab-vite": "^1.9.0"
+    "@coderline/alphatab-vite": "^1.9.0",
+    "vitest": "^4.1.12"
   }
 }
