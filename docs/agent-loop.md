@@ -25,6 +25,12 @@ most important next step**, in this order.
 It **never merges**. A PR is ready for you when its latest commit has green
 CI and a passing Claude review (the timeline says "ready").
 
+Green CI means every check on the commit has finished and none failed, was
+cancelled or timed out; skipped checks are fine and the loop's own
+`Claude review` status does not count. A check still running means the PR
+waits. A fix session gets each failing check's log tail, if it has one, and its
+annotations, which is where CodeQL reports its alerts.
+
 ### Which issue is next
 
 The runner picks deterministically, without asking Claude:
