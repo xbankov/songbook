@@ -15,6 +15,7 @@ from app.services.song_audio import (
     audio_extension,
     save_capped,
     stored_audio_name,
+    upload_path,
 )
 from fastapi.testclient import TestClient
 
@@ -271,6 +272,16 @@ def test_stored_audio_name():
     assert stored_audio_name(SONG_ID, f"sub/{SONG_ID}.webm") is None
     assert stored_audio_name(SONG_ID, str(SONG_ID)) is None
     assert stored_audio_name(SONG_ID, None) is None
+
+
+def test_upload_path_stays_inside_the_upload_folder(tmp_path):
+    base = os.path.realpath(tmp_path)
+    assert upload_path(str(tmp_path), f"{SONG_ID}.webm") == os.path.join(
+        base, f"{SONG_ID}.webm"
+    )
+    for name in ("../x.webm", "/etc/passwd", "", "."):
+        with pytest.raises(ValueError):
+            upload_path(str(tmp_path), name)
 
 
 def test_save_capped_writes_in_chunks_and_stops_past_the_limit(tmp_path):

@@ -52,6 +52,7 @@ from app.services.song_audio import (
     audio_extension,
     save_capped,
     stored_audio_name,
+    upload_path,
 )
 from app.services.tags import resolve_tags
 from app.services.youtube import canonical_youtube_url
@@ -534,11 +535,9 @@ async def upload_audio(
 
     os.makedirs(app_settings.upload_dir, exist_ok=True)
     filename = f"{song_id}{ext}"
-    filepath = os.path.join(app_settings.upload_dir, filename)
+    filepath = upload_path(app_settings.upload_dir, filename)
     # Write to a temporary name first so a failed upload keeps the old file.
-    partial = os.path.join(
-        app_settings.upload_dir, f"{song_id}.{uuid.uuid4().hex}.part"
-    )
+    partial = upload_path(app_settings.upload_dir, f"{song_id}.{uuid.uuid4().hex}.part")
     try:
         size = await run_in_threadpool(save_capped, file.file, partial, MAX_AUDIO_BYTES)
         if size == 0:
@@ -562,7 +561,7 @@ async def upload_audio(
     await db.flush()
     await db.refresh(song)
     if previous and previous != filename:
-        previous_path = os.path.join(app_settings.upload_dir, previous)
+        previous_path = upload_path(app_settings.upload_dir, previous)
         if os.path.exists(previous_path):
             os.remove(previous_path)
     return {"audio_file": filename, "size": size}
@@ -583,7 +582,7 @@ async def get_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     if audio_file is None:
         logger.warning("Song %s has an invalid audio file name", song_id)
         raise HTTPException(status_code=404, detail="Audio file not found")
-    filepath = os.path.join(app_settings.upload_dir, audio_file)
+    filepath = upload_path(app_settings.upload_dir, audio_file)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Audio file not found")
     # Files saved before the format check may have any extension. They are
@@ -610,7 +609,7 @@ async def delete_audio(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
     song.metadata_ = meta
     if audio_file:
-        filepath = os.path.join(app_settings.upload_dir, audio_file)
+        filepath = upload_path(app_settings.upload_dir, audio_file)
         if os.path.exists(filepath):
             os.remove(filepath)
     await db.flush()

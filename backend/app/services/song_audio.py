@@ -49,6 +49,20 @@ def stored_audio_name(song_id: uuid.UUID, name: object) -> str | None:
     return name
 
 
+def upload_path(upload_dir: str, name: str) -> str:
+    """Return the absolute path of `name` inside `upload_dir`.
+
+    File names are built from request values, so the joined path is checked
+    to stay inside the upload folder before any file operation uses it.
+    Raises ValueError when it does not.
+    """
+    base = os.path.realpath(upload_dir)
+    path = os.path.realpath(os.path.join(base, name))
+    if not path.startswith(base + os.sep):
+        raise ValueError(f"Audio file name {name!r} leaves the upload folder")
+    return path
+
+
 def save_capped(source: BinaryIO, destination: str, max_bytes: int) -> int:
     """Copy `source` to `destination` in chunks and return the size written.
 
