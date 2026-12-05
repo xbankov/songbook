@@ -88,6 +88,26 @@ git push origin v2.0.1
 Tag only a commit whose CI is green. Until the first tag exists, the runner
 deploys the tip of `main`.
 
+### App version
+
+The version shown in `/api/health`, the API docs and Settings comes from the
+`APP_VERSION` build argument, baked into the images when they are built:
+- set it to the release tag without its `v`: tag `v2.1.0` → `APP_VERSION=2.1.0`;
+- Compose reads it from the shell or `.env` and passes it to the backend,
+  worker and frontend builds;
+- unset, the app reports `dev`; CI builds its images with the commit SHA.
+
+Build a checked-out tag with its version:
+
+```bash
+APP_VERSION="$(git describe --tags --always | sed 's/^v//')" \
+  docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+```
+
+On a commit past the newest tag, `git describe` gives a value such as
+`2.1.0-3-gabc1234` (three commits after `v2.1.0`). The home-server deploy
+script must set `APP_VERSION` the same way when it rebuilds the stack.
+
 A deploy:
 - resets the deployment checkout to `main` and updates the submodule;
 - checks out the newest `v*` tag;
