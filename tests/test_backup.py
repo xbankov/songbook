@@ -69,6 +69,8 @@ def test_backup_create_and_restore(auth_headers: dict[str, str]):
     assert created.status_code == 200, created.text
     backup = created.json()
     assert backup["size"] > 0
+    # The backup file stays in /backups: the API has no delete endpoint, and
+    # CI throws the volume away after the run.
 
     listed = requests.get(f"{API}/backup/list", headers=auth_headers, timeout=10)
     assert listed.status_code == 200, listed.text
