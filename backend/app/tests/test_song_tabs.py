@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from app.api.tabs import upload_tab
 from app.database import get_db
-from app.main import MAX_TAB_BYTES, app, tab_upload_is_too_large
+from app.main import MAX_TAB_BYTES, app, upload_is_too_large
 from app.models.song import Song, SongTab
 from app.services.auth import create_access_token
 from fastapi import HTTPException
@@ -351,10 +351,10 @@ def test_tab_upload_requires_auth_before_the_body_is_parsed():
 
 
 def test_tab_upload_length_guard():
-    assert not tab_upload_is_too_large(None)
-    assert not tab_upload_is_too_large(str(MAX_TAB_BYTES + 100))
-    assert tab_upload_is_too_large(str(MAX_TAB_BYTES + 1024 * 1024 + 1))
-    assert tab_upload_is_too_large("not-a-number")
+    assert not upload_is_too_large(None, MAX_TAB_BYTES)
+    assert not upload_is_too_large(str(MAX_TAB_BYTES + 100), MAX_TAB_BYTES)
+    assert upload_is_too_large(str(MAX_TAB_BYTES + 1024 * 1024 + 1), MAX_TAB_BYTES)
+    assert upload_is_too_large("not-a-number", MAX_TAB_BYTES)
 
 
 def test_upload_rejects_a_nul_filename():
