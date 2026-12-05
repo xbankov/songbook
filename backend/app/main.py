@@ -1,8 +1,24 @@
 from contextlib import asynccontextmanager
 
-from app.api import artists, auth, backup, chords, export, search_import
+from app.api import (
+    artists,
+    auth,
+    backup,
+    chords,
+    export,
+    search_import,
+)
 from app.api import settings as settings_router
-from app.api import songbooks, songs, tabs, tags
+from app.api import (
+    song_export,
+    song_import,
+    song_media,
+    song_versions,
+    songbooks,
+    songs,
+    tabs,
+    tags,
+)
 from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
@@ -96,7 +112,13 @@ app.add_middleware(
 # Public endpoints: /api/health, /api/auth/login, and the generated API docs
 # (/api/docs, /api/openapi.json). Every other router below requires a token.
 app.include_router(auth.router)
+# The song routers share the /api/songs prefix. Fixed paths such as
+# /api/songs/export/bulk are registered before the /{song_id} routes.
+app.include_router(song_import.router, dependencies=[Depends(require_auth)])
+app.include_router(song_export.router, dependencies=[Depends(require_auth)])
 app.include_router(songs.router, dependencies=[Depends(require_auth)])
+app.include_router(song_versions.router, dependencies=[Depends(require_auth)])
+app.include_router(song_media.router, dependencies=[Depends(require_auth)])
 app.include_router(tabs.router, dependencies=[Depends(require_auth)])
 app.include_router(songbooks.router, dependencies=[Depends(require_auth)])
 app.include_router(artists.router, dependencies=[Depends(require_auth)])

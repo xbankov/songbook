@@ -1,0 +1,152 @@
+"""A song's audio recording and YouTube link."""
+
+import logging
+import os
+import uuid
+
+from app.config import settings as app_settings
+from app.database import get_db
+from app.dependencies import load_song, load_song_for_update
+from app.models.song import Song
+from app.schemas.song import SongOut, YoutubeLinkUpdate
+from app.services.song_audio import (
+    ALLOWED_AUDIO_LABEL,
+    AUDIO_MEDIA_TYPES,
+    MAX_AUDIO_BYTES,
+    MAX_AUDIO_LABEL,
+    AudioTooLargeError,
+    audio_extension,
+    save_capped,
+    stored_audio_name,
+    upload_path,
+)
+from app.services.youtube import canonical_youtube_url
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+router = APIRouter(prefix="/api/songs", tags=["songs"])
+logger = logging.getLogger(__name__)
+
+
+@router.post("/{song_id}/audio", status_code=status.HTTP_200_OK)
+async def upload_audio(
+    song_id: uuid.UUID,
+    file: UploadFile = File(...),
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+):
+    # The song is locked so two uploads with different extensions cannot both
+    # keep their file.
+    ext = audio_extension(file.filename or "")
+    if ext is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"Choose an audio file ({ALLOWED_AUDIO_LABEL}).",
+        )
+
+    os.makedirs(app_settings.upload_dir, exist_ok=True)
+    filename = f"{song_id}{ext}"
+    filepath = upload_path(app_settings.upload_dir, filename)
+    # Write to a temporary name first so a failed upload keeps the old file.
+    partial = upload_path(app_settings.upload_dir, f"{song_id}.{uuid.uuid4().hex}.part")
+    try:
+        size = await run_in_threadpool(save_capped, file.file, partial, MAX_AUDIO_BYTES)
+        if size == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
+            )
+        os.replace(partial, filepath)
+    except AudioTooLargeError:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"That file is too large. The limit is {MAX_AUDIO_LABEL}.",
+        )
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+
+    meta = dict(song.metadata_) if song.metadata_ else {}
+    previous = stored_audio_name(song_id, meta.get("audio_file"))
+    meta["audio_file"] = filename
+    song.metadata_ = meta
+    # Commit before removing the old recording, so a failed commit cannot
+    # leave the metadata pointing at a file that is already gone.
+    await db.commit()
+    if previous and previous != filename:
+        previous_path = upload_path(app_settings.upload_dir, previous)
+        if os.path.exists(previous_path):
+            os.remove(previous_path)
+    return {"audio_file": filename, "size": size}
+
+
+@router.get("/{song_id}/audio")
+async def get_audio(
+    song_id: uuid.UUID,
+    song: Song = Depends(load_song),
+):
+    meta = song.metadata_ or {}
+    if not meta.get("audio_file"):
+        raise HTTPException(status_code=404, detail="No audio file")
+    audio_file = stored_audio_name(song_id, meta["audio_file"])
+    if audio_file is None:
+        logger.warning("Song %s has an invalid audio file name", song_id)
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    filepath = upload_path(app_settings.upload_dir, audio_file)
+    if not os.path.exists(filepath):
+        raise HTTPException(status_code=404, detail="Audio file not found")
+    # Files saved before the format check may have any extension. They are
+    # still served, but as plain bytes so a browser never renders them.
+    media_type = AUDIO_MEDIA_TYPES.get(
+        os.path.splitext(audio_file)[1].lower(), "application/octet-stream"
+    )
+    return FileResponse(
+        filepath,
+        media_type=media_type,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete("/{song_id}/audio", status_code=status.HTTP_200_OK)
+async def delete_audio(
+    song_id: uuid.UUID,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
+):
+    meta = dict(song.metadata_) if song.metadata_ else {}
+    audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
+    song.metadata_ = meta
+    if audio_file:
+        filepath = upload_path(app_settings.upload_dir, audio_file)
+        if os.path.exists(filepath):
+            os.remove(filepath)
+    await db.flush()
+    return {"status": "ok"}
+
+
+@router.put("/{song_id}/youtube", response_model=SongOut)
+async def set_youtube_link(
+    body: YoutubeLinkUpdate,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set or clear the song's YouTube link (#25).
+
+    The link lives in song metadata, so it does not create a new version.
+    """
+    meta = dict(song.metadata_ or {})
+    if body.url and body.url.strip():
+        url = canonical_youtube_url(body.url)
+        if url is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Not a YouTube video link",
+            )
+        meta["youtube_url"] = url
+    else:
+        meta.pop("youtube_url", None)
+    song.metadata_ = meta
+    await db.flush()
+    await db.refresh(song)
+    return song

@@ -105,7 +105,7 @@ def test_upload_rejects_a_disallowed_extension(upload_dir, name):
 
 
 def test_upload_rejects_an_oversized_file_while_streaming(upload_dir, monkeypatch):
-    monkeypatch.setattr("app.api.songs.MAX_AUDIO_BYTES", 8)
+    monkeypatch.setattr("app.api.song_media.MAX_AUDIO_BYTES", 8)
     song = _song({"audio_file": f"{SONG_ID}.mp3"})
     (upload_dir / f"{SONG_ID}.mp3").write_bytes(b"old")
 
