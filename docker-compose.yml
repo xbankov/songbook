@@ -3,6 +3,8 @@ x-app-defaults: &app-defaults
   networks:
     - songbook-net
 
+# APP_VERSION (the release tag without its "v") is baked into both images at
+# build time; see docs/deployment.md. Unset, the app reports "dev".
 services:
   postgres:
     image: postgres:16-alpine
@@ -33,6 +35,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     <<: *app-defaults
     env_file: .env
     environment:
@@ -65,6 +69,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     <<: *app-defaults
     command: celery -A app.celery_app worker --loglevel=info --beat
     env_file: .env
@@ -91,6 +97,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
     <<: *app-defaults
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
