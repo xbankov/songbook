@@ -189,7 +189,8 @@ to the change.
 Claude reviews every PR; there is no other automated reviewer. A PR is ready to
 merge only when all of these hold for its **latest** commit:
 
-1. CI is green (the required check is `CI passed`).
+1. CI is green: every check on that commit passes, not only the required
+   `CI passed` (CodeQL too). A skipped check is fine.
 2. A Claude review (`/review-pr`) of that commit has verdict `pass`. The loop
    posts it as a PR comment and sets the `Claude review` commit status.
 3. Every finding is fixed or answered with a reason, and every human comment
