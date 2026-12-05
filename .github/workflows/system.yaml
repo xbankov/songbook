@@ -243,6 +243,7 @@ jobs:
           file: ./backend/Dockerfile
           push: false
           tags: songbook-backend:ci
+          build-args: APP_VERSION=${{ github.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -254,6 +255,7 @@ jobs:
           file: ./frontend/Dockerfile
           push: false
           tags: songbook-frontend:ci
+          build-args: APP_VERSION=${{ github.sha }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,scope=frontend,mode=max
 
@@ -267,6 +269,7 @@ jobs:
           file: ./backend/Dockerfile
           push: true
           tags: ${{ secrets.DOCKER_USERNAME }}/songbook:${{ github.sha }}
+          build-args: APP_VERSION=${{ github.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,scope=backend,mode=max
 
@@ -283,6 +286,10 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Compose builds the images with this version, and the smoke test checks
+    # that /api/health reports it. On main it matches the candidate image tag.
+    env:
+      APP_VERSION: ${{ github.sha }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
