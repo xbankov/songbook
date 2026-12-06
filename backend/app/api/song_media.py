@@ -1,4 +1,4 @@
-"""A song's audio recording and YouTube link."""
+"""A song's audio recording, YouTube link and listening links."""
 
 import logging
 import os
@@ -8,7 +8,8 @@ from app.config import settings as app_settings
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
 from app.models.song import Song
-from app.schemas.song import SongOut, YoutubeLinkUpdate
+from app.schemas.song import ListeningLinksUpdate, SongOut, YoutubeLinkUpdate
+from app.services.listening_links import InvalidListeningLink, parse_listening_links
 from app.services.song_audio import (
     ALLOWED_AUDIO_LABEL,
     AUDIO_MEDIA_TYPES,
@@ -146,6 +147,33 @@ async def set_youtube_link(
         meta["youtube_url"] = url
     else:
         meta.pop("youtube_url", None)
+    song.metadata_ = meta
+    await db.flush()
+    await db.refresh(song)
+    return song
+
+
+@router.put("/{song_id}/listening-links", response_model=SongOut)
+async def set_listening_links(
+    body: ListeningLinksUpdate,
+    song: Song = Depends(load_song),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace the song's streaming links (Spotify, Apple Music and others).
+
+    The links live in song metadata, so they do not create a new version.
+    """
+    try:
+        links = parse_listening_links(body.links)
+    except InvalidListeningLink as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    meta = dict(song.metadata_ or {})
+    if links:
+        meta["listening_links"] = links
+    else:
+        meta.pop("listening_links", None)
     song.metadata_ = meta
     await db.flush()
     await db.refresh(song)

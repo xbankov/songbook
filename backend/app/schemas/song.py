@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 
 class TagOut(BaseModel):
@@ -79,6 +79,14 @@ class SongOut(BaseModel):
 class YoutubeLinkUpdate(BaseModel):
     # None or "" removes the link.
     url: str | None = Field(None, max_length=2048)
+
+
+class ListeningLinksUpdate(BaseModel):
+    # The full list replaces the stored one; an empty list removes all links.
+    # The count limit is checked after blanks and duplicates are dropped.
+    links: list[Annotated[str, StringConstraints(max_length=2048)]] = Field(
+        default_factory=list, max_length=50
+    )
 
 
 class SongIdsRequest(BaseModel):
