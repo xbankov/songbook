@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -158,6 +159,7 @@ def download_pack(
         partial = cache_dir / f"{pack.id}.zip.part"
         _fetch(pack, partial, session or requests.Session())
         _check_checksum(pack, partial)
+        _check_zip(pack, partial)
         os.replace(partial, archive)
     logger.info("Downloaded the song pack %s to %s", pack.id, archive)
     return archive
@@ -240,6 +242,23 @@ def _check_checksum(pack: PackDefinition, partial: Path) -> None:
             f"The song pack {pack.id} does not match the checksum in its "
             "definition; the download was deleted."
         )
+
+
+def _check_zip(pack: PackDefinition, partial: Path) -> None:
+    """Refuse a download that is not a whole zip archive.
+
+    Without a checksum in the definition, this is what keeps an error page or
+    a body the server cut short from being cached as the archive: a cached
+    archive is never downloaded again, so a bad one would break every later
+    run of the pack.
+    """
+    if zipfile.is_zipfile(partial):
+        return
+    partial.unlink()
+    raise PackError(
+        f"The download of the song pack {pack.id} is not a complete zip "
+        "archive; it was deleted, run the command again to start over."
+    )
 
 
 @dataclass
