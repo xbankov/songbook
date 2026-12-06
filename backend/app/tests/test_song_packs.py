@@ -49,7 +49,8 @@ class PackServer:
     """A local HTTP server for one synthetic pack archive.
 
     It answers range requests like a real file server, can cut a download
-    short after some bytes, and records the headers of every request.
+    short after some bytes or send the wrong range, and records the headers
+    of every request.
     """
 
     def __init__(self, body: bytes):
@@ -57,6 +58,8 @@ class PackServer:
         self.status: int | None = None
         self.ranges = True
         self.cut_after: int | None = None
+        # Where the 206 reply says its range starts, instead of the request.
+        self.range_start: int | None = None
         self.requests: list[dict[str, str]] = []
         server = self
 
@@ -81,9 +84,10 @@ class PackServer:
                         self.end_headers()
                         return
                     self.send_response(206)
+                    sent = start if server.range_start is None else server.range_start
                     self.send_header(
                         "Content-Range",
-                        f"bytes {start}-{len(server.body) - 1}/{len(server.body)}",
+                        f"bytes {sent}-{len(server.body) - 1}/{len(server.body)}",
                     )
                 else:
                     self.send_response(200)
@@ -240,6 +244,17 @@ def test_an_interrupted_download_resumes_where_it_stopped(
 
     assert archive.read_bytes() == server.body
     assert server.requests[-1]["Range"] == "bytes=96-"
+
+
+def test_a_reply_with_the_wrong_range_deletes_the_partial_file(server, tmp_path):
+    (tmp_path / "test-pack.zip.part").write_bytes(server.body[:50])
+    server.range_start = 0
+
+    with pytest.raises(PackError, match="wrong part of the song pack test-pack"):
+        download_pack(_pack(server), tmp_path)
+
+    assert server.requests[-1]["Range"] == "bytes=50-"
+    assert list(tmp_path.glob("test-pack.zip*")) == []
 
 
 def test_a_server_without_ranges_restarts_the_download(server, tmp_path):
