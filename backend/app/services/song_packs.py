@@ -8,17 +8,30 @@ archive into its own library when the user asks for it.
 
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import hashlib
 import json
 import logging
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 import requests
 from app.config import settings
+from app.models.song import Song, SongSource, SongVersion
+from app.models.tag import Tag
+from app.services.batch_import import (
+    BatchEntry,
+    collect_archive_entries,
+    mark_duplicates,
+)
+from app.services.tags import resolve_tags
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +42,14 @@ CACHE_DIR = Path(settings.upload_dir) / "song-packs"
 # Seconds to connect, and to wait for each chunk of the download.
 DOWNLOAD_TIMEOUT = (10, 60)
 CHUNK_BYTES = 256 * 1024
+# Limits for one pack archive. They are far above a browser upload but keep
+# a hostile or broken archive from filling the memory: every song is parsed
+# in memory before the dry run is shown.
+MAX_PACK_FILES = 20_000
+MAX_PACK_UNPACKED_BYTES = 300 * 1024 * 1024
+SOURCE_TYPE = "song-pack"
+PARSER_VERSION = "1"
+DUPLICATE_REASON = "Already in the library or the pack (same title and artist)."
 USER_AGENT = (
     f"Songbook/{settings.app_version} (self-hosted song pack import; "
     "+https://github.com/xbankov/songbook)"
@@ -71,14 +92,14 @@ class PackDefinition(BaseModel):
         return value
 
 
-def load_packs(directory: Path = DEFINITIONS_DIR) -> dict[str, PackDefinition]:
+def load_packs(directory: Path | None = None) -> dict[str, PackDefinition]:
     """Every pack definition in `directory`, by id.
 
     A broken definition is a mistake in the repository, so it stops the
     command with the file name instead of being skipped.
     """
     packs: dict[str, PackDefinition] = {}
-    for path in sorted(directory.glob("*.json")):
+    for path in sorted((directory or DEFINITIONS_DIR).glob("*.json")):
         try:
             pack = PackDefinition.model_validate(json.loads(path.read_text("utf-8")))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
@@ -94,7 +115,7 @@ def load_packs(directory: Path = DEFINITIONS_DIR) -> dict[str, PackDefinition]:
     return packs
 
 
-def get_pack(pack_id: str, directory: Path = DEFINITIONS_DIR) -> PackDefinition:
+def get_pack(pack_id: str, directory: Path | None = None) -> PackDefinition:
     packs = load_packs(directory)
     try:
         return packs[pack_id]
@@ -107,7 +128,7 @@ def get_pack(pack_id: str, directory: Path = DEFINITIONS_DIR) -> PackDefinition:
 
 def download_pack(
     pack: PackDefinition,
-    cache_dir: Path = CACHE_DIR,
+    cache_dir: Path | None = None,
     session: requests.Session | None = None,
 ) -> Path:
     """The pack's archive, downloaded once into `cache_dir`.
@@ -117,6 +138,7 @@ def download_pack(
     even on a flaky connection. A lock file keeps two commands from writing
     the same archive at the same time.
     """
+    cache_dir = cache_dir or CACHE_DIR
     cache_dir.mkdir(parents=True, exist_ok=True)
     archive = cache_dir / f"{pack.id}.zip"
     if archive.is_file():
@@ -218,3 +240,90 @@ def _check_checksum(pack: PackDefinition, partial: Path) -> None:
             f"The song pack {pack.id} does not match the checksum in its "
             "definition; the download was deleted."
         )
+
+
+@dataclass
+class PackImport:
+    """What an import created, and why the other chosen entries were not."""
+
+    imported: list[Song] = field(default_factory=list)
+    skipped: list[tuple[BatchEntry, str]] = field(default_factory=list)
+
+
+async def preview_pack(db: AsyncSession, archive: Path) -> list[BatchEntry]:
+    """Parse every song in the archive and flag duplicates; writes nothing."""
+    entries = await asyncio.to_thread(
+        collect_archive_entries,
+        archive,
+        max_files=MAX_PACK_FILES,
+        max_unpacked_bytes=MAX_PACK_UNPACKED_BYTES,
+    )
+    songs = await db.execute(select(Song.title, Song.artist))
+    mark_duplicates(entries, songs.all())
+    return entries
+
+
+async def import_pack(
+    db: AsyncSession,
+    pack: PackDefinition,
+    entries: list[BatchEntry],
+    selected: set[int],
+    include_duplicates: bool = False,
+) -> PackImport:
+    """Create the selected songs, tagged with the pack and its provenance.
+
+    Duplicates are skipped unless the user asks for them, so importing a
+    pack twice does not double the library.
+    """
+    result = PackImport()
+    tags = await resolve_tags(db, [pack.name])
+    for entry in entries:
+        if entry.index not in selected:
+            continue
+        if entry.error:
+            result.skipped.append((entry, entry.error))
+            continue
+        if entry.duplicate and not include_duplicates:
+            result.skipped.append((entry, DUPLICATE_REASON))
+            continue
+        result.imported.append(await _create_song(db, pack, entry, tags))
+    return result
+
+
+async def _create_song(
+    db: AsyncSession, pack: PackDefinition, entry: BatchEntry, tags: list[Tag]
+) -> Song:
+    source_url = f"{pack.url}#{quote(entry.filename)}"[:2048]
+    song = Song(
+        title=entry.title,
+        artist=entry.artist,
+        capo=entry.capo,
+        key=entry.key,
+        body=entry.body,
+        metadata_={"imported_from": source_url, "song_pack": pack.id},
+        tags=list(tags),
+    )
+    db.add(song)
+    await db.flush()
+    db.add(
+        SongVersion(
+            song_id=song.id,
+            version=1,
+            title=song.title,
+            artist=song.artist,
+            capo=song.capo,
+            key=song.key,
+            body=song.body,
+        )
+    )
+    db.add(
+        SongSource(
+            song_id=song.id,
+            source_type=SOURCE_TYPE,
+            source_url=source_url,
+            content_hash=hashlib.sha256(song.body.encode("utf-8")).hexdigest(),
+            parser_version=PARSER_VERSION,
+        )
+    )
+    await db.flush()
+    return song
