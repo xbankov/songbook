@@ -55,6 +55,7 @@ export const songbook = {
       sort_order: 0,
       transpose: 0,
       double_column: 0,
+      capo: null as number | null,
       song,
     },
     {
@@ -64,6 +65,7 @@ export const songbook = {
       sort_order: 1,
       transpose: 0,
       double_column: 0,
+      capo: null as number | null,
       song: song2,
     },
   ],

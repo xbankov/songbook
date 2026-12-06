@@ -10,4 +10,15 @@ export function transposeChord(chord: string, semitones: number): string {
   return chromatic[idx] + (match[2] || '')
 }
 
+/**
+ * Semitones to move a song's chords so they show the shapes for `capo`.
+ *
+ * The song's chords are shapes for its own capo. A higher capo needs lower
+ * shapes to sound the same, so the shift is the song's capo minus the new
+ * one. `null` keeps the song's capo and its shapes.
+ */
+export function capoShapeShift(songCapo: number, capo: number | null): number {
+  return capo === null ? 0 : songCapo - capo
+}
+
 export type ChordDiagramMode = 'none' | 'uncommon' | 'all'

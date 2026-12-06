@@ -23,6 +23,8 @@ export interface SongbookEntryResponse {
   sort_order: number
   transpose: number
   double_column: number
+  /** Capo for this songbook only; null follows the song's capo. */
+  capo: number | null
   song: SongResponse | null
 }
 
@@ -61,7 +63,14 @@ export function addSongToSongbook(songbookId: string, songId: string): Promise<S
   return apiPost(`/api/songbooks/${songbookId}/songs?song_id=${songId}`)
 }
 
-export function updateSongbookEntry(songbookId: string, entryId: string, data: { sort_order?: number; transpose?: number; double_column?: number }): Promise<SongbookEntryResponse> {
+export type SongbookEntryUpdate = {
+  sort_order?: number
+  transpose?: number
+  double_column?: number
+  capo?: number | null
+}
+
+export function updateSongbookEntry(songbookId: string, entryId: string, data: SongbookEntryUpdate): Promise<SongbookEntryResponse> {
   return apiPut(`/api/songbooks/${songbookId}/songs/${entryId}`, data)
 }
 

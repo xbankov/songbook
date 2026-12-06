@@ -6,6 +6,7 @@ import { useSongStore } from '../stores/songs'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
 import { downloadFile, openFile } from '../api/client'
+import { capoShapeShift } from '../utils/chords'
 import type { SongbookEntryResponse, SongbookUpdate } from '../api/songbooks'
 
 const route = useRoute()
@@ -161,6 +162,31 @@ async function changeTranspose(entry: SongbookEntryResponse, delta: number) {
   }
 }
 
+const capoPositions = Array.from({ length: 12 }, (_, fret) => fret)
+
+/** The capo the entry is played with: its own, else the song's. */
+function entryCapo(entry: SongbookEntryResponse): number {
+  return entry.capo ?? entry.song?.capo ?? 0
+}
+
+async function changeCapo(entry: SongbookEntryResponse, select: HTMLSelectElement) {
+  if (pendingEntries.value[entry.id]) return
+  error.value = ''
+  pendingEntries.value[entry.id] = true
+  try {
+    // "song" resets the entry to follow the song's own capo.
+    await store.updateEntry(route.params.id as string, entry.id, {
+      capo: select.value === 'song' ? null : Number(select.value),
+    })
+  } catch (e: unknown) {
+    // The saved capo did not change, so show it again instead of the choice.
+    select.value = String(entry.capo ?? 'song')
+    error.value = e instanceof Error ? e.message : 'Could not change capo'
+  } finally {
+    pendingEntries.value[entry.id] = false
+  }
+}
+
 async function toggleEntryColumns(entry: SongbookEntryResponse) {
   if (pendingEntries.value[entry.id]) return
   const current = songbook.value?.entries.find((item) => item.id === entry.id) || entry
@@ -286,6 +312,19 @@ async function downloadChordPro() {
             >
               +
             </button>
+            <select
+              class="entry-capo"
+              :value="entry.capo ?? 'song'"
+              :disabled="pendingEntries[entry.id]"
+              aria-label="Capo"
+              title="Capo for this songbook"
+              @change="changeCapo(entry, $event.target as HTMLSelectElement)"
+            >
+              <option value="song">Capo: song ({{ entry.song?.capo ?? 0 }})</option>
+              <option v-for="fret in capoPositions" :key="fret" :value="fret">
+                {{ fret ? `Capo ${fret}` : 'No capo' }}
+              </option>
+            </select>
             <button
               :class="['entry-columns', { active: entry.double_column }]"
               :disabled="pendingEntries[entry.id]"
@@ -303,9 +342,10 @@ async function downloadChordPro() {
             :chordpro="entry.song.body"
             :title="entry.song.title"
             :artist="entry.song.artist"
-            :capo="entry.song.capo"
+            :capo="entryCapo(entry)"
             :song-key="entry.song.key"
             :transpose-override="entry.transpose"
+            :shape-shift="capoShapeShift(entry.song.capo, entry.capo)"
             :columns-override="entry.double_column ? 2 : 1"
             hide-settings-controls
           />
@@ -442,6 +482,14 @@ async function downloadChordPro() {
 .entry-controls button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.entry-capo {
+  padding: 0.15rem 0.3rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }
 .entry-transpose {
   min-width: 1.6rem;
