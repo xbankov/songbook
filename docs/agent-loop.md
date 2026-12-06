@@ -12,7 +12,9 @@ most important next step**, in this order.
 
 1. **Fix an agent PR** (label `agent`) that has a merge conflict, failing CI,
    a failed Claude review, or new human comments → `/address-review`, then
-   local validation, then push.
+   local validation, then push. A PR that GitHub cannot rebase counts as a
+   conflict too: the repository only allows rebase merges, and a branch can
+   merge cleanly yet conflict when its commits are replayed one by one.
 2. **Review a PR** whose latest commit has green CI and no Claude review yet →
    `/review-pr`. The review is posted as a PR comment and as the
    `Claude review` commit status. PRs by people with write access and by
