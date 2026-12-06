@@ -837,7 +837,7 @@ test.describe('Songbook UI', () => {
     await expect(capo).toHaveValue('song')
   })
 
-  test('adds a YouTube link and loads the player only on request', async ({ page }) => {
+  test('adds a YouTube link and shows a click-to-play card', async ({ page }) => {
     await mockApi(page)
     const canonical = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
     const saved: (string | null)[] = []
@@ -854,27 +854,173 @@ test.describe('Songbook UI', () => {
     })
 
     await page.goto(`/songs/${song.id}`)
-    await page.getByRole('button', { name: 'Add YouTube link' }).click()
+    await page.getByRole('button', { name: 'Add video' }).click()
     await page.getByLabel('YouTube link').fill('https://youtu.be/dQw4w9WgXcQ')
     await page.getByRole('button', { name: 'Save' }).click()
 
-    await expect(page.getByRole('link', { name: 'Open on YouTube' })).toHaveAttribute(
+    expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ'])
+    await expect(page.getByRole('button', { name: `Play video: ${song.title}` })).toBeVisible()
+    await expect(page.locator('.youtube-card iframe')).toHaveCount(0)
+    expect(playerRequests).toBe(0)
+
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Open on YouTube' })).toHaveAttribute(
       'href',
       canonical,
     )
-    expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ'])
-    await expect(page.locator('.youtube-player iframe')).toHaveCount(0)
-    expect(playerRequests).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
 
-    await page.getByRole('button', { name: 'Show video' }).click()
-    await expect(page.locator('.youtube-player iframe')).toHaveAttribute(
+    await page.getByRole('button', { name: `Play video: ${song.title}` }).click()
+    const iframe = page.locator('.youtube-card iframe')
+    await expect(iframe).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1',
+    )
+    await expect(iframe).toHaveAttribute('title', `YouTube video: ${song.title}`)
+
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await page.getByRole('menuitem', { name: 'Remove video' }).click()
+    await expect(page.getByRole('button', { name: 'Add video' })).toBeVisible()
+    await expect(page.locator('.youtube-card')).toHaveCount(0)
+    expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
+  })
+
+  test('changes the YouTube link from the video menu', async ({ page }) => {
+    await mockApi(page)
+    const withVideo = {
+      ...song,
+      metadata: { youtube_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    }
+    await page.route(`**/api/songs/${song.id}`, (route) => route.fulfill({ json: withVideo }))
+    const saved: (string | null)[] = []
+    await page.route(`**/api/songs/${song.id}/youtube`, async (route) => {
+      const { url } = route.request().postDataJSON() as { url: string | null }
+      saved.push(url)
+      await route.fulfill({
+        json: { ...song, metadata: { youtube_url: 'https://www.youtube.com/watch?v=aaaaaaaaaaa' } },
+      })
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await page.getByRole('menuitem', { name: 'Change link' }).click()
+    await expect(page.getByLabel('YouTube link')).toHaveValue(withVideo.metadata.youtube_url)
+    await page.getByLabel('YouTube link').fill('https://youtu.be/aaaaaaaaaaa')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    expect(saved).toEqual(['https://youtu.be/aaaaaaaaaaa'])
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Open on YouTube' })).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+    )
+  })
+
+  test('the video card makes no YouTube request before play and stays compact', async ({
+    page,
+  }) => {
+    await mockApi(page)
+    const longBody = [
+      '{start_of_verse}',
+      ...Array.from({ length: 30 }, (_, i) => `[G]Line ${i + 1} [C]of the song`),
+      '{end_of_verse}',
+    ].join('\n')
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({
+        json: {
+          ...song,
+          body: longBody,
+          metadata: { youtube_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+        },
+      }),
+    )
+    const youtubeRequests: string[] = []
+    page.on('request', (request) => {
+      if (/youtube(-nocookie)?\.com|ytimg\.com/.test(new URL(request.url()).hostname)) {
+        youtubeRequests.push(request.url())
+      }
+    })
+    await page.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<html></html>' }),
+    )
+
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(`/songs/${song.id}`)
+    const card = page.locator('.youtube-card')
+    await expect(card).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(youtubeRequests).toEqual([])
+    await expect(card.locator('iframe')).toHaveCount(0)
+
+    const cardBox = await card.boundingBox()
+    expect(cardBox!.width).toBeLessThanOrEqual(420)
+    // The title and the first lyric lines fit on a 900 px tall laptop screen.
+    for (const locator of [page.locator('.song-title'), page.locator('.lyric-row').nth(1)]) {
+      const box = await locator.boundingBox()
+      expect(box!.y + box!.height).toBeLessThanOrEqual(900)
+    }
+
+    await page.getByRole('button', { name: `Play video: ${song.title}` }).click()
+    await expect(card.locator('iframe')).toHaveCount(1)
+    expect(youtubeRequests.length).toBeGreaterThan(0)
+  })
+
+  test('the video card fits narrow screens and keeps its menu reachable', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({
+        json: {
+          ...song,
+          title: 'A very long song title that should never push the page wider than the screen',
+          metadata: { youtube_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+        },
+      }),
+    )
+    for (const width of [320, 420]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(`/songs/${song.id}`)
+      await expect(page.locator('.youtube-card')).toBeVisible()
+      await page.getByRole('button', { name: 'Video options' }).click()
+      for (const name of ['Open on YouTube', 'Change link', 'Remove video']) {
+        const item = page.getByRole('menuitem', { name })
+        await expect(item).toBeInViewport({ ratio: 1 })
+      }
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow, `${width}px`).toBe(0)
+    }
+  })
+
+  test('performance mode and print hide the video and restore it afterwards', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({
+        json: { ...song, metadata: { youtube_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
+      }),
+    )
+    await page.route('https://www.youtube-nocookie.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<html></html>' }),
+    )
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: `Play video: ${song.title}` }).click()
+    await expect(page.locator('.youtube-card iframe')).toHaveCount(1)
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.locator('.youtube-card')).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
+
+    await page.getByRole('button', { name: 'Performance' }).click()
+    await expect(page.locator('.youtube-card')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Exit performance mode' }).click()
+
+    // The player comes back as the user left it, without starting playback.
+    await expect(page.locator('.youtube-card iframe')).toHaveAttribute(
       'src',
       'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
     )
-
-    await page.getByRole('button', { name: 'Remove YouTube link' }).click()
-    await expect(page.getByRole('button', { name: 'Add YouTube link' })).toBeVisible()
-    expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
   })
 
   test('adds, changes and removes a Spotify link; the player loads only on click', async ({

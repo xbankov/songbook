@@ -9,6 +9,7 @@ import SongListeningLinks from '../components/SongListeningLinks.vue'
 import SongTabs from '../components/SongTabs.vue'
 import ChordDiagram from '../components/ChordDiagram.vue'
 import AppNotice from '../components/AppNotice.vue'
+import YouTubeCard from '../components/YouTubeCard.vue'
 import {
   analyzeSong,
   favoriteVersion,
@@ -65,11 +66,9 @@ const youtubeId = computed(() => {
   const match = storedYoutubeUrl.value.match(/[?&]v=([A-Za-z0-9_-]{11})(?:&|$)/)
   return match ? match[1] : ''
 })
-// Rebuilt from the id, so the link can only ever point at youtube.com.
-const youtubeUrl = computed(() =>
-  youtubeId.value ? `https://www.youtube.com/watch?v=${youtubeId.value}` : '',
-)
-const showVideo = ref(false)
+// Kept here rather than in the card so that leaving performance mode shows
+// the player again in the state the user left it.
+const videoPlaying = ref(false)
 const editingYoutube = ref(false)
 const youtubeInput = ref('')
 const youtubeError = ref('')
@@ -105,7 +104,7 @@ async function loadSong(id: string) {
   if (request !== loadRequestId) return
   versions.value = []
   showHistory.value = false
-  showVideo.value = false
+  videoPlaying.value = false
   editingYoutube.value = false
   youtubeError.value = ''
   keyNotice.value = ''
@@ -491,7 +490,7 @@ async function saveYoutube(url: string | null) {
     if (route.params.id !== songId) return
     store.current = updated
     editingYoutube.value = false
-    showVideo.value = false
+    videoPlaying.value = false
   } catch (e: unknown) {
     if (route.params.id !== songId) return
     youtubeError.value = e instanceof Error ? e.message : 'Could not save the YouTube link'
@@ -802,72 +801,66 @@ const chords = computed(() => {
         </div>
       </div>
 
-      <div class="audio-section">
-        <button v-if="!recording && !hasAudio" @click="startRecording" class="btn-secondary">
-          Record Audio
-        </button>
-        <button v-if="recording" @click="stopRecording" class="btn-danger">Stop Recording</button>
-        <template v-if="hasAudio">
-          <audio
-            :src="`/api/songs/${route.params.id}/audio`"
-            controls
-            class="audio-player"
-            preload="none"
-          ></audio>
-          <button @click="deleteAudio" class="btn-danger-sm" title="Delete audio">×</button>
-        </template>
-      </div>
+      <div class="media-row">
+        <div class="media-main">
+          <div class="audio-section">
+            <button v-if="!recording && !hasAudio" @click="startRecording" class="btn-secondary">
+              Record Audio
+            </button>
+            <button v-if="recording" @click="stopRecording" class="btn-danger">
+              Stop Recording
+            </button>
+            <template v-if="hasAudio">
+              <audio
+                :src="`/api/songs/${route.params.id}/audio`"
+                controls
+                class="audio-player"
+                preload="none"
+              ></audio>
+              <button @click="deleteAudio" class="btn-danger-sm" title="Delete audio">×</button>
+            </template>
+            <button
+              v-if="!youtubeId && !editingYoutube"
+              class="btn-secondary add-video"
+              @click="startYoutubeEdit"
+            >
+              <span aria-hidden="true">▶</span> Add video
+            </button>
+          </div>
 
-      <SongTabs :song-id="song.id" :song-title="song.title" />
+          <div v-if="editingYoutube || youtubeError" class="youtube-section">
+            <AppNotice v-if="youtubeError" type="error" :message="youtubeError" />
+            <form
+              v-if="editingYoutube"
+              class="youtube-form"
+              @submit.prevent="saveYoutube(youtubeInput.trim() || null)"
+            >
+              <input
+                v-model="youtubeInput"
+                class="youtube-input"
+                type="text"
+                inputmode="url"
+                placeholder="https://www.youtube.com/watch?v=…"
+                aria-label="YouTube link"
+              />
+              <button type="submit" class="btn-secondary">Save</button>
+              <button type="button" class="btn-secondary" @click="editingYoutube = false">
+                Cancel
+              </button>
+            </form>
+          </div>
 
-      <div class="youtube-section">
-        <AppNotice v-if="youtubeError" type="error" :message="youtubeError" />
-        <form
-          v-if="editingYoutube"
-          class="youtube-form"
-          @submit.prevent="saveYoutube(youtubeInput.trim() || null)"
-        >
-          <input
-            v-model="youtubeInput"
-            class="youtube-input"
-            type="text"
-            inputmode="url"
-            placeholder="https://www.youtube.com/watch?v=…"
-            aria-label="YouTube link"
-          />
-          <button type="submit" class="btn-secondary">Save</button>
-          <button type="button" class="btn-secondary" @click="editingYoutube = false">
-            Cancel
-          </button>
-        </form>
-        <template v-else-if="youtubeId">
-          <!-- Load the player only on request: no third-party request per view. -->
-          <button class="btn-secondary" @click="showVideo = !showVideo">
-            {{ showVideo ? 'Hide video' : 'Show video' }}
-          </button>
-          <a :href="youtubeUrl" target="_blank" rel="noopener noreferrer" class="youtube-link"
-            >Open on YouTube</a
-          >
-          <button class="btn-secondary" @click="startYoutubeEdit">Change</button>
-          <button
-            class="btn-danger-sm"
-            title="Remove YouTube link"
-            aria-label="Remove YouTube link"
-            @click="saveYoutube(null)"
-          >
-            ×
-          </button>
-        </template>
-        <button v-else class="btn-secondary" @click="startYoutubeEdit">Add YouTube link</button>
-        <div v-if="showVideo && youtubeId" class="youtube-player">
-          <iframe
-            :src="`https://www.youtube-nocookie.com/embed/${youtubeId}`"
-            title="YouTube video"
-            allow="encrypted-media; picture-in-picture; fullscreen"
-            referrerpolicy="strict-origin-when-cross-origin"
-            loading="lazy"
-          ></iframe>
+          <SongTabs :song-id="song.id" :song-title="song.title" />
         </div>
+        <!-- Beside the song tools rather than a full-width row above the song. -->
+        <YouTubeCard
+          v-if="youtubeId && !editingYoutube"
+          v-model:playing="videoPlaying"
+          :video-id="youtubeId"
+          :song-title="song.title"
+          @change="startYoutubeEdit"
+          @remove="saveYoutube(null)"
+        />
       </div>
 
       <SongListeningLinks :key="song.id" :song="song" @updated="onListeningLinksUpdated" />
@@ -1184,11 +1177,23 @@ const chords = computed(() => {
 .chord-item {
   cursor: pointer;
 }
+.media-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.media-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
 .audio-section {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  min-width: 0;
   padding: 0.5rem 0.75rem;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1199,7 +1204,7 @@ const chords = computed(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-bottom: 1rem;
+  margin-top: 0.75rem;
 }
 .youtube-form {
   display: flex;
@@ -1215,21 +1220,6 @@ const chords = computed(() => {
   border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--text);
-}
-.youtube-link {
-  color: var(--accent);
-  font-size: 0.85rem;
-}
-.youtube-player {
-  flex-basis: 100%;
-  max-width: 640px;
-  aspect-ratio: 16 / 9;
-}
-.youtube-player iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 4px;
 }
 @media print {
   .youtube-section {
