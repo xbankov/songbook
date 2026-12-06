@@ -348,6 +348,21 @@ class SongModel(BaseModel):
             rhythm=self.rhythm,
         )
 
+    def with_capo(self, capo: int) -> "SongModel":
+        """Return the song played with ``capo``, keeping the sounding pitch.
+
+        The body's chords are shapes for the song's own capo. Moving the capo
+        moves the shapes the other way, so the music still sounds the same:
+        the key and starting note, which are sounding pitches, stay as they
+        are.
+        """
+        return self.model_copy(
+            update={
+                "sections": [s.transpose(self.capo - capo) for s in self.sections],
+                "capo": capo,
+            }
+        )
+
 
 def _chord_sequence(song: SongModel) -> list[Chord]:
     return [

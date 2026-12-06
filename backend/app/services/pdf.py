@@ -295,6 +295,8 @@ def generate_songbook_pdf(
             song = song.transpose(settings.transpose)
         if options.get("transpose"):
             song = song.transpose(options["transpose"])
+        if options.get("capo") is not None:
+            song = song.with_capo(options["capo"])
         data = _build_song_data(song)
         data["double_column"] = options.get(
             "double_column", bool(settings.double_column)

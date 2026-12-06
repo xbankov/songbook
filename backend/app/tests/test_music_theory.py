@@ -216,6 +216,27 @@ class TestSongModel:
         assert "[A]" in str(transposed)
         assert len(song.sections) >= 1
 
+    def test_with_capo_shows_shapes_and_keeps_concert_key(self):
+        song = SongModel.from_chordpro(
+            "{title: T}\n{artist: A}\n{key: A}\n{starting_note: E}\n"
+            "[A]Hello [E]world [F#m]again"
+        )
+        capoed = song.with_capo(2)
+        rendered = str(capoed)
+        assert "[G]Hello [D]world [Em]again" in rendered
+        assert capoed.capo == 2
+        assert capoed.key == "A"
+        assert capoed.starting_note == "E"
+        # The song itself is left alone.
+        assert song.capo == 0
+        assert "[A]Hello" in str(song)
+
+    def test_with_capo_is_relative_to_the_songs_own_capo(self):
+        song = SongModel.from_chordpro("{title: T}\n{artist: A}\n{capo: 2}\n[G]la")
+        assert "[A]la" in str(song.with_capo(0))
+        assert "[E]la" in str(song.with_capo(5))
+        assert "[G]la" in str(song.with_capo(2))
+
     def test_from_chordpro_with_sections(self):
         text = """{title: My Song}
 {artist: Me}

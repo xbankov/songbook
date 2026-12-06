@@ -126,6 +126,8 @@ async def export_songbook_pdf(
                 # Each entry owns its column layout, matching the screen view;
                 # the global setting only applies to single/selected PDFs.
                 "double_column": bool(entry.double_column),
+                # None keeps the song's own capo and chord shapes.
+                "capo": entry.capo,
             }
         )
     pdf = _render_songbook_pdf(
