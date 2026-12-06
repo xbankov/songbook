@@ -62,7 +62,7 @@ export const useSongbookStore = defineStore('songbooks', {
         this.current.entries = this.current.entries.filter((e) => e.id !== entryId)
       }
     },
-    async updateEntry(songbookId: string, entryId: string, data: { sort_order?: number; transpose?: number; double_column?: number }) {
+    async updateEntry(songbookId: string, entryId: string, data: songbooksApi.SongbookEntryUpdate) {
       const entry = await songbooksApi.updateSongbookEntry(songbookId, entryId, data)
       if (this.current?.id === songbookId) {
         const idx = this.current.entries.findIndex((e) => e.id === entryId)

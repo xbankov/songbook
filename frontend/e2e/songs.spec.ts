@@ -766,6 +766,52 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.header h1')).toHaveText('Renamed Book')
   })
 
+  test('sets a capo on a songbook entry and shows the chord shapes for it', async ({ page }) => {
+    await mockApi(page)
+    const songInA = { ...song, capo: 0, key: 'A', body: '[A]Hello [E]world' }
+    const entry = { ...songbook.entries[0], song: songInA }
+    const book = { ...songbook, entries: [entry] }
+    const sent: unknown[] = []
+    await page.route(`**/api/songbooks/${songbook.id}`, (route) => route.fulfill({ json: book }))
+    await page.route(`**/api/songbooks/${songbook.id}/songs/${entry.id}`, async (route) => {
+      const body = route.request().postDataJSON() as { capo: number | null }
+      sent.push(body.capo)
+      await route.fulfill({ json: { ...entry, ...body } })
+    })
+
+    await page.goto(`/songbooks/${songbook.id}`)
+    await page.locator('.entry-main').click()
+    const display = page.locator('.song-display')
+    await expect(display.getByRole('button', { name: 'A', exact: true })).toBeVisible()
+
+    await page.getByLabel('Capo').selectOption('2')
+    await expect(display.getByRole('button', { name: 'G', exact: true })).toBeVisible()
+    await expect(display.getByRole('button', { name: 'D', exact: true })).toBeVisible()
+    await expect(display.locator('.song-meta')).toContainText('Capo: 2')
+    // The concert key stays visible.
+    await expect(display.locator('.song-meta')).toContainText('Key: A')
+
+    await page.getByLabel('Capo').selectOption('song')
+    await expect(display.getByRole('button', { name: 'A', exact: true })).toBeVisible()
+    await expect(display.locator('.song-meta')).not.toContainText('Capo')
+    expect(sent).toEqual([2, null])
+  })
+
+  test('keeps the saved capo when setting an entry capo fails', async ({ page }) => {
+    await mockApi(page)
+    const entry = songbook.entries[0]
+    await page.route(`**/api/songbooks/${songbook.id}/songs/${entry.id}`, (route) =>
+      route.fulfill({ status: 500, json: { detail: 'Database unavailable' } }),
+    )
+
+    await page.goto(`/songbooks/${songbook.id}`)
+    const capo = page.getByLabel('Capo').first()
+    await capo.selectOption('5')
+
+    await expect(page.getByText('Database unavailable')).toBeVisible()
+    await expect(capo).toHaveValue('song')
+  })
+
   test('adds a YouTube link and loads the player only on request', async ({ page }) => {
     await mockApi(page)
     const canonical = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'

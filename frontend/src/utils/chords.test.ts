@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { transposeChord } from './chords'
+import { capoShapeShift, transposeChord } from './chords'
 
 describe('transposeChord', () => {
   it('returns the chord unchanged for zero semitones', () => {
@@ -27,5 +27,23 @@ describe('transposeChord', () => {
     expect(transposeChord('N.C.', 2)).toBe('N.C.')
     expect(transposeChord('', 2)).toBe('')
     expect(transposeChord('H7', 2)).toBe('H7')
+  })
+})
+
+describe('capoShapeShift', () => {
+  it('shows G shapes for a song in A played with capo 2', () => {
+    const shift = capoShapeShift(0, 2)
+    expect(shift).toBe(-2)
+    expect(['A', 'E', 'F#m', 'D'].map((c) => transposeChord(c, shift))).toEqual(['G', 'D', 'Em', 'C'])
+  })
+
+  it('is relative to the song capo', () => {
+    expect(capoShapeShift(2, 0)).toBe(2)
+    expect(capoShapeShift(2, 5)).toBe(-3)
+    expect(capoShapeShift(3, 3)).toBe(0)
+  })
+
+  it('keeps the song shapes when the entry has no capo of its own', () => {
+    expect(capoShapeShift(4, null)).toBe(0)
   })
 })

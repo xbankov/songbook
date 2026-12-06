@@ -24,6 +24,11 @@ const props = defineProps<{
   hideSettingsControls?: boolean
   columnsOverride?: 1 | 2
   transposeOverride?: number
+  /**
+   * Semitones the chord shapes move for a capo other than the song's own.
+   * The key and starting note are sounding pitches, so they do not move.
+   */
+  shapeShift?: number
   displayModeOverride?: 'above' | 'inline'
   /** Play view (#41): index of the highlighted line across all sections. */
   activeLine?: number | null
@@ -205,7 +210,9 @@ function parseChordPro(text: string, semitones: number) {
   return { sections, ...meta }
 }
 
-const parsed = computed(() => parseChordPro(props.chordpro, transpose.value))
+const parsed = computed(() =>
+  parseChordPro(props.chordpro, transpose.value + (props.shapeShift ?? 0)),
+)
 
 // First flat line index of each section, for activeLine / line-select.
 const sectionOffsets = computed(() => {
