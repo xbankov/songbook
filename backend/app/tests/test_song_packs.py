@@ -4,6 +4,7 @@ Every pack in these tests is synthetic: no real collection is downloaded or
 stored in the repository.
 """
 
+import contextlib
 import fcntl
 import hashlib
 import io
@@ -11,15 +12,22 @@ import json
 import threading
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import uuid4
 
 import pytest
+from app import song_packs as cli
+from app.models.song import Song, SongSource, SongVersion
+from app.models.tag import Tag
 from app.services import song_packs
+from app.services.batch_import import BatchImportError
 from app.services.song_packs import (
     PackDefinition,
     PackError,
     download_pack,
     get_pack,
+    import_pack,
     load_packs,
+    preview_pack,
 )
 
 SONGS = {
@@ -91,7 +99,9 @@ class PackServer:
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.httpd.server_port}/pack.zip"
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread = threading.Thread(
+            target=self.httpd.serve_forever, args=(0.05,), daemon=True
+        )
         self.thread.start()
 
     def close(self):
@@ -302,3 +312,182 @@ def test_a_running_download_blocks_a_second_one(server, tmp_path):
 
         with pytest.raises(PackError, match="already being downloaded"):
             download_pack(_pack(server), tmp_path)
+
+
+class _Result:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+
+class _Session:
+    """Just enough of an AsyncSession for the pack import."""
+
+    def __init__(self, existing: list[tuple[str, str]] | None = None):
+        self.existing = existing or []
+        self.added: list = []
+        self.committed = False
+
+    async def execute(self, *args, **kwargs):
+        return _Result(self.existing)
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def flush(self):
+        for obj in self.added:
+            if obj.id is None:
+                obj.id = uuid4()
+
+    @contextlib.asynccontextmanager
+    async def begin(self):
+        yield
+        self.committed = True
+
+    def of(self, kind):
+        return [obj for obj in self.added if isinstance(obj, kind)]
+
+
+@pytest.fixture(autouse=True)
+def _fake_tags(monkeypatch):
+    async def resolve_tags(db, names):
+        return [Tag(id=uuid4(), name=name) for name in names]
+
+    monkeypatch.setattr(song_packs, "resolve_tags", resolve_tags)
+
+
+async def _preview(server, tmp_path, db):
+    archive = download_pack(_pack(server), tmp_path)
+    return await preview_pack(db, archive)
+
+
+async def test_the_dry_run_counts_songs_duplicates_and_failures(server, tmp_path):
+    db = _Session([("first   song", "TEST BAND")])
+
+    entries = await _preview(server, tmp_path, db)
+
+    assert [entry.filename for entry in entries] == [
+        "first.cho",
+        "second.cho",
+        "broken.cho",
+    ]
+    assert [entry.duplicate for entry in entries] == [True, False, False]
+    assert entries[2].error == "Could not read the song in this file."
+    assert db.added == []
+
+
+async def test_the_import_skips_duplicates_and_records_the_pack(server, tmp_path):
+    db = _Session([("First Song", "Test Band")])
+    entries = await _preview(server, tmp_path, db)
+    pack = _pack(server)
+
+    result = await import_pack(db, pack, entries, {0, 1, 2})
+
+    assert [song.title for song in result.imported] == ["Second Song"]
+    assert [(entry.index, reason) for entry, reason in result.skipped] == [
+        (0, song_packs.DUPLICATE_REASON),
+        (2, "Could not read the song in this file."),
+    ]
+    [song] = db.of(Song)
+    assert [tag.name for tag in song.tags] == ["Test pack"]
+    assert song.metadata_ == {
+        "imported_from": f"{server.url}#second.cho",
+        "song_pack": "test-pack",
+    }
+    [source] = db.of(SongSource)
+    assert source.song_id == song.id
+    assert source.source_type == "song-pack"
+    assert source.source_url == f"{server.url}#second.cho"
+    assert source.content_hash == hashlib.sha256(song.body.encode()).hexdigest()
+    [version] = db.of(SongVersion)
+    assert (version.song_id, version.version, version.body) == (song.id, 1, song.body)
+
+
+async def test_duplicates_import_when_the_user_chooses_so(server, tmp_path):
+    db = _Session([("First Song", "Test Band")])
+    entries = await _preview(server, tmp_path, db)
+
+    result = await import_pack(
+        db, _pack(server), entries, {0, 1}, include_duplicates=True
+    )
+
+    assert [song.title for song in result.imported] == ["First Song", "Second Song"]
+    assert result.skipped == []
+
+
+async def test_only_the_selected_songs_are_imported(server, tmp_path):
+    db = _Session()
+    entries = await _preview(server, tmp_path, db)
+
+    result = await import_pack(db, _pack(server), entries, {1})
+
+    assert [song.title for song in result.imported] == ["Second Song"]
+    assert result.skipped == []
+    assert len(db.of(Song)) == 1
+
+
+async def test_an_archive_over_the_file_limit_is_refused(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(song_packs, "MAX_PACK_FILES", 2)
+
+    with pytest.raises(BatchImportError, match="too many files"):
+        await _preview(server, tmp_path, _Session())
+
+
+@pytest.fixture
+def cli_env(server, tmp_path, monkeypatch):
+    """The command line tool with one synthetic pack and a fake database."""
+    definitions = tmp_path / "definitions"
+    definitions.mkdir()
+    (definitions / "test-pack.json").write_text(_pack(server).model_dump_json())
+    monkeypatch.setattr(song_packs, "DEFINITIONS_DIR", definitions)
+    monkeypatch.setattr(song_packs, "CACHE_DIR", tmp_path / "cache")
+    db = _Session([("First Song", "Test Band")])
+
+    @contextlib.asynccontextmanager
+    async def session_factory():
+        yield db
+
+    monkeypatch.setattr(cli, "async_session_factory", session_factory)
+    return db
+
+
+def test_the_command_lists_the_packs(cli_env, capsys):
+    assert cli.main(["list"]) == 0
+
+    out = capsys.readouterr().out
+    assert "test-pack: Test pack" in out
+    assert "Licence: Synthetic songs written for the tests." in out
+
+
+def test_the_command_dry_run_saves_nothing(cli_env, capsys):
+    assert cli.main(["dry-run", "test-pack"]) == 0
+
+    out = capsys.readouterr().out
+    assert "First Song - Test Band  [duplicate]" in out
+    assert "FAILED: Could not read the song in this file." in out
+    assert "3 files: 1 new songs, 1 duplicates, 1 failed to parse." in out
+    assert cli_env.added == []
+
+
+def test_the_command_imports_in_one_transaction(cli_env, capsys):
+    assert cli.main(["import", "test-pack"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Imported 1 songs from Test pack; skipped 2." in out
+    assert cli_env.committed
+    assert [song.title for song in cli_env.of(Song)] == ["Second Song"]
+
+
+def test_the_command_reports_an_unknown_pack(cli_env, capsys):
+    assert cli.main(["dry-run", "missing"]) == 1
+
+    assert "Unknown song pack 'missing'" in capsys.readouterr().err
+
+
+def test_the_command_reports_a_bad_selection(cli_env, capsys):
+    assert cli.main(["import", "test-pack", "--select", "x"]) == 1
+
+    assert "Invalid selection." in capsys.readouterr().err
+    assert cli_env.of(Song) == []
