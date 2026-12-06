@@ -131,3 +131,83 @@ def test_songbook_chordpro_export_contains_entry_song():
     assert "Exported Song" in response.text
     assert "[G]Hello" in response.text
     assert ".cho" in response.headers["content-disposition"]
+
+
+class _EntrySession(_Session):
+    """Session for the entry update route, which also loads the songbook."""
+
+    def __init__(self, entry: SongbookEntry):
+        super().__init__(results=[entry])
+
+    async def get(self, model, key):
+        return None
+
+
+def _entry(capo: int | None = None) -> SongbookEntry:
+    return SongbookEntry(
+        id=uuid4(),
+        songbook_id=uuid4(),
+        song_id=uuid4(),
+        sort_order=0,
+        transpose=0,
+        double_column=0,
+        capo=capo,
+    )
+
+
+def _put_entry(entry: SongbookEntry, payload: dict):
+    db = _EntrySession(entry)
+
+    async def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        return TestClient(app).put(
+            f"/api/songbooks/{entry.songbook_id}/songs/{entry.id}",
+            json=payload,
+            headers={"Authorization": f"Bearer {create_access_token()}"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_entry_capo_can_be_set_without_touching_other_fields():
+    entry = _entry()
+    entry.transpose = 3
+
+    response = _put_entry(entry, {"capo": 2})
+
+    assert response.status_code == 200
+    assert response.json()["capo"] == 2
+    assert entry.capo == 2
+    assert entry.transpose == 3
+
+
+def test_entry_capo_null_follows_the_song_again():
+    entry = _entry(capo=4)
+
+    response = _put_entry(entry, {"capo": None})
+
+    assert response.status_code == 200
+    assert response.json()["capo"] is None
+    assert entry.capo is None
+
+
+def test_entry_capo_is_kept_when_other_fields_change():
+    entry = _entry(capo=4)
+
+    response = _put_entry(entry, {"transpose": 1})
+
+    assert response.status_code == 200
+    assert entry.capo == 4
+
+
+def test_entry_capo_out_of_range_is_rejected():
+    for capo in (-1, 12):
+        entry = _entry(capo=1)
+
+        response = _put_entry(entry, {"capo": capo})
+
+        assert response.status_code == 422
+        assert entry.capo == 1

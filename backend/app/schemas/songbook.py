@@ -51,6 +51,7 @@ class SongbookEntryOut(BaseModel):
     sort_order: int
     transpose: int
     double_column: int
+    capo: int | None = None
     song: SongOut | None = None
 
     model_config = {"from_attributes": True}
@@ -60,6 +61,8 @@ class SongbookEntryUpdate(BaseModel):
     sort_order: int | None = None
     transpose: int | None = Field(None, ge=-11, le=11)
     double_column: bool | None = None
+    # An explicit null resets the entry to the song's own capo.
+    capo: int | None = Field(None, ge=0, le=11)
 
 
 class SongbookOrderUpdate(BaseModel):

@@ -212,3 +212,58 @@ def test_song_tab_cascade_on_song_delete(clean_db):
         ).scalar()
 
     assert _run(scenario) == 0
+
+
+@needs_postgres
+def test_entry_capo_migration_keeps_entries_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0004")
+    ids = {"song_id": uuid4(), "book_id": uuid4(), "entry_id": uuid4()}
+
+    def insert_entry(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                "version, created_at, updated_at) VALUES (:song_id, 'Song', "
+                "'Artist', 3, '[G]la', '{}'::jsonb, 1, now(), now())"
+            ),
+            ids,
+        )
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, description, created_at, "
+                "updated_at) VALUES (:book_id, 'Book', '', now(), now())"
+            ),
+            ids,
+        )
+        connection.execute(
+            text(
+                "INSERT INTO songbook_entries (id, songbook_id, song_id, "
+                "sort_order, transpose, double_column) VALUES (:entry_id, "
+                ":book_id, :song_id, 0, 2, 1)"
+            ),
+            ids,
+        )
+
+    def read_entry(connection):
+        return (
+            connection.execute(
+                text("SELECT * FROM songbook_entries WHERE id = :entry_id"), ids
+            )
+            .one()
+            ._asdict()
+        )
+
+    _run(insert_entry)
+    command.upgrade(config, "head")
+
+    upgraded = _run(read_entry)
+    # Existing entries follow the song's capo, so they render as before.
+    assert upgraded["capo"] is None
+    assert (upgraded["transpose"], upgraded["double_column"]) == (2, 1)
+
+    command.downgrade(config, "0004")
+
+    downgraded = _run(read_entry)
+    assert "capo" not in downgraded
+    assert (downgraded["transpose"], downgraded["double_column"]) == (2, 1)

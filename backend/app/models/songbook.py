@@ -57,6 +57,9 @@ class SongbookEntry(Base):
     sort_order = Column(Integer, nullable=False, default=0)
     transpose = Column(Integer, nullable=False, default=0)
     double_column = Column(Integer, nullable=False, default=0)
+    # Capo for this songbook only; NULL follows the song's own capo, so
+    # existing entries and later edits to the song keep the song's shapes.
+    capo = Column(Integer, nullable=True)
 
     songbook = relationship("Songbook", back_populates="entries", lazy="selectin")
     song = relationship("Song", lazy="selectin")
