@@ -849,6 +849,96 @@ test.describe('Songbook UI', () => {
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
   })
 
+  test('adds, changes and removes a Spotify link; the player loads only on click', async ({ page }) => {
+    await mockApi(page)
+    const first = '4uLU6hMCjMI75M1A2tKUQC'
+    const second = '7GhIk7Il098yCjg4BQjzvb'
+    const saved: string[][] = []
+    await page.route(`**/api/songs/${song.id}/listening-links`, async (route) => {
+      const { links } = route.request().postDataJSON() as { links: string[] }
+      saved.push(links)
+      // Stand in for the server, which stores Spotify links in canonical form.
+      const stored = links.map((link) => {
+        const id = link.match(/[A-Za-z0-9]{22}/)?.[0]
+        return { service: 'spotify', url: `https://open.spotify.com/track/${id}` }
+      })
+      const metadata = stored.length ? { listening_links: stored } : {}
+      await route.fulfill({ json: { ...song, metadata } })
+    })
+    const playerRequests: string[] = []
+    await page.route('https://open.spotify.com/**', (route) => {
+      playerRequests.push(route.request().url())
+      return route.fulfill({ contentType: 'text/html', body: '<html></html>' })
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Add listening link' }).click()
+    await page.getByLabel('Listening link').fill(`https://open.spotify.com/track/${first}?si=x`)
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${first}`,
+    )
+    expect(saved).toEqual([[`https://open.spotify.com/track/${first}?si=x`]])
+    await expect(page.locator('.spotify-player iframe')).toHaveCount(0)
+    expect(playerRequests).toEqual([])
+
+    await page.getByRole('button', { name: 'Play on Spotify' }).click()
+    await expect(page.locator('.spotify-player iframe')).toHaveAttribute(
+      'src',
+      `https://open.spotify.com/embed/track/${first}`,
+    )
+
+    await page.getByRole('button', { name: 'Change link: Open in Spotify' }).click()
+    await page.getByLabel('Listening link').fill(`spotify:track:${second}`)
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${second}`,
+    )
+    // Saving closes the player, so a changed link never plays the old track.
+    await expect(page.locator('.spotify-player iframe')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Remove link: Open in Spotify' }).click()
+    await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveCount(0)
+    expect(saved.slice(1)).toEqual([[`spotify:track:${second}`], []])
+  })
+
+  test('shows stored listening links without third-party requests and hides them in print', async ({
+    page,
+  }) => {
+    await mockApi(page)
+    const metadata = {
+      listening_links: [
+        { service: 'spotify', url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC' },
+        { service: 'apple_music', url: 'https://music.apple.com/us/album/x/1?i=2' },
+        { service: 'link', url: 'javascript:alert(1)' },
+      ],
+    }
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({ json: { ...song, metadata } }),
+    )
+    const thirdParty: string[] = []
+    page.on('request', (request) => {
+      const host = new URL(request.url()).hostname
+      if (host !== 'localhost' && host !== '127.0.0.1') thirdParty.push(request.url())
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await expect(page.getByRole('link', { name: 'Open in Apple Music' })).toHaveAttribute(
+      'href',
+      'https://music.apple.com/us/album/x/1?i=2',
+    )
+    await expect(page.getByRole('button', { name: 'Play on Spotify' })).toBeVisible()
+    // A stored link with an unsafe scheme is never shown.
+    await expect(page.locator('.listening-link')).toHaveCount(2)
+    expect(thirdParty).toEqual([])
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.locator('.listening-links')).toBeHidden()
+  })
+
   test('edits songbook metadata without a chord chart', async ({ page }) => {
     await mockApi(page)
     await page.goto(`/songbooks/${songbook.id}`)
