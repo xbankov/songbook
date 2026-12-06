@@ -5,6 +5,7 @@ import { useSongStore } from '../stores/songs'
 import { useSettingsStore } from '../stores/settings'
 import { useAutoScroll } from '../composables/useAutoScroll'
 import SongDisplay from '../components/SongDisplay.vue'
+import SongListeningLinks from '../components/SongListeningLinks.vue'
 import SongTabs from '../components/SongTabs.vue'
 import ChordDiagram from '../components/ChordDiagram.vue'
 import AppNotice from '../components/AppNotice.vue'
@@ -19,6 +20,7 @@ import {
   unfavoriteVersion,
   type KeyChord,
   type SongAnalysis,
+  type SongResponse,
   type SongSource,
   type SongVersion,
 } from '../api/songs'
@@ -481,6 +483,11 @@ function startYoutubeEdit() {
   editingYoutube.value = true
 }
 
+function onListeningLinksUpdated(updated: SongResponse) {
+  // Ignore a late response after navigating to another song.
+  if (route.params.id === updated.id) store.current = updated
+}
+
 async function saveYoutube(url: string | null) {
   youtubeError.value = ''
   const songId = route.params.id as string
@@ -811,6 +818,8 @@ const chords = computed(() => {
           ></iframe>
         </div>
       </div>
+
+      <SongListeningLinks :key="song.id" :song="song" @updated="onListeningLinksUpdated" />
 
       <div v-if="chords.length" class="chord-diagrams">
         <ChordDiagram

@@ -185,6 +185,14 @@ export function setYoutubeLink(id: string, url: string | null): Promise<SongResp
   return apiPut(`/api/songs/${id}/youtube`, { url })
 }
 
+/**
+ * Replace the song's listening links (Spotify, Apple Music, any page); an
+ * empty list removes them. No new version is created.
+ */
+export function setListeningLinks(id: string, links: string[]): Promise<SongResponse> {
+  return apiPut(`/api/songs/${id}/listening-links`, { links })
+}
+
 export function analyzeSong(id: string): Promise<SongAnalysis> {
   return apiGet(`/api/songs/${id}/analyze`)
 }
