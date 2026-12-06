@@ -14,6 +14,7 @@ from app.services.auth import create_access_token
 from app.services.batch_import import (
     BatchImportError,
     Upload,
+    collect_archive_entries,
     collect_entries,
     mark_duplicates,
     parse_selection,
@@ -242,6 +243,45 @@ def test_an_oversized_upload_is_rejected(monkeypatch):
 
     with pytest.raises(BatchImportError, match="upload is too large"):
         collect_entries([Upload("one.cho", b"123456"), Upload("two.cho", b"123456")])
+
+
+def _archive_on_disk(tmp_path, members: dict[str, str]):
+    path = tmp_path / "pack.zip"
+    path.write_bytes(_zip(members).data)
+    return path
+
+
+def test_an_archive_on_disk_uses_its_own_file_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(batch_import, "MAX_FILES", 1)
+    path = _archive_on_disk(tmp_path, {"one.cho": CHORDPRO, "two.txt": PLAIN})
+
+    entries = collect_archive_entries(path, max_files=2, max_unpacked_bytes=10_000)
+
+    assert [entry.filename for entry in entries] == ["one.cho", "two.txt"]
+    assert [entry.index for entry in entries] == [0, 1]
+    assert [entry.error for entry in entries] == [None, None]
+
+
+def test_an_archive_on_disk_over_its_file_limit_is_rejected(tmp_path):
+    path = _archive_on_disk(tmp_path, {"one.cho": CHORDPRO, "two.txt": PLAIN})
+
+    with pytest.raises(BatchImportError, match="too many files"):
+        collect_archive_entries(path, max_files=1, max_unpacked_bytes=10_000)
+
+
+def test_an_archive_on_disk_over_its_unpacked_limit_is_rejected(tmp_path):
+    path = _archive_on_disk(tmp_path, {"one.cho": "12345678", "two.cho": "12345678"})
+
+    with pytest.raises(BatchImportError, match="too large once unpacked"):
+        collect_archive_entries(path, max_files=10, max_unpacked_bytes=10)
+
+
+def test_an_unreadable_archive_on_disk_is_a_clear_error(tmp_path):
+    path = tmp_path / "pack.zip"
+    path.write_bytes(b"not a zip")
+
+    with pytest.raises(BatchImportError, match="not a readable zip"):
+        collect_archive_entries(path, max_files=10, max_unpacked_bytes=10)
 
 
 def test_duplicates_in_the_library_and_in_the_upload_are_flagged():

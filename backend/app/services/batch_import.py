@@ -15,7 +15,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 from io import BytesIO
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Iterable, Sequence
 
 from app.services.converters import (
@@ -151,47 +151,67 @@ def expand(uploads: Sequence[Upload]) -> list[Upload]:
     return files
 
 
+def collect_archive_entries(
+    path: Path, *, max_files: int, max_unpacked_bytes: int
+) -> list[BatchEntry]:
+    """Parse every song file in a zip on disk, with the caller's limits.
+
+    Song packs are much larger than a browser upload, so they bring their own
+    limits; each file still has the per-song size limit.
+    """
+    try:
+        archive = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as e:
+        raise BatchImportError(f"{path.name} is not a readable zip archive.") from e
+    with archive:
+        members = _members(archive, path.name, max_files, max_unpacked_bytes)
+    return [_entry(index, member) for index, member in enumerate(members)]
+
+
 def _unpack(upload: Upload) -> list[Upload]:
     try:
         archive = zipfile.ZipFile(BytesIO(upload.data))
     except zipfile.BadZipFile as e:
         raise BatchImportError(f"{upload.name} is not a readable zip archive.") from e
+    with archive:
+        return _members(archive, upload.name, MAX_FILES, MAX_UNCOMPRESSED_BYTES)
 
+
+def _members(
+    archive: zipfile.ZipFile, name: str, max_files: int, max_unpacked_bytes: int
+) -> list[Upload]:
     members: list[Upload] = []
     total = 0
-    with archive:
-        infos = [
-            info
-            for info in archive.infolist()
-            if not info.is_dir() and not _is_junk(info.filename)
-        ]
-        if len(infos) > MAX_FILES:
-            raise BatchImportError(
-                f"{upload.name} has too many files (max {MAX_FILES})."
+    infos = [
+        info
+        for info in archive.infolist()
+        if not info.is_dir() and not _is_junk(info.filename)
+    ]
+    if len(infos) > max_files:
+        raise BatchImportError(f"{name} has too many files (max {max_files}).")
+    for info in infos:
+        if _is_unsafe(info.filename):
+            raise BatchImportError(f"{name} contains an unsafe path: {info.filename}")
+        member_name = PurePosixPath(info.filename).name
+        if info.flag_bits & 0x1:
+            members.append(
+                Upload(member_name, b"", "Encrypted files are not supported.")
             )
-        for info in infos:
-            if _is_unsafe(info.filename):
-                raise BatchImportError(
-                    f"{upload.name} contains an unsafe path: {info.filename}"
-                )
-            name = PurePosixPath(info.filename).name
-            if info.flag_bits & 0x1:
-                members.append(Upload(name, b"", "Encrypted files are not supported."))
-                continue
-            if info.file_size > MAX_TEXT_BYTES:
-                members.append(Upload(name, b"", _too_large()))
-                continue
-            with archive.open(info) as member:
-                # Do not trust the declared size: read at most one byte over.
-                data = member.read(MAX_TEXT_BYTES + 1)
-            if len(data) > MAX_TEXT_BYTES:
-                members.append(Upload(name, b"", _too_large()))
-                continue
-            # Count the bytes actually unpacked, not the (possibly lying) header.
-            total += len(data)
-            if total > MAX_UNCOMPRESSED_BYTES:
-                raise BatchImportError(f"{upload.name} is too large once unpacked.")
-            members.append(Upload(name, data))
+            continue
+        if info.file_size > MAX_TEXT_BYTES:
+            members.append(Upload(member_name, b"", _too_large()))
+            continue
+        with archive.open(info) as member:
+            # Do not trust the declared size: read at most one byte over.
+            data = member.read(MAX_TEXT_BYTES + 1)
+        if len(data) > MAX_TEXT_BYTES:
+            members.append(Upload(member_name, b"", _too_large()))
+            continue
+        # Count the bytes actually unpacked, not the (possibly lying) header.
+        total += len(data)
+        if total > max_unpacked_bytes:
+            raise BatchImportError(f"{name} is too large once unpacked.")
+        members.append(Upload(member_name, data))
     return members
 
 
