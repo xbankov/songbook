@@ -212,6 +212,9 @@ async def update_songbook_entry(
             status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
         )
     data = body.model_dump(exclude_none=True)
+    # Capo is nullable: a null that was sent means "follow the song's capo".
+    if "capo" in body.model_fields_set:
+        data["capo"] = body.capo
     if "double_column" in data:
         data["double_column"] = 1 if data["double_column"] else 0
     for field, value in data.items():
