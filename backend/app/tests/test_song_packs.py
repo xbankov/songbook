@@ -282,6 +282,33 @@ def test_a_matching_checksum_is_accepted(server, tmp_path):
     assert archive.is_file()
 
 
+def test_a_download_that_is_not_a_zip_is_not_cached(tmp_path):
+    page = PackServer(b"<html><body>Please log in</body></html>")
+    try:
+        with pytest.raises(PackError, match="not a complete zip archive"):
+            download_pack(_pack(page, size_bytes=10_000), tmp_path)
+    finally:
+        page.close()
+
+    assert list(tmp_path.glob("test-pack.zip*")) == []
+
+
+def test_a_truncated_zip_is_not_cached(server, tmp_path):
+    # The server reports the leftover partial file as complete (416), but
+    # it was cut short; it must still be checked before it is cached.
+    server.body = server.body[:-30]
+    (tmp_path / "test-pack.zip.part").write_bytes(server.body)
+
+    with pytest.raises(PackError, match="not a complete zip archive"):
+        download_pack(_pack(server, size_bytes=10_000), tmp_path)
+
+    assert list(tmp_path.glob("test-pack.zip*")) == []
+
+    server.body = _zip_bytes()
+    archive = download_pack(_pack(server), tmp_path)
+    assert archive.read_bytes() == server.body
+
+
 def test_an_http_error_is_reported(server, tmp_path):
     server.status = 404
 
