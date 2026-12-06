@@ -116,6 +116,7 @@ def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
         sort_order=1,
         transpose=0,
         double_column=1,
+        capo=3,
     )
     double.song = _song("Double", "{title: Double}\n[C]World")
     songbook.entries = [single, double]
@@ -146,6 +147,7 @@ def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
 
     assert response.status_code == 200
     assert [opts["double_column"] for opts in captured["per_song"]] == [False, True]
+    assert [opts["capo"] for opts in captured["per_song"]] == [None, 3]
 
 
 def _broken_weasyprint(monkeypatch):
