@@ -336,6 +336,27 @@ review_state() { # success | failure | none, for the PR's head commit
     -q '[.[] | select(.context == "Claude review")][0].state // "none"' 2>/dev/null || echo none
 }
 
+# has_conflict <pr-json> → yes | no. The repository allows only rebase
+# merges, so a branch that merges cleanly as a whole can still be stuck: its
+# commits may conflict when replayed one by one, typically after main was
+# merged into it. GitHub reports that only as "rebaseable" in the REST API.
+has_conflict() {
+  local n rebaseable
+  case "$(jq -r .mergeable <<<"$1")" in
+    CONFLICTING) echo yes; return ;;
+    MERGEABLE) ;;
+    *) echo no; return ;;  # GitHub is still computing it; the next tick checks again
+  esac
+  n="$(jq -r .number <<<"$1")"
+  if ! rebaseable="$(gh api "repos/{owner}/{repo}/pulls/$n" -q '.rebaseable')"; then
+    log "PR #$n: could not read whether it can be rebased; checking again next tick"
+    echo no
+    return
+  fi
+  # null means GitHub has not computed it yet, which is not a conflict.
+  [[ "$rebaseable" == "false" ]] && echo yes || echo no
+}
+
 # Only PRs by people with write access (or Dependabot) are checked out.
 trusted_author() {
   gh api "repos/{owner}/{repo}/pulls/$1" \
@@ -453,7 +474,7 @@ The agent loop stopped working on this PR after $MAX_FIX_ROUNDS fix rounds ($rea
   {
     echo "# Inputs for PR #$n ($reasons)"
     if [[ "$reasons" == *conflict* ]]; then
-      echo -e "\n## Merge conflict\nThe branch conflicts with origin/main. Rebase it onto origin/main and resolve the conflicts."
+      echo -e "\n## Merge conflict\nThe branch conflicts with origin/main, as a whole or when its commits are replayed one by one (GitHub only offers rebase merges here). Rebase it onto origin/main and resolve the conflicts; do not merge main into it."
     fi
     [[ "$reasons" == *ci* ]] && ci_failures "$(jq -r .headRefOid <<<"$pj")"
     if [[ "$reasons" == *review* ]]; then
@@ -574,7 +595,7 @@ decide() {
     ci="$(ci_state "$pj")"
     if [[ "$agent" == "true" ]]; then
       reasons=""
-      [[ "$(jq -r .mergeable <<<"$pj")" == "CONFLICTING" ]] && reasons+="conflict,"
+      [[ "$(has_conflict "$pj")" == yes ]] && reasons+="conflict,"
       [[ "$ci" == "FAILURE" ]] && reasons+="ci,"
       [[ "$(pr_get "$n" pending)" == "validation" ]] && reasons+="validation,"
       rev="$(review_state "$(jq -r .headRefOid <<<"$pj")")"
