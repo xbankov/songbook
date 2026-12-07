@@ -116,8 +116,10 @@ class _Result:
 class _Session:
     def __init__(self, song):
         self.song = song
+        self.statements = []
 
-    async def execute(self, *args, **kwargs):
+    async def execute(self, statement, *args, **kwargs):
+        self.statements.append(statement)
         return _Result(self.song)
 
     async def flush(self):
@@ -145,9 +147,11 @@ def _song(metadata: dict) -> Song:
     return song
 
 
-def _put(song: Song, payload, token: bool = True):
+def _put(song: Song, payload, token: bool = True, session: _Session | None = None):
+    session = session or _Session(song)
+
     async def override_get_db():
-        yield _Session(song)
+        yield session
 
     app.dependency_overrides[get_db] = override_get_db
     headers = {"Authorization": f"Bearer {create_access_token()}"} if token else {}
@@ -171,6 +175,18 @@ def test_set_links_keeps_other_metadata_and_version():
         "listening_links": [{"service": "spotify", "url": SPOTIFY}],
     }
     assert body["version"] == 3
+
+
+def test_set_links_locks_the_song_row():
+    # Audio and YouTube changes edit the same metadata; without the row lock
+    # a save running at the same time could overwrite the links.
+    song = _song({})
+    session = _Session(song)
+
+    response = _put(song, {"links": [SPOTIFY]}, session=session)
+
+    assert response.status_code == 200
+    assert session.statements[0]._for_update_arg is not None
 
 
 @pytest.mark.parametrize("payload", [{"links": []}, {"links": ["", " "]}, {}])

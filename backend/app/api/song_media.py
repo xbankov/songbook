@@ -156,7 +156,7 @@ async def set_youtube_link(
 @router.put("/{song_id}/listening-links", response_model=SongOut)
 async def set_listening_links(
     body: ListeningLinksUpdate,
-    song: Song = Depends(load_song),
+    song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
 ):
     """Replace the song's streaming links (Spotify, Apple Music and others).
