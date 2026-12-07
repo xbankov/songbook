@@ -27,6 +27,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -120,7 +121,8 @@ async def upload_tab(
             status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
         )
     try:
-        check_tab_content(file_format, content)
+        # Parsing is CPU work; keep it off the event loop.
+        await run_in_threadpool(check_tab_content, file_format, content)
     except InvalidScoreFile as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)

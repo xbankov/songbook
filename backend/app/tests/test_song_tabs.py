@@ -310,6 +310,38 @@ def test_upload_rejects_an_mxl_with_an_oversized_container():
     assert db.added == []
 
 
+@pytest.mark.parametrize("filename", ["padded.musicxml", "padded.mxl"])
+def test_upload_rejects_a_score_whose_root_starts_past_the_read_limit(filename):
+    # Whitespace compresses to almost nothing, so the .mxl is a small upload
+    # whose score would inflate far past the limit.
+    score = b" " * (song_tabs.MAX_XML_HEAD_BYTES + 1) + MUSICXML
+    if filename.endswith(".mxl"):
+        content = _mxl({"META-INF/container.xml": CONTAINER, "score.musicxml": score})
+        assert len(content) < 10 * 1024
+    else:
+        content = score
+
+    db, response = _upload(filename, content)
+
+    assert response.status_code == 400
+    assert "not a" in response.json()["detail"]
+    assert db.added == []
+
+
+def test_score_read_stops_at_the_limit():
+    class _CountingReader(io.BytesIO):
+        requested = 0
+
+        def read(self, size=-1):
+            self.requested += size if size >= 0 else 1 << 62
+            return super().read(size)
+
+    source = _CountingReader(b" " * (song_tabs.MAX_XML_HEAD_BYTES * 3) + MUSICXML)
+
+    assert song_tabs._xml_root(source) is None
+    assert source.requested <= song_tabs.MAX_XML_HEAD_BYTES
+
+
 def _encrypt_first_member(archive: bytes) -> bytes:
     """Set the encrypted flag on the first member, as a password tool would."""
     data = bytearray(archive)
