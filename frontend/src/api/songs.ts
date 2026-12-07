@@ -30,6 +30,8 @@ export interface SongCreate {
   key?: string
   body?: string
   tags?: string[]
+  // The API reads song metadata under this key on create and update.
+  metadata_?: Record<string, unknown>
 }
 
 export interface ListParams {

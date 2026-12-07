@@ -21,6 +21,11 @@ const genre = ref('')
 const saving = ref(false)
 const error = ref('')
 const saved = ref(false)
+// Set when the form was filled from a Guitar Pro file; stored with the new
+// song so it is clear where the text came from.
+const derivedFromTab = ref<string | null>(null)
+const draftNotice = ref('')
+const readingTab = ref(false)
 let savedTimer: ReturnType<typeof setTimeout> | null = null
 
 // The form as last loaded or saved, to detect unsaved edits.
@@ -113,6 +118,7 @@ async function save(): Promise<boolean> {
         key: key.value || undefined,
         body: body.value,
         tags: buildTags(),
+        ...(derivedFromTab.value ? { metadata_: { derived_from_tab: derivedFromTab.value } } : {}),
       })
       router.replace(`/songs/${song.id}?created=1`)
     }
@@ -123,6 +129,60 @@ async function save(): Promise<boolean> {
   } finally {
     saving.value = false
   }
+}
+
+const TAB_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp']
+const MAX_TAB_BYTES = 10 * 1024 * 1024
+
+async function loadTabDraft(file: File) {
+  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
+  if (!TAB_EXTENSIONS.includes(extension)) {
+    error.value = 'Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).'
+    return
+  }
+  if (file.size > MAX_TAB_BYTES) {
+    error.value = 'That file is too large. The limit is 10 MB.'
+    return
+  }
+  if (
+    (title.value || body.value) &&
+    !window.confirm('Replace the title, artist, key and song text with the draft from this file?')
+  ) {
+    return
+  }
+
+  error.value = ''
+  draftNotice.value = ''
+  readingTab.value = true
+  let reader: typeof import('../utils/guitarProDraft') | null = null
+  try {
+    // Loaded on demand: the tab reader is large and most new songs do not need it.
+    reader = await import('../utils/guitarProDraft')
+    const data = new Uint8Array(await file.arrayBuffer())
+    const draft = reader.readGuitarProDraft(data)
+    title.value = draft.title
+    artist.value = draft.artist
+    key.value = draft.key || ''
+    body.value = draft.body
+    derivedFromTab.value = file.name
+    draftNotice.value = reader.draftNotice(draft) || `Draft from ${file.name}. Review it, then save.`
+  } catch (e: unknown) {
+    if (reader && (e instanceof reader.EmptyGuitarProDraftError || e instanceof reader.UnreadableGuitarProError)) {
+      error.value = e.message
+    } else {
+      console.error('Could not build a draft from a Guitar Pro file', e)
+      error.value = 'This file could not be turned into a draft. Try again, or reload the page.'
+    }
+  } finally {
+    readingTab.value = false
+  }
+}
+
+async function onTabFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) await loadTabDraft(file)
 }
 
 async function transpose(interval: number) {
@@ -148,6 +208,21 @@ async function transpose(interval: number) {
 
     <AppNotice v-if="error" type="error" :message="error" />
     <AppNotice v-if="saved" type="success" message="Saved" />
+    <AppNotice v-if="draftNotice" type="info" :message="draftNotice" />
+
+    <div v-if="!isEdit" class="tab-draft">
+      <label for="tab-draft-file">Start from a Guitar Pro file</label>
+      <input
+        id="tab-draft-file"
+        type="file"
+        accept=".gp3,.gp4,.gp5,.gpx,.gp"
+        :disabled="readingTab"
+        @change="onTabFileChange"
+      />
+      <p class="hint">
+        Uses the lyrics and chord names stored in the file. Nothing is saved until you press Save.
+      </p>
+    </div>
 
     <form @submit.prevent="save" class="edit-form">
       <div class="form-row">
@@ -220,6 +295,21 @@ async function transpose(interval: number) {
 <style scoped>
 .edit-form {
   max-width: 800px;
+}
+.tab-draft {
+  max-width: 800px;
+  margin-bottom: 1rem;
+}
+.tab-draft label {
+  display: block;
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+  color: var(--text-muted);
+}
+.tab-draft .hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 .form-row {
   display: flex;
