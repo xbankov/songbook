@@ -887,13 +887,32 @@ test.describe('Songbook UI', () => {
 
     await page.getByRole('button', { name: 'Video options' }).click()
     await page.getByRole('menuitem', { name: 'Remove video' }).click()
-    await expect(page.getByRole('button', { name: 'Add video' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add video' })).toBeFocused()
     await expect(page.locator('.youtube-card')).toHaveCount(0)
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
 
     await page.emulateMedia({ media: 'print' })
     await expect(page.getByRole('button', { name: 'Add video' })).toBeHidden()
     await page.emulateMedia({ media: 'screen' })
+  })
+
+  test('keeps focus on the video menu when removing the video fails', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({
+        json: { ...song, metadata: { youtube_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
+      }),
+    )
+    await page.route(`**/api/songs/${song.id}/youtube`, (route) =>
+      route.fulfill({ status: 503, json: { detail: 'Database unavailable' } }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await page.getByRole('menuitem', { name: 'Remove video' }).click()
+    await expect(page.getByText('Database unavailable')).toBeVisible()
+    await expect(page.locator('.youtube-card')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
   })
 
   test('changes the YouTube link from the video menu', async ({ page }) => {

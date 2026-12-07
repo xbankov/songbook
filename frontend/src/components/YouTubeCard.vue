@@ -79,7 +79,8 @@ function onMenuKeydown(event: KeyboardEvent) {
 }
 
 function choose(action: 'change' | 'remove') {
-  closeMenu()
+  // Keep focus on the card while the parent saves; the menu item is gone.
+  closeMenu(true)
   if (action === 'change') emit('change')
   else emit('remove')
 }
