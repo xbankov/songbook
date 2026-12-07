@@ -6,7 +6,10 @@
     "branch": { "type": "string" },
     "pr_title": { "type": "string" },
     "pr_body": { "type": "string", "description": "AGENTS.md PR format; every section is bullets" },
-    "question": { "type": "string", "description": "For blocked: one concrete question for a maintainer" },
+    "question": {
+      "type": "string",
+      "description": "For blocked: one concrete question for a maintainer"
+    },
     "summary": { "type": "string", "description": "One sentence" }
   }
 }

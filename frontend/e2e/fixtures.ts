@@ -6,11 +6,7 @@ export const song = {
   artist: 'Test Artist',
   capo: 2,
   key: 'G',
-  body: [
-    '{start_of_verse}',
-    '[G]Hello [C]world',
-    '{end_of_verse}',
-  ].join('\n'),
+  body: ['{start_of_verse}', '[G]Hello [C]world', '{end_of_verse}'].join('\n'),
   metadata: {},
   tags: ['difficulty:easy', 'genre:bluegrass'],
   version: 1,
@@ -152,36 +148,21 @@ export async function mockApi(
     if (url.pathname === `/api/songs/${song.id}/versions`) {
       return route.fulfill({ json: [version] })
     }
-    if (
-      /^\/api\/songs\/[^/]+\/tabs$/.test(url.pathname) &&
-      route.request().method() === 'GET'
-    ) {
+    if (/^\/api\/songs\/[^/]+\/tabs$/.test(url.pathname) && route.request().method() === 'GET') {
       return route.fulfill({ json: [] })
     }
-    if (
-      /^\/api\/songs\/[^/]+\/sources$/.test(url.pathname) &&
-      route.request().method() === 'GET'
-    ) {
+    if (/^\/api\/songs\/[^/]+\/sources$/.test(url.pathname) && route.request().method() === 'GET') {
       return route.fulfill({ json: [] })
     }
-    if (
-      url.pathname === `/api/songbooks/${songbook.id}` &&
-      route.request().method() === 'GET'
-    ) {
+    if (url.pathname === `/api/songbooks/${songbook.id}` && route.request().method() === 'GET') {
       return route.fulfill({ json: songbook })
     }
-    if (
-      url.pathname === `/api/songbooks/${songbook.id}` &&
-      route.request().method() === 'PUT'
-    ) {
+    if (url.pathname === `/api/songbooks/${songbook.id}` && route.request().method() === 'PUT') {
       return route.fulfill({
         json: { ...songbook, ...route.request().postDataJSON() },
       })
     }
-    if (
-      url.pathname === `/api/songbooks/${songbook.id}` &&
-      route.request().method() === 'DELETE'
-    ) {
+    if (url.pathname === `/api/songbooks/${songbook.id}` && route.request().method() === 'DELETE') {
       return route.fulfill({ status: 204, body: '' })
     }
     if (
@@ -205,10 +186,7 @@ export async function mockApi(
         json: { ...entry, ...route.request().postDataJSON() },
       })
     }
-    if (
-      url.pathname === `/api/songs/${song.id}/versions/1` &&
-      route.request().method() === 'GET'
-    ) {
+    if (url.pathname === `/api/songs/${song.id}/versions/1` && route.request().method() === 'GET') {
       return route.fulfill({ json: version })
     }
     if (

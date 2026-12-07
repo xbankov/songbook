@@ -45,36 +45,37 @@ const errors = computed(() => {
 
 const highlighted = computed(() => {
   const lines = props.modelValue.split('\n')
-  return lines.map(line => {
-    const escaped = line
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-    let lastIdx = 0
-    const parts: string[] = []
-    const matches = [...escaped.matchAll(/\{[^}]+\}|\[[^\]]*\]/g)]
-    if (matches.length === 0) return `<span>${escaped}</span>`
-    for (const m of matches) {
-      if (m.index! > lastIdx) {
-        parts.push(`<span>${escaped.slice(lastIdx, m.index)}</span>`)
+  return lines
+    .map((line) => {
+      const escaped = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      let lastIdx = 0
+      const parts: string[] = []
+      const matches = [...escaped.matchAll(/\{[^}]+\}|\[[^\]]*\]/g)]
+      if (matches.length === 0) return `<span>${escaped}</span>`
+      for (const m of matches) {
+        if (m.index! > lastIdx) {
+          parts.push(`<span>${escaped.slice(lastIdx, m.index)}</span>`)
+        }
+        const token = m[0]
+        if (token.startsWith('{')) {
+          parts.push(`<span class="hl-tag">${token}</span>`)
+        } else {
+          parts.push(`<span class="hl-chord">${token}</span>`)
+        }
+        lastIdx = m.index! + token.length
       }
-      const token = m[0]
-      if (token.startsWith('{')) {
-        parts.push(`<span class="hl-tag">${token}</span>`)
-      } else {
-        parts.push(`<span class="hl-chord">${token}</span>`)
+      if (lastIdx < escaped.length) {
+        parts.push(`<span>${escaped.slice(lastIdx)}</span>`)
       }
-      lastIdx = m.index! + token.length
-    }
-    if (lastIdx < escaped.length) {
-      parts.push(`<span>${escaped.slice(lastIdx)}</span>`)
-    }
-    return parts.join('')
-  }).join('\n')
+      return parts.join('')
+    })
+    .join('\n')
 })
 
 function scrollHighlighter(e: Event) {
-  const sync = (e.target as HTMLElement)?.closest('.editor-wrapper')?.querySelector('.highlighter') as HTMLElement
+  const sync = (e.target as HTMLElement)
+    ?.closest('.editor-wrapper')
+    ?.querySelector('.highlighter') as HTMLElement
   if (sync) {
     sync.scrollTop = (e.target as HTMLElement).scrollTop
     sync.scrollLeft = (e.target as HTMLElement).scrollLeft
@@ -108,7 +109,10 @@ function scrollHighlighter(e: Event) {
       </div>
     </div>
     <div class="editor-hint">
-      ChordPro format: <code>[Chord]lyrics</code>. Tags: <code>{title:}</code>, <code>{artist:}</code>, <code>{capo:}</code>, <code>{key:}</code>, <code>{starting_note:}</code>, <code>{rhythm:}</code>, <code>{start_of_verse}</code>, <code>{start_of_chorus}</code>
+      ChordPro format: <code>[Chord]lyrics</code>. Tags: <code>{title:}</code>,
+      <code>{artist:}</code>, <code>{capo:}</code>, <code>{key:}</code>,
+      <code>{starting_note:}</code>, <code>{rhythm:}</code>, <code>{start_of_verse}</code>,
+      <code>{start_of_chorus}</code>
     </div>
   </div>
 </template>

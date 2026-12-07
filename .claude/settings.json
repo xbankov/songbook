@@ -2,11 +2,15 @@
   "permissions": {
     "allow": [
       "Bash(scripts/validate.sh:*)",
-      "Bash(gh issue view:*)", "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(gh pr checks:*)"
+      "Bash(gh issue view:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr checks:*)"
     ],
     "deny": [
       "Bash(gh pr merge:*)",
-      "Bash(git push --force origin main:*)", "Bash(git push origin main:*)"
+      "Bash(git push --force origin main:*)",
+      "Bash(git push origin main:*)"
     ]
   }
 }

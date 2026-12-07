@@ -3,19 +3,8 @@ import { computed, ref } from 'vue'
 import { useTuner } from '../composables/useTuner'
 import { noteToFrequency, nearestString, TUNER_PRESETS } from '../utils/tuner'
 
-const {
-  status,
-  error,
-  frequency,
-  note,
-  cents,
-  hasSignal,
-  a4,
-  isSupported,
-  setA4,
-  start,
-  stop,
-} = useTuner()
+const { status, error, frequency, note, cents, hasSignal, a4, isSupported, setA4, start, stop } =
+  useTuner()
 
 const preset = ref('chromatic')
 const activePreset = computed(
@@ -27,9 +16,7 @@ const strings = computed(() =>
     frequency: noteToFrequency(name, a4.value),
   })),
 )
-const closest = computed(() =>
-  nearestString(frequency.value, activePreset.value.notes, a4.value),
-)
+const closest = computed(() => nearestString(frequency.value, activePreset.value.notes, a4.value))
 const needle = computed(() => Math.max(-50, Math.min(50, cents.value ?? 0)))
 const gaugeClass = computed(() => {
   if (cents.value === null) return ''
@@ -89,8 +76,7 @@ function updateA4(event: Event) {
 
     <div v-if="status === 'idle'" class="tuner-idle">
       <p class="tuner-intro">
-        The microphone is only active while the tuner is running. Nothing is recorded or
-        stored.
+        The microphone is only active while the tuner is running. Nothing is recorded or stored.
       </p>
       <button class="btn-primary" type="button" :disabled="!isSupported" @click="start">
         Start tuner
@@ -146,8 +132,8 @@ function updateA4(event: Event) {
     </div>
 
     <p class="tuner-hint">
-      Play one note at a time. The needle is centred when the note is within one cent of
-      the reference.
+      Play one note at a time. The needle is centred when the note is within one cent of the
+      reference.
     </p>
   </section>
 </template>

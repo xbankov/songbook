@@ -28,10 +28,7 @@ const pendingEntries = ref<Record<string, boolean>>({})
 
 onMounted(async () => {
   try {
-    await Promise.all([
-      store.fetchSongbook(route.params.id as string),
-      songStore.fetchSongs(),
-    ])
+    await Promise.all([store.fetchSongbook(route.params.id as string), songStore.fetchSongs()])
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load songbook'
   }
@@ -255,7 +252,12 @@ async function downloadChordPro() {
       <input v-model="editAuthor" class="input" placeholder="Author" aria-label="Author" />
       <input v-model="editDate" class="input" type="date" aria-label="Date" />
       <input v-model="editGenre" class="input" placeholder="Genre" aria-label="Genre" />
-      <input v-model="editDifficulty" class="input" placeholder="Difficulty" aria-label="Difficulty" />
+      <input
+        v-model="editDifficulty"
+        class="input"
+        placeholder="Difficulty"
+        aria-label="Difficulty"
+      />
       <button @click="saveEdit" class="btn-primary">Save</button>
       <button @click="editing = false" class="btn-secondary">Cancel</button>
     </div>
@@ -270,7 +272,9 @@ async function downloadChordPro() {
       <button @click="addSong" class="btn-primary">Add</button>
     </div>
 
-    <div v-if="songbook.entries.length === 0" class="empty">No songs in this songbook. Add some!</div>
+    <div v-if="songbook.entries.length === 0" class="empty">
+      No songs in this songbook. Add some!
+    </div>
 
     <div v-else class="entries">
       <div v-for="entry in songbook.entries" :key="entry.id" class="entry">
@@ -304,7 +308,9 @@ async function downloadChordPro() {
             >
               −
             </button>
-            <span class="entry-transpose">{{ entry.transpose > 0 ? '+' : '' }}{{ entry.transpose }}</span>
+            <span class="entry-transpose"
+              >{{ entry.transpose > 0 ? '+' : '' }}{{ entry.transpose }}</span
+            >
             <button
               :disabled="pendingEntries[entry.id]"
               @click="changeTranspose(entry, 1)"

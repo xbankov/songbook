@@ -64,13 +64,13 @@ anything.
 
 ### When it cannot continue
 
-| Situation | What the loop does | What you do |
-| --- | --- | --- |
-| Issue unclear or needs a decision | Comments the question, labels `agent:blocked` | Answer on the issue, then comment `/agent retry` |
-| PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds | Labels `agent:stuck` | Take over, or comment `/agent retry` |
-| Usage limit reached | Sleeps until the reset, then resumes the same session | Nothing |
-| Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`) | Comment `/agent retry` on the issue |
-| Something it would post or push looks like a secret | Posts a notice instead, does not push, logs `security` | Check the session log in `state/logs/` |
+| Situation                                                | What the loop does                                     | What you do                                      |
+| -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
+| Issue unclear or needs a decision                        | Comments the question, labels `agent:blocked`          | Answer on the issue, then comment `/agent retry` |
+| PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds         | Labels `agent:stuck`                                   | Take over, or comment `/agent retry`             |
+| Usage limit reached                                      | Sleeps until the reset, then resumes the same session  | Nothing                                          |
+| Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`)            | Comment `/agent retry` on the issue              |
+| Something it would post or push looks like a secret      | Posts a notice instead, does not push, logs `security` | Check the session log in `state/logs/`           |
 
 ### Commands in comments
 
@@ -78,11 +78,11 @@ Steer the loop from GitHub, including the mobile app, with a comment whose
 first line is a command. Only the repository owner and collaborators can use
 them; the loop reads new comments once per step and replies to confirm.
 
-| Comment | Where | What happens |
-| --- | --- | --- |
-| `/agent review` | Any PR the loop reviews | Reviews its latest commit again once CI is green, even if it passed |
-| `/agent retry` | Agent PR | Removes `agent:stuck` and resets the fix rounds |
-| `/agent retry` | Issue | Removes `agent:blocked`, clears the local skip list entry, renames a local branch from a failed attempt, and queues it again (it still has to be in a work order) |
+| Comment         | Where                   | What happens                                                                                                                                                      |
+| --------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/agent review` | Any PR the loop reviews | Reviews its latest commit again once CI is green, even if it passed                                                                                               |
+| `/agent retry`  | Agent PR                | Removes `agent:stuck` and resets the fix rounds                                                                                                                   |
+| `/agent retry`  | Issue                   | Removes `agent:blocked`, clears the local skip list entry, renames a local branch from a failed attempt, and queues it again (it still has to be in a work order) |
 
 Any plain comment by a maintainer on an agent PR already makes the loop
 address it in the next fix session; text after `/agent retry` counts too. An
@@ -127,23 +127,23 @@ a reviewed PR like any other change.
 
 `~/.local/share/songbook-agent/config.env`; restart the service after editing.
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `AGENT_MODEL` | `claude-opus-5-5` | Model for every session |
-| `AGENT_EFFORT` | `medium` | Reasoning effort (`low` … `max`); higher costs more usage |
-| `AGENT_MAX_OPEN_PRS` | `5` | Agent PRs waiting for you before it stops starting new issues |
-| `AGENT_MAX_FIX_ROUNDS` | `3` | Fix rounds per PR before `agent:stuck` |
-| `AGENT_REVIEW_HUMAN_PRS` | `1` | Also review human and Dependabot PRs |
-| `AGENT_POLL` | `300` | Seconds between checks when idle |
-| `AGENT_SESSION_TIMEOUT` | `7200` | Maximum seconds per session |
+| Setting                  | Default           | Meaning                                                       |
+| ------------------------ | ----------------- | ------------------------------------------------------------- |
+| `AGENT_MODEL`            | `claude-opus-5-5` | Model for every session                                       |
+| `AGENT_EFFORT`           | `medium`          | Reasoning effort (`low` … `max`); higher costs more usage     |
+| `AGENT_MAX_OPEN_PRS`     | `5`               | Agent PRs waiting for you before it stops starting new issues |
+| `AGENT_MAX_FIX_ROUNDS`   | `3`               | Fix rounds per PR before `agent:stuck`                        |
+| `AGENT_REVIEW_HUMAN_PRS` | `1`               | Also review human and Dependabot PRs                          |
+| `AGENT_POLL`             | `300`             | Seconds between checks when idle                              |
+| `AGENT_SESSION_TIMEOUT`  | `7200`            | Maximum seconds per session                                   |
 
 ## Layout and safety
 
-| Path | What |
-| --- | --- |
-| `~/.local/share/songbook-agent/bin/` | Installed copy of `scripts/agent-loop/` (the service runs this) |
-| `~/.local/share/songbook-agent/worktree/` | The loop's own git worktree; your checkout is never touched |
-| `~/.local/share/songbook-agent/state/` | Timeline, logs, per-PR state |
+| Path                                      | What                                                            |
+| ----------------------------------------- | --------------------------------------------------------------- |
+| `~/.local/share/songbook-agent/bin/`      | Installed copy of `scripts/agent-loop/` (the service runs this) |
+| `~/.local/share/songbook-agent/worktree/` | The loop's own git worktree; your checkout is never touched     |
+| `~/.local/share/songbook-agent/state/`    | Timeline, logs, per-PR state                                    |
 
 - **Review sessions are read-only.** The runner writes the diff to a file;
   the session gets an allowlist of read tools (`Read`, `Grep`, `Glob`,

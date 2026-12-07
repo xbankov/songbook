@@ -31,7 +31,15 @@ let savedTimer: ReturnType<typeof setTimeout> | null = null
 // The form as last loaded or saved, to detect unsaved edits.
 let savedSnapshot = ''
 function formSnapshot(): string {
-  return JSON.stringify([title.value, artist.value, capo.value, key.value, body.value, difficulty.value, genre.value])
+  return JSON.stringify([
+    title.value,
+    artist.value,
+    capo.value,
+    key.value,
+    body.value,
+    difficulty.value,
+    genre.value,
+  ])
 }
 
 function tagValue(tags: string[], prefix: string): string {
@@ -44,9 +52,7 @@ function buildTags(): string[] {
   const otherTags = current.filter(
     (tag) => !tag.startsWith('difficulty:') && !tag.startsWith('genre:'),
   )
-  const extraDifficulties = current
-    .filter((tag) => tag.startsWith('difficulty:'))
-    .slice(1)
+  const extraDifficulties = current.filter((tag) => tag.startsWith('difficulty:')).slice(1)
   const extraGenres = current.filter((tag) => tag.startsWith('genre:')).slice(1)
   const tags = [...otherTags, ...extraDifficulties, ...extraGenres]
   if (difficulty.value) tags.push(`difficulty:${difficulty.value}`)
@@ -165,9 +171,13 @@ async function loadTabDraft(file: File) {
     key.value = draft.key || ''
     body.value = draft.body
     derivedFromTab.value = file.name
-    draftNotice.value = reader.draftNotice(draft) || `Draft from ${file.name}. Review it, then save.`
+    draftNotice.value =
+      reader.draftNotice(draft) || `Draft from ${file.name}. Review it, then save.`
   } catch (e: unknown) {
-    if (reader && (e instanceof reader.EmptyGuitarProDraftError || e instanceof reader.UnreadableGuitarProError)) {
+    if (
+      reader &&
+      (e instanceof reader.EmptyGuitarProDraftError || e instanceof reader.UnreadableGuitarProError)
+    ) {
       error.value = e.message
     } else {
       console.error('Could not build a draft from a Guitar Pro file', e)
@@ -287,7 +297,13 @@ async function transpose(interval: number) {
 
     <div v-if="body" class="preview">
       <h2>Preview</h2>
-      <SongDisplay :chordpro="body" :title="title || 'Preview'" :artist="artist || 'Artist'" :capo="capo || 0" :song-key="key || null" />
+      <SongDisplay
+        :chordpro="body"
+        :title="title || 'Preview'"
+        :artist="artist || 'Artist'"
+        :capo="capo || 0"
+        :song-key="key || null"
+      />
     </div>
   </div>
 </template>
@@ -343,7 +359,7 @@ async function transpose(interval: number) {
   outline: none;
   border-color: var(--accent);
 }
-.field input[type="number"] {
+.field input[type='number'] {
   max-width: 80px;
 }
 .form-actions {

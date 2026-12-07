@@ -19,29 +19,29 @@ work, attach it as a sub-issue of the matching story epic (or list it under
 Self-hosted songbook: FastAPI + async SQLAlchemy on Postgres, Celery + Redis
 for background jobs, Vue 3 + TypeScript (Vite) frontend, Docker Compose.
 
-| Path | What |
-| --- | --- |
-| `backend/app/` | FastAPI app: `api/` routers, `models/`, `schemas/`, `services/`, `templates/` (PDF) |
-| `backend/app/tests/` | pytest suite (CI runs it with a Postgres service for the migration tests) |
-| `backend/migrations/` | Alembic migrations, applied at startup by `app/migrate.py` |
-| `frontend/src/`, `frontend/e2e/` | Vue app and its Playwright tests |
-| `tests/` | Smoke tests against the running Compose stack (CI only) |
+| Path                             | What                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `backend/app/`                   | FastAPI app: `api/` routers, `models/`, `schemas/`, `services/`, `templates/` (PDF)       |
+| `backend/app/tests/`             | pytest suite (CI runs it with a Postgres service for the migration tests)                 |
+| `backend/migrations/`            | Alembic migrations, applied at startup by `app/migrate.py`                                |
+| `frontend/src/`, `frontend/e2e/` | Vue app and its Playwright tests                                                          |
+| `tests/`                         | Smoke tests against the running Compose stack (CI only)                                   |
 | `docker-compose*.yml`, `deploy/` | Runtime and public HTTPS (Caddy); the frontend web server config is `frontend/nginx.conf` |
-| `docs/` | `ROADMAP.md`, `deployment.md`, `agent-loop.md` |
-| `.claude/` | Agent skills and permissions; `scripts/agent-loop/` is the unattended runner |
+| `docs/`                          | `ROADMAP.md`, `deployment.md`, `agent-loop.md`                                            |
+| `.claude/`                       | Agent skills and permissions; `scripts/agent-loop/` is the unattended runner              |
 
 ## Validation
 
 Run `scripts/validate.sh` before every commit you hand over. It runs what CI
 runs and must exit 0:
 
-| Step | Command |
-| --- | --- |
-| Python format | `isort --check-only backend/app` and `black --check backend/app` |
-| Backend tests | `pytest -q backend/app/tests` |
-| Frontend unit tests (Vitest) | `npm run test:unit --prefix frontend` |
-| Frontend build (includes type check) | `npm run build --prefix frontend` |
-| End-to-end | `cd frontend && CI=1 npm run test:e2e` |
+| Step                                 | Command                                                          |
+| ------------------------------------ | ---------------------------------------------------------------- |
+| Python format                        | `isort --check-only backend/app` and `black --check backend/app` |
+| Backend tests                        | `pytest -q backend/app/tests`                                    |
+| Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                            |
+| Frontend build (includes type check) | `npm run build --prefix frontend`                                |
+| End-to-end                           | `cd frontend && CI=1 npm run test:e2e`                           |
 
 `scripts/validate.sh --changed` runs only the steps affected by the diff
 against `origin/main`, like CI. `CI=1` keeps Playwright from reusing a dev
@@ -170,11 +170,11 @@ elsewhere become a note in the PR or a new issue, not part of the diff.
 The steps live in skills, so interactive and unattended sessions do the same
 thing:
 
-| Step | Skill | Result |
-| --- | --- | --- |
-| Implement an issue | `/implement-issue <n>` | A validated, committed branch |
-| Review a PR or branch | `/review-pr <pr or branch>` | Findings with severities and a verdict |
-| Address review and CI | `/address-review <pr>` | Fix commits, and an answer for every finding |
+| Step                  | Skill                       | Result                                       |
+| --------------------- | --------------------------- | -------------------------------------------- |
+| Implement an issue    | `/implement-issue <n>`      | A validated, committed branch                |
+| Review a PR or branch | `/review-pr <pr or branch>` | Findings with severities and a verdict       |
+| Address review and CI | `/address-review <pr>`      | Fix commits, and an answer for every finding |
 
 Interactive sessions: work only on what the user asks for, state a short plan
 and wait for confirmation before coding, and push only when asked. Unattended

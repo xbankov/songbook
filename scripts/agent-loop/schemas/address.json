@@ -9,14 +9,23 @@
         "type": "object",
         "required": ["item", "resolution", "note"],
         "properties": {
-          "item": { "type": "string", "description": "The finding, CI failure or comment, in a few words" },
+          "item": {
+            "type": "string",
+            "description": "The finding, CI failure or comment, in a few words"
+          },
           "resolution": { "enum": ["fixed", "answered"] },
-          "note": { "type": "string", "description": "Fixed: the commit. Answered: why not, in one short sentence" }
+          "note": {
+            "type": "string",
+            "description": "Fixed: the commit. Answered: why not, in one short sentence"
+          }
         }
       }
     },
     "summary": { "type": "string", "description": "One sentence" },
-    "pr_body": { "type": "string", "description": "Only when the PR description must change: the full new description in the AGENTS.md PR format" },
+    "pr_body": {
+      "type": "string",
+      "description": "Only when the PR description must change: the full new description in the AGENTS.md PR format"
+    },
     "question": { "type": "string" }
   }
 }

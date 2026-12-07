@@ -59,7 +59,9 @@ test.describe('Songbook UI', () => {
     expect(chordBox!.y).toBeLessThan(lyricBox!.y)
   })
 
-  test('opens and closes a chord reference in above, inline and performance modes', async ({ page }) => {
+  test('opens and closes a chord reference in above, inline and performance modes', async ({
+    page,
+  }) => {
     await mockApi(page)
     await page.goto(`/songs/${song.id}`)
     const dialog = page.getByRole('dialog', { name: 'Chord reference' })
@@ -214,9 +216,36 @@ test.describe('Songbook UI', () => {
   test('previews uploaded files and imports only the chosen songs', async ({ page }) => {
     await mockApi(page)
     const entries = [
-      { index: 0, filename: 'upload-new.txt', title: 'Wagon Wheel', artist: 'Unknown', capo: 0, key: null, duplicate: false, error: null },
-      { index: 1, filename: 'upload-duplicate.cho', title: 'Test Song', artist: 'Test Artist', capo: 0, key: null, duplicate: true, error: null },
-      { index: 2, filename: 'upload-broken.doc', title: 'broken', artist: 'Unknown', capo: 0, key: null, duplicate: false, error: 'Unsupported file type .doc' },
+      {
+        index: 0,
+        filename: 'upload-new.txt',
+        title: 'Wagon Wheel',
+        artist: 'Unknown',
+        capo: 0,
+        key: null,
+        duplicate: false,
+        error: null,
+      },
+      {
+        index: 1,
+        filename: 'upload-duplicate.cho',
+        title: 'Test Song',
+        artist: 'Test Artist',
+        capo: 0,
+        key: null,
+        duplicate: true,
+        error: null,
+      },
+      {
+        index: 2,
+        filename: 'upload-broken.doc',
+        title: 'broken',
+        artist: 'Unknown',
+        capo: 0,
+        key: null,
+        duplicate: false,
+        error: 'Unsupported file type .doc',
+      },
     ]
     let selected = ''
     await page.route('**/api/songs/import/files?*', (route) => {
@@ -230,11 +259,13 @@ test.describe('Songbook UI', () => {
 
     await page.goto('/songs')
     await page.getByRole('button', { name: 'Bulk', exact: true }).click()
-    await page.locator('.batch-file-input').setInputFiles([
-      'e2e/uploads/upload-new.txt',
-      'e2e/uploads/upload-duplicate.cho',
-      'e2e/uploads/upload-broken.doc',
-    ])
+    await page
+      .locator('.batch-file-input')
+      .setInputFiles([
+        'e2e/uploads/upload-new.txt',
+        'e2e/uploads/upload-duplicate.cho',
+        'e2e/uploads/upload-broken.doc',
+      ])
 
     const rows = page.locator('.batch-table tbody tr')
     await expect(rows).toHaveCount(3)
@@ -242,9 +273,7 @@ test.describe('Songbook UI', () => {
     await expect(rows.nth(0).locator('input[type="checkbox"]')).toBeChecked()
     await expect(rows.nth(1).locator('input[type="checkbox"]')).not.toBeChecked()
     await expect(rows.nth(1)).toContainText('duplicate')
-    await expect(rows.nth(2).locator('.batch-error')).toHaveText(
-      'Unsupported file type .doc',
-    )
+    await expect(rows.nth(2).locator('.batch-error')).toHaveText('Unsupported file type .doc')
     await expect(rows.nth(2).locator('input[type="checkbox"]')).toBeDisabled()
 
     await page.getByRole('button', { name: 'Import 1 song' }).click()
@@ -443,7 +472,9 @@ test.describe('Songbook UI', () => {
     await expect(keyInput).toHaveValue('D')
   })
 
-  test('keeps text typed while a save is in flight and saves it before transposing', async ({ page }) => {
+  test('keeps text typed while a save is in flight and saves it before transposing', async ({
+    page,
+  }) => {
     await mockApi(page)
     const puts: string[] = []
     let release!: () => void
@@ -667,8 +698,7 @@ test.describe('Songbook UI', () => {
     page.once('dialog', (dialog) => dialog.accept())
     const restoreRequest = page.waitForRequest(
       (req) =>
-        req.url().includes(`/api/songs/${song.id}/versions/1/restore`) &&
-        req.method() === 'POST',
+        req.url().includes(`/api/songs/${song.id}/versions/1/restore`) && req.method() === 'POST',
     )
     await page.locator('.history-row').getByRole('button', { name: 'Restore' }).click()
     await restoreRequest
@@ -684,19 +714,15 @@ test.describe('Songbook UI', () => {
 
     const favoriteRequest = page.waitForRequest(
       (req) =>
-        req.url().includes(`/api/songs/${song.id}/versions/1/favorite`) &&
-        req.method() === 'POST',
+        req.url().includes(`/api/songs/${song.id}/versions/1/favorite`) && req.method() === 'POST',
     )
     await page.locator('.history-row button[title="Favourite"]').click()
     await favoriteRequest
-    await expect(
-      page.locator('.history-row button[title="Remove favourite"]'),
-    ).toBeVisible()
+    await expect(page.locator('.history-row button[title="Remove favourite"]')).toBeVisible()
 
     const forkRequest = page.waitForRequest(
       (req) =>
-        req.url().includes(`/api/songs/${song.id}/versions/1/fork`) &&
-        req.method() === 'POST',
+        req.url().includes(`/api/songs/${song.id}/versions/1/fork`) && req.method() === 'POST',
     )
     page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: 'Fork' }).click()
@@ -758,8 +784,7 @@ test.describe('Songbook UI', () => {
     await page.getByRole('button', { name: 'Edit' }).click()
     await page.locator('.edit-book input').first().fill('Renamed Book')
     const renameRequest = page.waitForRequest(
-      (req) =>
-        req.url().endsWith(`/api/songbooks/${songbook.id}`) && req.method() === 'PUT',
+      (req) => req.url().endsWith(`/api/songbooks/${songbook.id}`) && req.method() === 'PUT',
     )
     await page.getByRole('button', { name: 'Save' }).click()
     await renameRequest
@@ -833,7 +858,10 @@ test.describe('Songbook UI', () => {
     await page.getByLabel('YouTube link').fill('https://youtu.be/dQw4w9WgXcQ')
     await page.getByRole('button', { name: 'Save' }).click()
 
-    await expect(page.getByRole('link', { name: 'Open on YouTube' })).toHaveAttribute('href', canonical)
+    await expect(page.getByRole('link', { name: 'Open on YouTube' })).toHaveAttribute(
+      'href',
+      canonical,
+    )
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ'])
     await expect(page.locator('.youtube-player iframe')).toHaveCount(0)
     expect(playerRequests).toBe(0)
@@ -849,7 +877,9 @@ test.describe('Songbook UI', () => {
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
   })
 
-  test('adds, changes and removes a Spotify link; the player loads only on click', async ({ page }) => {
+  test('adds, changes and removes a Spotify link; the player loads only on click', async ({
+    page,
+  }) => {
     await mockApi(page)
     const first = '4uLU6hMCjMI75M1A2tKUQC'
     const second = '7GhIk7Il098yCjg4BQjzvb'
@@ -974,8 +1004,7 @@ test.describe('Songbook UI', () => {
     await page.getByLabel('Genre').fill('bluegrass')
     await page.getByLabel('Date').fill('2026-05-01')
     const saveRequest = page.waitForRequest(
-      (req) =>
-        req.url().endsWith(`/api/songbooks/${songbook.id}`) && req.method() === 'PUT',
+      (req) => req.url().endsWith(`/api/songbooks/${songbook.id}`) && req.method() === 'PUT',
     )
     await page.getByRole('button', { name: 'Save' }).click()
     const body = (await saveRequest).postDataJSON()
@@ -1055,7 +1084,9 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.notice.success')).toContainText('Song key set to A (version 2)')
   })
 
-  test('performance mode highlights the current line and follows keys and taps', async ({ page }) => {
+  test('performance mode highlights the current line and follows keys and taps', async ({
+    page,
+  }) => {
     await mockApi(page)
     await page.goto(`/songs/${song.id}`)
     await page.getByRole('button', { name: 'Performance' }).click()
@@ -1070,13 +1101,9 @@ test.describe('Songbook UI', () => {
     await page.keyboard.press('PageDown')
     await expect(page.locator('.active-line')).toHaveAttribute('data-line', '0')
 
-    const before = await page.locator('.song-body').evaluate(
-      (el) => getComputedStyle(el).fontSize,
-    )
+    const before = await page.locator('.song-body').evaluate((el) => getComputedStyle(el).fontSize)
     await page.getByRole('button', { name: 'Larger text' }).click()
-    const after = await page.locator('.song-body').evaluate(
-      (el) => getComputedStyle(el).fontSize,
-    )
+    const after = await page.locator('.song-body').evaluate((el) => getComputedStyle(el).fontSize)
     expect(parseFloat(after)).toBeGreaterThan(parseFloat(before))
 
     await page.keyboard.press('Escape')
@@ -1208,7 +1235,9 @@ test.describe('Songbook UI', () => {
     await page.getByRole('button', { name: 'Scroll' }).click()
     await expect(page.locator('.speed')).toHaveText('1.1')
     await page.getByRole('button', { name: 'Stop' }).click()
-    const stopped = await page.evaluate(() => (document.querySelector('.play-stage') as HTMLElement).scrollTop)
+    const stopped = await page.evaluate(
+      () => (document.querySelector('.play-stage') as HTMLElement).scrollTop,
+    )
     await page.waitForTimeout(300)
     expect(
       await page.evaluate(() => (document.querySelector('.play-stage') as HTMLElement).scrollTop),

@@ -1,18 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
-import {
-  analysisWindowSize,
-  DEFAULT_A4,
-  detectPitch,
-  frequencyToNote,
-} from '../utils/tuner'
+import { analysisWindowSize, DEFAULT_A4, detectPitch, frequencyToNote } from '../utils/tuner'
 
-export type TunerStatus =
-  | 'idle'
-  | 'requesting'
-  | 'listening'
-  | 'denied'
-  | 'unsupported'
-  | 'error'
+export type TunerStatus = 'idle' | 'requesting' | 'listening' | 'denied' | 'unsupported' | 'error'
 
 const ANALYSIS_MS = 50
 const SIGNAL_TIMEOUT_MS = 800
@@ -174,9 +163,7 @@ export function useTuner() {
       if (token === startToken) {
         status.value = 'error'
         error.value =
-          err instanceof Error
-            ? err.message
-            : 'Could not start the microphone. Try again.'
+          err instanceof Error ? err.message : 'Could not start the microphone. Try again.'
       }
       return
     }
@@ -245,8 +232,7 @@ export function useTuner() {
         hasSignal.value = false
       })
       .catch(() => {
-        error.value =
-          'Audio stopped when the tab was in the background. Press Start tuner again.'
+        error.value = 'Audio stopped when the tab was in the background. Press Start tuner again.'
         stop()
         status.value = 'error'
       })

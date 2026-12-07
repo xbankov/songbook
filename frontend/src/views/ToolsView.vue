@@ -33,7 +33,10 @@ const volumeSlider = computed({
 })
 
 const beatDots = computed(() => Array.from({ length: beats.value }, (_, index) => index))
-const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index) => MIN_BEATS + index)
+const beatOptions = Array.from(
+  { length: MAX_BEATS - MIN_BEATS + 1 },
+  (_, index) => MIN_BEATS + index,
+)
 </script>
 
 <template>
@@ -152,15 +155,20 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
       <div class="tool-heading">
         <div>
           <h2 id="tab-player-title">Score and tab player</h2>
-          <p>Open a Guitar Pro (GP3–GP8) or MusicXML file, pick a track, and play it. Multi-track files start with every track unmuted and a mixer.</p>
+          <p>
+            Open a Guitar Pro (GP3–GP8) or MusicXML file, pick a track, and play it. Multi-track
+            files start with every track unmuted and a mixer.
+          </p>
         </div>
         <span class="tool-badge">Local only</span>
       </div>
       <p class="tool-hint">
-        Renders notation and tablature with alphaTab and a bundled general-MIDI soundfont. The
-        file is not uploaded.
+        Renders notation and tablature with alphaTab and a bundled general-MIDI soundfont. The file
+        is not uploaded.
       </p>
-      <router-link class="btn-primary tool-link" to="/tools/tab-player">Open score and tab player</router-link>
+      <router-link class="btn-primary tool-link" to="/tools/tab-player"
+        >Open score and tab player</router-link
+      >
     </section>
 
     <CircleOfFifths />
@@ -247,7 +255,9 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
   height: 0.65rem;
   border-radius: 50%;
   background: var(--border);
-  transition: background 80ms ease, transform 80ms ease;
+  transition:
+    background 80ms ease,
+    transform 80ms ease;
 }
 .beat-dot.accent {
   border: 1px solid var(--accent);

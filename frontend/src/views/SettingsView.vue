@@ -129,7 +129,9 @@ async function downloadBackup(filename: string) {
     const blob = await apiDownload(`/api/backup/download/${encodeURIComponent(filename)}`)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = filename; a.click()
+    a.href = url
+    a.download = filename
+    a.click()
     URL.revokeObjectURL(url)
   } catch (e: unknown) {
     message.value = e instanceof Error ? e.message : 'Download failed'
@@ -141,7 +143,9 @@ async function restoreBackup(filename: string) {
   restoring.value = true
   message.value = ''
   try {
-    const result = await apiPost<{ message: string }>(`/api/backup/restore?filename=${encodeURIComponent(filename)}`)
+    const result = await apiPost<{ message: string }>(
+      `/api/backup/restore?filename=${encodeURIComponent(filename)}`,
+    )
     message.value = result.message
   } catch (e: unknown) {
     message.value = e instanceof Error ? e.message : 'Restore failed'
@@ -170,7 +174,13 @@ async function restoreBackup(filename: string) {
         </div>
         <div class="setting-row">
           <label>Font Size:</label>
-          <input v-model.number="settingsStore.settings.font_size" type="number" min="6" max="20" class="input-num" />
+          <input
+            v-model.number="settingsStore.settings.font_size"
+            type="number"
+            min="6"
+            max="20"
+            class="input-num"
+          />
         </div>
         <div class="setting-row">
           <label>Display Mode:</label>
@@ -186,10 +196,39 @@ async function restoreBackup(filename: string) {
         <div class="setting-row">
           <label>Transposition:</label>
           <div class="transpose-control">
-            <button @click="settingsStore.settings.transpose = Math.max(-11, settingsStore.settings.transpose - 1)" class="ctrl-btn">&minus;</button>
-            <span class="ctrl-label">{{ settingsStore.settings.transpose > 0 ? '+' : '' }}{{ settingsStore.settings.transpose }}</span>
-            <button @click="settingsStore.settings.transpose = Math.min(11, settingsStore.settings.transpose + 1)" class="ctrl-btn">+</button>
-            <button v-if="settingsStore.settings.transpose !== 0" @click="settingsStore.settings.transpose = 0" class="ctrl-btn ctrl-reset">Reset</button>
+            <button
+              @click="
+                settingsStore.settings.transpose = Math.max(
+                  -11,
+                  settingsStore.settings.transpose - 1,
+                )
+              "
+              class="ctrl-btn"
+            >
+              &minus;
+            </button>
+            <span class="ctrl-label"
+              >{{ settingsStore.settings.transpose > 0 ? '+' : ''
+              }}{{ settingsStore.settings.transpose }}</span
+            >
+            <button
+              @click="
+                settingsStore.settings.transpose = Math.min(
+                  11,
+                  settingsStore.settings.transpose + 1,
+                )
+              "
+              class="ctrl-btn"
+            >
+              +
+            </button>
+            <button
+              v-if="settingsStore.settings.transpose !== 0"
+              @click="settingsStore.settings.transpose = 0"
+              class="ctrl-btn ctrl-reset"
+            >
+              Reset
+            </button>
           </div>
         </div>
         <button @click="saveSettings" class="btn-primary">Save</button>
@@ -205,23 +244,35 @@ async function restoreBackup(filename: string) {
 
     <section class="section">
       <h2>Import</h2>
-      <p>Paste a URL from <strong>Ultimate Guitar</strong>, <strong>supermusic.sk</strong> or <strong>pisnicky-akordy.cz</strong> on the Songs page to import a song. If a site shows a browser check, copy the song text and paste it instead.</p>
+      <p>
+        Paste a URL from <strong>Ultimate Guitar</strong>, <strong>supermusic.sk</strong> or
+        <strong>pisnicky-akordy.cz</strong> on the Songs page to import a song. If a site shows a
+        browser check, copy the song text and paste it instead.
+      </p>
     </section>
 
     <section class="section">
       <h2>Export</h2>
-      <p>View any song or songbook and click <strong>Print PDF</strong> to generate a formatted PDF.</p>
+      <p>
+        View any song or songbook and click <strong>Print PDF</strong> to generate a formatted PDF.
+      </p>
     </section>
 
     <section class="section">
       <h2>Mobile App</h2>
-      <p>Songbook is a <strong>PWA</strong> — open it in your browser and install to home screen for an app-like experience.</p>
+      <p>
+        Songbook is a <strong>PWA</strong> — open it in your browser and install to home screen for
+        an app-like experience.
+      </p>
       <p>For Android APK: run <code>npx cap build android</code> in the frontend directory.</p>
     </section>
 
     <section class="section">
       <h2>Backup & Restore</h2>
-      <p>Automated daily backups are stored on the server. Manual backups can be created and restored below.</p>
+      <p>
+        Automated daily backups are stored on the server. Manual backups can be created and restored
+        below.
+      </p>
       <div class="backup-actions">
         <button @click="createBackup" class="btn-secondary" :disabled="backingUp">
           {{ backingUp ? 'Creating...' : 'Create Backup' }}
@@ -237,7 +288,13 @@ async function restoreBackup(filename: string) {
           <span class="backup-size">({{ (b.size / 1024).toFixed(1) }} KB)</span>
           <div class="backup-actions-inline">
             <button @click="downloadBackup(b.filename)" class="btn-sm">Download</button>
-            <button @click="restoreBackup(b.filename)" class="btn-sm btn-danger-sm" :disabled="restoring">Restore</button>
+            <button
+              @click="restoreBackup(b.filename)"
+              class="btn-sm btn-danger-sm"
+              :disabled="restoring"
+            >
+              Restore
+            </button>
           </div>
         </div>
       </div>
@@ -256,34 +313,173 @@ async function restoreBackup(filename: string) {
 </template>
 
 <style scoped>
-.settings-page { max-width: 700px; }
-h1 { font-size: 1.4rem; margin-bottom: 1.5rem; }
-.section { margin-bottom: 2rem; }
-.section h2 { font-size: 1.1rem; margin-bottom: 0.5rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--border); }
-.section p { margin: 0.5rem 0; color: var(--text); font-size: 0.9rem; }
-code { background: var(--surface); padding: 0.1rem 0.3rem; border-radius: 3px; }
-.display-settings { display: flex; flex-direction: column; gap: 0.75rem; }
-.setting-row { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
-.setting-row label { min-width: 120px; color: var(--text); }
-.input { padding: 0.4rem 0.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 0.85rem; }
-.input-num { width: 60px; padding: 0.4rem 0.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-size: 0.85rem; }
-.transpose-control { display: flex; align-items: center; gap: 0.35rem; }
-.ctrl-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 0.25rem 0.5rem; border-radius: 3px; cursor: pointer; font-size: 0.85rem; font-family: inherit; }
-.ctrl-btn:hover { border-color: var(--accent); }
-.ctrl-label { font-size: 0.85rem; color: var(--text-muted); min-width: 40px; text-align: center; }
-.ctrl-reset { font-size: 0.75rem; color: var(--text-muted); }
-.btn-primary { padding: 0.5rem 1rem; background: var(--accent); color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; align-self: flex-start; }
-.saved-msg { color: var(--accent); font-size: 0.85rem; }
-.btn-secondary { padding: 0.4rem 0.8rem; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 4px; cursor: pointer; }
-.links { display: flex; gap: 1rem; }
-.links a { color: var(--accent); text-decoration: none; font-size: 0.85rem; }
-.backup-actions { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
-.backup-msg { margin: 0.5rem 0; padding: 0.5rem; background: var(--hover); border-radius: 4px; font-size: 0.85rem; }
-.backup-list { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.5rem; }
-.backup-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; padding: 0.35rem 0; }
-.backup-name { font-family: monospace; font-size: 0.8rem; }
-.backup-size { color: var(--text-muted); font-size: 0.8rem; }
-.backup-actions-inline { margin-left: auto; display: flex; gap: 0.35rem; }
-.btn-sm { padding: 0.2rem 0.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; font-size: 0.75rem; color: var(--text); text-decoration: none; }
-.btn-danger-sm { color: var(--danger); border-color: var(--danger); }
+.settings-page {
+  max-width: 700px;
+}
+h1 {
+  font-size: 1.4rem;
+  margin-bottom: 1.5rem;
+}
+.section {
+  margin-bottom: 2rem;
+}
+.section h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.section p {
+  margin: 0.5rem 0;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+code {
+  background: var(--surface);
+  padding: 0.1rem 0.3rem;
+  border-radius: 3px;
+}
+.display-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+.setting-row label {
+  min-width: 120px;
+  color: var(--text);
+}
+.input {
+  padding: 0.4rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.input-num {
+  width: 60px;
+  padding: 0.4rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+.transpose-control {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ctrl-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.25rem 0.5rem;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-family: inherit;
+}
+.ctrl-btn:hover {
+  border-color: var(--accent);
+}
+.ctrl-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  min-width: 40px;
+  text-align: center;
+}
+.ctrl-reset {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.btn-primary {
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  align-self: flex-start;
+}
+.saved-msg {
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+.btn-secondary {
+  padding: 0.4rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.links {
+  display: flex;
+  gap: 1rem;
+}
+.links a {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.85rem;
+}
+.backup-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.backup-msg {
+  margin: 0.5rem 0;
+  padding: 0.5rem;
+  background: var(--hover);
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.backup-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  padding: 0.35rem 0;
+}
+.backup-name {
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+.backup-size {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.backup-actions-inline {
+  margin-left: auto;
+  display: flex;
+  gap: 0.35rem;
+}
+.btn-sm {
+  padding: 0.2rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.btn-danger-sm {
+  color: var(--danger);
+  border-color: var(--danger);
+}
 </style>

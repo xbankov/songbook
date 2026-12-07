@@ -12,9 +12,7 @@ const SPEED_STORAGE_KEY = 'songbook:autoscroll-speed'
 
 function clampSpeed(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_SCROLL_SPEED
-  return Math.round(
-    Math.max(MIN_SCROLL_SPEED, Math.min(MAX_SCROLL_SPEED, value)) * 10,
-  ) / 10
+  return Math.round(Math.max(MIN_SCROLL_SPEED, Math.min(MAX_SCROLL_SPEED, value)) * 10) / 10
 }
 
 function storedSpeed(): number {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { KEY_OPTIONS, MAJOR_KEYS, MINOR_KEYS, formatInterval, intervalBetween } from './circleOfFifths'
+import {
+  KEY_OPTIONS,
+  MAJOR_KEYS,
+  MINOR_KEYS,
+  formatInterval,
+  intervalBetween,
+} from './circleOfFifths'
 
 const NOTE_INDEX: Record<string, number> = {
   C: 0,

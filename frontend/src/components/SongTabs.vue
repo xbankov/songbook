@@ -127,8 +127,7 @@ async function makeDefault(tab: SongTab) {
     notice.value = `${tab.filename} is now the default tab`
   } catch (e: unknown) {
     if (request === defaultRequest) {
-      error.value =
-        e instanceof Error ? e.message : 'Could not set the default tab'
+      error.value = e instanceof Error ? e.message : 'Could not set the default tab'
     }
   } finally {
     if (request === defaultRequest) settingDefaultId.value = null
@@ -167,8 +166,8 @@ async function download(tab: SongTab) {
       <div>
         <h2 id="tabs-title">Scores and tabs</h2>
         <p>
-          Attach a Guitar Pro (GP3–GP8) or MusicXML file to {{ songTitle || 'this song' }} and play it with the bundled
-          soundfont.
+          Attach a Guitar Pro (GP3–GP8) or MusicXML file to {{ songTitle || 'this song' }} and play
+          it with the bundled soundfont.
         </p>
       </div>
       <label class="btn-secondary upload-label">

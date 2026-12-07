@@ -27,8 +27,7 @@ const STATUS_LABELS: Record<TabImportStatus, string> = {
   rejected: 'rejected',
 }
 
-const importable = (entry: TabImportEntry) =>
-  entry.status === 'new' || entry.status === 'matched'
+const importable = (entry: TabImportEntry) => entry.status === 'new' || entry.status === 'matched'
 
 const counts = computed(() => {
   const result: Record<TabImportStatus, number> = {
@@ -120,19 +119,14 @@ async function doImport() {
         />
       </label>
       <span class="gp-hint">
-        {{
-          previewing
-            ? 'Reading files...'
-            : 'One song per file, matched by title and artist'
-        }}
+        {{ previewing ? 'Reading files...' : 'One song per file, matched by title and artist' }}
       </span>
     </div>
 
     <div v-if="entries.length" class="gp-preview">
       <p class="gp-summary">
-        {{ counts.new }} new, {{ counts.matched }} matched,
-        {{ counts.duplicate }} duplicate, {{ counts.unreadable }} unreadable<template
-          v-if="counts.rejected"
+        {{ counts.new }} new, {{ counts.matched }} matched, {{ counts.duplicate }} duplicate,
+        {{ counts.unreadable }} unreadable<template v-if="counts.rejected"
           >, {{ counts.rejected }} rejected</template
         >
       </p>
@@ -147,11 +141,7 @@ async function doImport() {
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="entry in entries"
-            :key="entry.index"
-            :class="{ 'gp-row-error': entry.error }"
-          >
+          <tr v-for="entry in entries" :key="entry.index" :class="{ 'gp-row-error': entry.error }">
             <td>
               <input
                 type="checkbox"
@@ -175,11 +165,7 @@ async function doImport() {
           </tr>
         </tbody>
       </table>
-      <button
-        class="btn-primary"
-        :disabled="importing || !selected.size"
-        @click="doImport"
-      >
+      <button class="btn-primary" :disabled="importing || !selected.size" @click="doImport">
         {{ importing ? 'Importing...' : `Import ${plural(selected.size, 'tab')}` }}
       </button>
     </div>

@@ -33,17 +33,17 @@ updates:
       # pytest-asyncio pins the pytest major it supports.
       pytest:
         applies-to: version-updates
-        patterns: ["pytest", "pytest-*"]
+        patterns: ['pytest', 'pytest-*']
       # celery[redis] pins kombu, which pins the redis client range.
       celery:
         applies-to: version-updates
-        patterns: ["celery", "kombu", "redis"]
+        patterns: ['celery', 'kombu', 'redis']
       pip-minor-patch:
         applies-to: version-updates
         update-types: [minor, patch]
       pip-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
 
   - package-ecosystem: npm
     directory: /frontend
@@ -57,27 +57,27 @@ updates:
       # TypeScript 7 (native compiler) drops typescript/lib/tsc, which vue-tsc
       # needs. Remove this once vue-tsc supports TypeScript 7.
       - dependency-name: typescript
-        versions: [">=7"]
+        versions: ['>=7']
     groups:
       typescript:
         applies-to: version-updates
-        patterns: ["typescript", "vue-tsc"]
+        patterns: ['typescript', 'vue-tsc']
       # The persisted-state plugin's major follows pinia's.
       pinia:
         applies-to: version-updates
-        patterns: ["pinia", "pinia-plugin-*"]
+        patterns: ['pinia', 'pinia-plugin-*']
       vite:
         applies-to: version-updates
-        patterns: ["vite", "@vitejs/*", "vite-plugin-*"]
+        patterns: ['vite', '@vitejs/*', 'vite-plugin-*']
       eslint:
         applies-to: version-updates
-        patterns: ["eslint", "eslint-plugin-*"]
+        patterns: ['eslint', 'eslint-plugin-*']
       npm-minor-patch:
         applies-to: version-updates
         update-types: [minor, patch]
       npm-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
 
   # Hook revs in .pre-commit-config.yaml. black and isort are also pinned in
   # backend/requirements-dev.txt, and a test fails when the two disagree, so
@@ -91,10 +91,10 @@ updates:
     groups:
       pre-commit:
         applies-to: version-updates
-        patterns: ["*"]
+        patterns: ['*']
       pre-commit-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /
@@ -105,7 +105,7 @@ updates:
     groups:
       github-actions:
         applies-to: version-updates
-        patterns: ["*"]
+        patterns: ['*']
       github-actions-security:
         applies-to: security-updates
-        patterns: ["*"]
+        patterns: ['*']

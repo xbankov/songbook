@@ -20,8 +20,18 @@ async function logout() {
     <div class="navbar-inner">
       <router-link to="/songs" class="navbar-brand">Songbook</router-link>
       <div class="navbar-status">
-        <span v-if="!isOnline" class="offline-badge" title="You are offline. Changes will sync when online.">Offline</span>
-        <span v-if="pendingEdits.length" class="pending-badge" :title="`${pendingEdits.length} pending changes`">{{ pendingEdits.length }}</span>
+        <span
+          v-if="!isOnline"
+          class="offline-badge"
+          title="You are offline. Changes will sync when online."
+          >Offline</span
+        >
+        <span
+          v-if="pendingEdits.length"
+          class="pending-badge"
+          :title="`${pendingEdits.length} pending changes`"
+          >{{ pendingEdits.length }}</span
+        >
       </div>
       <div class="navbar-links">
         <template v-if="auth.isAuthenticated">
@@ -30,7 +40,11 @@ async function logout() {
           <router-link to="/tools" class="nav-link">Tools</router-link>
           <router-link to="/songs/new" class="nav-link">Add Song</router-link>
           <router-link to="/settings" class="nav-link">Settings</router-link>
-          <button @click="toggle" class="nav-btn theme-btn" :title="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+          <button
+            @click="toggle"
+            class="nav-btn theme-btn"
+            :title="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+          >
             {{ theme === 'dark' ? '☀' : '☾' }}
           </button>
           <button @click="logout" class="nav-btn">Logout</button>

@@ -24,8 +24,13 @@ function savePending() {
 
 loadPending()
 
-window.addEventListener('online', () => { isOnline.value = true; syncPending() })
-window.addEventListener('offline', () => { isOnline.value = false })
+window.addEventListener('online', () => {
+  isOnline.value = true
+  syncPending()
+})
+window.addEventListener('offline', () => {
+  isOnline.value = false
+})
 
 function addPendingEdit(edit: PendingEdit) {
   pendingEdits.value.push(edit)
@@ -33,7 +38,7 @@ function addPendingEdit(edit: PendingEdit) {
 }
 
 function removePendingEdit(id: string) {
-  pendingEdits.value = pendingEdits.value.filter(e => e.id !== id)
+  pendingEdits.value = pendingEdits.value.filter((e) => e.id !== id)
   savePending()
 }
 
