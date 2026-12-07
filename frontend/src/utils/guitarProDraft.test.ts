@@ -113,6 +113,18 @@ describe('readGuitarProDraft', () => {
     expect(draft.body).toBe('{tempo: 120}\n\n[Cmaj7] [G]')
   })
 
+  it('leaves out a section that holds only rests', () => {
+    const draft = readGuitarProDraft(
+      gpFromTex(`
+\\track "Voice"
+\\lyrics "la la"
+\\section "Intro" :2 r r | \\section "Verse" 3.3 3.3 |
+`),
+    )
+
+    expect(draft.body).toBe('{tempo: 120}\n\n{start_of_verse: Verse}\nla la\n{end_of_verse}')
+  })
+
   it('keeps ChordPro markup in the file from becoming chords or directives', () => {
     const draft = readGuitarProDraft(
       gpFromTex(`

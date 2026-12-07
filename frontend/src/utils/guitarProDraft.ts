@@ -91,25 +91,34 @@ export function buildGuitarProDraft(score: Score): GuitarProDraft {
   if (score.tempo > 0) body.push(`{tempo: ${Math.round(score.tempo)}}`, '')
 
   let section: string | null = null
+  // A section opens on its first line, so a marker over bars with only
+  // rests does not leave an empty block for the user to delete.
+  let pendingSection: string | null = null
   let line: BarEvent[][] = []
   const flushLine = () => {
     const text = renderLine(line.flat())
-    if (text) body.push(text)
     line = []
+    if (!text) return
+    if (pendingSection) {
+      if (body.length > 0 && body[body.length - 1] !== '') body.push('')
+      section = sectionLabel(pendingSection)
+      body.push(`{start_of_${section}: ${pendingSection}}`)
+      pendingSection = null
+    }
+    body.push(text)
   }
   const closeSection = () => {
     flushLine()
     if (section) body.push(`{end_of_${section}}`, '')
     section = null
+    pendingSection = null
   }
 
   score.masterBars.forEach((masterBar, index) => {
     const sectionName = cleanText(masterBar.section?.text || masterBar.section?.marker || '', /[{}]/g)
     if (sectionName) {
       closeSection()
-      if (body.length > 0 && body[body.length - 1] !== '') body.push('')
-      section = sectionLabel(sectionName)
-      body.push(`{start_of_${section}: ${sectionName}}`)
+      pendingSection = sectionName
     }
     const events = barEvents(index, lyricTrack, chordTrack)
     if (events.length === 0) {
