@@ -127,6 +127,49 @@ export function importFiles(
   )
 }
 
+export type TabImportStatus = 'new' | 'matched' | 'duplicate' | 'unreadable' | 'rejected'
+
+export interface TabImportEntry {
+  index: number
+  filename: string
+  title: string
+  artist: string
+  status: TabImportStatus
+  /** The library song the file attaches to. */
+  song_id: string | null
+  /** The earlier row whose new song this file attaches to. */
+  same_as: number | null
+  error: string | null
+}
+
+export interface TabImportResult {
+  imported: {
+    index: number
+    song_id: string
+    title: string
+    artist: string
+    new_song: boolean
+  }[]
+  skipped: { index: number; reason: string }[]
+}
+
+/** Dry run: what each Guitar Pro file (or zip member) would become. */
+export function previewGuitarProImport(
+  files: File[],
+): Promise<{ entries: TabImportEntry[] }> {
+  return apiUpload('/api/songs/import/guitar-pro?dry_run=true', batchForm(files))
+}
+
+export function importGuitarPro(
+  files: File[],
+  selected: number[],
+): Promise<TabImportResult> {
+  return apiUpload(
+    `/api/songs/import/guitar-pro?dry_run=false&selected=${selected.join(',')}`,
+    batchForm(files),
+  )
+}
+
 export interface KeyChord {
   name: string
   count: number

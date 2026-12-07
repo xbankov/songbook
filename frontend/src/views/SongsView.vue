@@ -6,6 +6,7 @@ import { importFiles, previewImportFiles, type BatchEntry } from '../api/songs'
 import { apiDownload, apiGet, downloadFile, openFile } from '../api/client'
 import { useDebounceFn } from '@vueuse/core'
 import AppNotice from '../components/AppNotice.vue'
+import GuitarProImport from '../components/GuitarProImport.vue'
 
 const router = useRouter()
 const store = useSongStore()
@@ -270,6 +271,12 @@ async function doBatchImport() {
   }
 }
 
+async function onGuitarProImported(message: string) {
+  showNotice('success', message)
+  page.value = 1
+  await fetchPage()
+}
+
 async function exportSelected() {
   if (!selectedIds.value.length) return
   try {
@@ -504,6 +511,12 @@ async function importSearchResult(url: string) {
           }}
         </button>
       </div>
+
+      <h3 class="bulk-heading">Guitar Pro collection</h3>
+      <GuitarProImport
+        @imported="onGuitarProImported"
+        @failed="(message) => showNotice('error', message)"
+      />
     </div>
 
     <div v-if="store.loading" class="loading">Loading...</div>
@@ -725,6 +738,10 @@ async function importSearchResult(url: string) {
   display: block;
   color: #e05252;
   font-size: 0.8rem;
+}
+.bulk-heading {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
 }
 .search-import {
   margin-bottom: 1rem;
