@@ -905,6 +905,30 @@ test.describe('Songbook UI', () => {
     expect(saved.slice(1)).toEqual([[`spotify:track:${second}`], []])
   })
 
+  test('blocks listening link edits while a save is running', async ({ page }) => {
+    await mockApi(page)
+    const stored = [{ service: 'link', url: 'https://example.org/a' }]
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({ json: { ...song, metadata: { listening_links: stored } } }),
+    )
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(`**/api/songs/${song.id}/listening-links`, async (route) => {
+      await held
+      await route.fulfill({ json: { ...song, metadata: {} } })
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Remove link: Open example.org' }).click()
+
+    // An edit started now would be built from the old list and undo the removal.
+    await expect(page.getByRole('button', { name: 'Change link: Open example.org' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Add listening link' })).toBeDisabled()
+    release()
+    await expect(page.getByRole('button', { name: 'Add listening link' })).toBeEnabled()
+    await expect(page.locator('.listening-link')).toHaveCount(0)
+  })
+
   test('shows stored listening links without third-party requests and hides them in print', async ({
     page,
   }) => {

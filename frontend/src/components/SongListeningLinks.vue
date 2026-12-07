@@ -71,7 +71,12 @@ function remove(index: number) {
         </button>
       </template>
       <a :href="link.url" target="_blank" rel="noopener noreferrer" class="listening-open">{{ link.label }}</a>
-      <button class="btn-secondary" :aria-label="`Change link: ${link.label}`" @click="startEdit(index)">Change</button>
+      <button
+        class="btn-secondary"
+        :aria-label="`Change link: ${link.label}`"
+        :disabled="saving"
+        @click="startEdit(index)"
+      >Change</button>
       <button
         class="btn-danger-sm"
         :title="`Remove link: ${link.label}`"
@@ -101,7 +106,9 @@ function remove(index: number) {
       <button type="submit" class="btn-secondary" :disabled="saving">Save</button>
       <button type="button" class="btn-secondary" @click="editingIndex = null">Cancel</button>
     </form>
-    <button v-else class="btn-secondary" @click="startEdit(links.length)">Add listening link</button>
+    <button v-else class="btn-secondary" :disabled="saving" @click="startEdit(links.length)">
+      Add listening link
+    </button>
   </div>
 </template>
 
