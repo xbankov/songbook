@@ -39,6 +39,7 @@ runs and must exit 0:
 | ------------------------------------ | ---------------------------------------------------------------- |
 | Python format                        | `isort --check-only backend/app` and `black --check backend/app` |
 | Backend tests                        | `pytest -q backend/app/tests`                                    |
+| Frontend and repo text format        | `npm run format:check --prefix frontend`                         |
 | Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                            |
 | Frontend build (includes type check) | `npm run build --prefix frontend`                                |
 | End-to-end                           | `cd frontend && CI=1 npm run test:e2e`                           |

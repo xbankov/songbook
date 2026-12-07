@@ -21,6 +21,9 @@ if [[ "${1:-}" == "--changed" ]]; then
   fi
   if grep -qE '^(frontend/|\.github/workflows/system\.yaml$)' <<<"$changed"; then
     steps+=(frontend e2e)
+  elif grep -qE '(\.(md|ya?ml|json)|^\.prettierignore)$' <<<"$changed"; then
+    # Repo text files only need the Prettier check in the frontend step.
+    steps+=(frontend)
   fi
 elif (( $# )); then
   steps=("$@")
@@ -46,6 +49,7 @@ for step in "${steps[@]}"; do
       run pytest -q backend/app/tests
       ;;
     frontend)
+      run npm run format:check --prefix frontend
       run npm run test:unit --prefix frontend
       run npm run build --prefix frontend
       ;;
