@@ -1,4 +1,9 @@
-FROM python:3.12-slim
+# Pinned to a version and digest so builds are reproducible; Dependabot
+# proposes updates.
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+# Fail a RUN line when any command in a pipe fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # libpango* and libharfbuzz-subset0 are WeasyPrint's runtime libraries (they pull
 # in libgobject-2.0-0); without them every PDF export fails (#207).
