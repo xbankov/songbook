@@ -331,7 +331,13 @@ ci_state() {
       else "PENDING" end' <<<"$1"
 }
 
-review_state() { # success | failure | none, for the PR's head commit
+# set_review_status <sha> <success|failure|pending> <description> [url]
+set_review_status() {
+  gh api -X POST "repos/{owner}/{repo}/statuses/$1" -f state="$2" \
+    -f context="Claude review" -f description="$3" -f target_url="${4:-}" >/dev/null
+}
+
+review_state() { # success | failure | pending | none, for the PR's head commit
   gh api "repos/{owner}/{repo}/commits/$1/statuses" \
     -q '[.[] | select(.context == "Claude review")][0].state // "none"' 2>/dev/null || echo none
 }
@@ -444,8 +450,18 @@ job_review() { # job_review <pr-json>
        else (.findings | sort_by({"blocker":0,"major":1,"minor":2,"nit":3}[.severity])
          | map("- **\(.severity)** `\(.file)\(if (.line // "") != "" then ":\(.line)" else "" end)` — \(.title)\n  \(.detail)\n  _Fix:_ \(.fix)") | join("\n")) end)' <<<"$out")"
   url="$(gh pr comment "$n" --body "$body")"
-  gh api -X POST "repos/{owner}/{repo}/statuses/$sha" -f state="$([[ $verdict == pass ]] && echo success || echo failure)" \
-    -f context="Claude review" -f description="Claude review: $verdict" -f target_url="$url" >/dev/null
+  local quick
+  quick="$(jq '[.findings[] | select(.quick == true)] | length' <<<"$out")"
+  # A passing agent PR with quick nits gets one polish round before it is
+  # reported ready. Only one, so a reviewer that always finds another nit
+  # cannot keep a finished PR from the maintainer.
+  if [[ "$verdict" == "pass" && "$agent" == "true" && "$quick" != 0 && -z "$(pr_get "$n" polished)" ]]; then
+    set_review_status "$sha" pending "Claude review: pass; fixing $quick quick nits first" "$url"
+    pr_set "$n" polish "$sha"
+    event review "PR #$n passed review; fixing $quick quick nits before it is ready" "$url"
+    return 0
+  fi
+  set_review_status "$sha" "$([[ $verdict == pass ]] && echo success || echo failure)" "Claude review: $verdict" "$url"
   if [[ "$verdict" == "pass" && "$agent" == "true" ]]; then
     event ready "PR #$n passed review and CI — ready for you to merge" "$url"
   else
@@ -482,7 +498,11 @@ The agent loop stopped working on this PR after $MAX_FIX_ROUNDS fix rounds ($rea
     [[ "$reasons" == *ci* ]] && ci_failures "$(jq -r .headRefOid <<<"$pj")"
     if [[ "$reasons" == *review* ]]; then
       echo -e "\n## Claude review findings"
-      jq -r '.findings[] | "- [\(.severity)] \(.file):\(.line // "") \(.title) — \(.detail) Fix: \(.fix)"' "$STATE/pr-$n-review.json"
+      jq -r '.findings[] | "- [\(.severity)\(if .quick then ", quick" else "" end)] \(.file):\(.line // "") \(.title) — \(.detail) Fix: \(.fix)"' "$STATE/pr-$n-review.json"
+    fi
+    if [[ "$reasons" == *polish* ]]; then
+      echo -e "\n## Quick nits from a passing Claude review\nThe review passed. Fix these nits before the PR is reported ready."
+      jq -r '.findings[] | select(.quick == true) | "- \(.file):\(.line // "") \(.title) — \(.detail) Fix: \(.fix)"' "$STATE/pr-$n-review.json"
     fi
     if [[ "$reasons" == *validation* && -f "$STATE/pr-$n-validation.log" ]]; then
       echo -e "\n## Local validation failed after the last fix (last 100 lines)\n\`\`\`"
@@ -512,8 +532,17 @@ Reply here and remove \`agent:stuck\`." >/dev/null
     return 0
   fi
   if [[ "$(git -C "$WT" rev-parse HEAD)" == "$before" ]]; then
-    gh pr comment "$n" --body "$(jq -r --arg mark "$MARK" '"\($mark):address -->\n## Agent loop: no code change\n\n\(.summary)\n\n" + (.items | map("- **\(.resolution)** \(.item): \(.note)") | join("\n"))' <<<"$out")" >/dev/null
-    pr_set "$n" rereview "$(git -C "$WT" rev-parse HEAD)"
+    local url
+    url="$(gh pr comment "$n" --body "$(jq -r --arg mark "$MARK" '"\($mark):address -->\n## Agent loop: no code change\n\n\(.summary)\n\n" + (.items | map("- **\(.resolution)** \(.item): \(.note)") | join("\n"))' <<<"$out")")"
+    if [[ "$reasons" == *polish* && ! "$reasons" =~ ci|conflict|validation ]]; then
+      # Every quick nit and comment was answered; the passing review stands.
+      set_review_status "$before" success "Claude review: pass" "$url"
+      pr_set "$n" polish ""
+      pr_set "$n" polished 1
+      event ready "PR #$n passed review and CI — ready for you to merge" "$url"
+      return 0
+    fi
+    pr_set "$n" rereview "$before"
     event fix "PR #$n: answered without code changes; asking for a fresh review"
     return 0
   fi
@@ -525,6 +554,10 @@ Reply here and remove \`agent:stuck\`." >/dev/null
   rm -f "$STATE/pr-$n-validation.log"
   pr_set "$n" pending ""
   git -C "$WT" push --quiet --force-with-lease origin "HEAD:$head" || { event error "Push to $head failed"; return 1; }
+  if [[ "$reasons" == *polish* ]]; then
+    pr_set "$n" polish ""
+    pr_set "$n" polished 1
+  fi
   local url
   url="$(gh pr comment "$n" --body "$(jq -r --arg mark "$MARK" '"\($mark):address -->\n## Agent loop: addressed\n\n\(.summary)\n\n" + (.items | map("- **\(.resolution)** \(.item): \(.note)") | join("\n"))' <<<"$out")")"
   event fix "PR #$n: pushed fixes" "$url"
@@ -602,6 +635,7 @@ decide() {
       [[ "$ci" == "FAILURE" ]] && reasons+="ci,"
       [[ "$(pr_get "$n" pending)" == "validation" ]] && reasons+="validation,"
       rev="$(review_state "$(jq -r .headRefOid <<<"$pj")")"
+      [[ "$rev" == "pending" && "$(pr_get "$n" polish)" == "$(jq -r .headRefOid <<<"$pj")" ]] && reasons+="polish,"
       if [[ "$rev" == "failure" ]]; then
         if [[ "$(pr_get "$n" rereview)" == "$(jq -r .headRefOid <<<"$pj")" ]]; then
           rev="none"  # findings were answered; review again instead of fixing
