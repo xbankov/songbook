@@ -39,6 +39,17 @@ test.describe('Score and tab player', () => {
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
   })
 
+  test('renders a compressed MusicXML score', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+
+    await page.getByLabel('Score or tab file').setInputFiles('e2e/fixtures/musicxml-study.mxl')
+
+    await expect(page.locator('.at-surface')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.score-meta strong')).toHaveText('MusicXML Study')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
+  })
+
   test('reports an .xml file that is not MusicXML', async ({ page }) => {
     await mockApi(page)
     await page.goto('/tools/tab-player')
