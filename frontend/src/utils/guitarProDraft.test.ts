@@ -310,6 +310,23 @@ ${BASS_TRACK}
     expect(draft.body).toBe('{tempo: 120}\n\n[C]')
   })
 
+  it('guesses chords from a strummed guitar track that also holds the lyrics', () => {
+    const draft = readGuitarProDraft(
+      gpFromTex(`
+\\track "Guitar"
+\\lyrics "Hel-lo there, good-bye now"
+:4 ${strum('Em')} ${strum('Em')} r ${strum('Em')} | ${strum('D')} ${strum('D')} r ${strum('D')} |
+\\track "Bass"
+\\staff {tabs}
+\\tuning g2 d2 a1 e1
+:1 ${BASS_ROOTS['Em']} | ${BASS_ROOTS['D']} |
+`),
+    )
+
+    expect(draft.body).toBe('{tempo: 120}\n\n[Em]Hello there, [D]goodbye now')
+    expect(draft).toMatchObject({ hasLyrics: true, inferredChords: true, uncertainChords: 0 })
+  })
+
   it('splits a bar that changes chord halfway and writes a held chord once per line', () => {
     const draft = readGuitarProDraft(
       gpFromTex(`

@@ -266,16 +266,18 @@ function soundingNotes(beat: alphaTab.model.Beat): alphaTab.model.Note[] {
  * else all that play chords, else every pitched track.
  */
 function harmonyTracks(score: Score, lyricTrack: Track | null): Track[] {
-  // The voice carries the melody, which would blur the chords.
+  const playsChords = (track: Track) =>
+    trackHas(track, (beat) => soundingNotes(beat).length >= MIN_CHORD_NOTES)
+  // A lyric track that plays one note at a time is the sung melody, which
+  // would blur the chords. Many tabs put the lyrics on the rhythm guitar
+  // instead, and then that track is the best source of the harmony.
   const pitched = score.tracks.filter(
     (track) =>
-      track !== lyricTrack &&
+      (track !== lyricTrack || playsChords(track)) &&
       !track.isPercussion &&
       trackHas(track, (beat) => soundingNotes(beat).length > 0),
   )
-  const chordal = pitched.filter((track) =>
-    trackHas(track, (beat) => soundingNotes(beat).length >= MIN_CHORD_NOTES),
-  )
+  const chordal = pitched.filter(playsChords)
   // A name alone is not enough: an acoustic lead plays the melody.
   const named = chordal.filter(
     (track) => HARMONY_TRACK_NAME.test(track.name) && !BASS_TRACK_NAME.test(track.name),
