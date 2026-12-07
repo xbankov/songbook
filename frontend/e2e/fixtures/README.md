@@ -30,6 +30,31 @@
 :4 0.6 2.5 3.4 1.3 | :4 0.5 2.4 3.3 1.2 |
 ```
 
+`lyrics-chords-study.gp` uses the same exporter. Lyrics sit on a voice track and chord
+names on a guitar track, so the ChordPro draft test checks that they line up.
+
+```tex
+\title "Lyrics and Chords Study"
+\artist "Songbook"
+\tempo 96
+\track "Voice"
+\staff {score}
+\lyrics "Sun-ny morn-ing on the hill, wake up and sing a-long with me"
+\ks G
+\section "Intro" :1 r | r |
+\section "Verse 1" :4 7.3 7.3 r 7.3 | 7.3 7.3 7.3 7.3 | :2 7.3 7.3 |
+\section "Chorus" :4 7.3 7.3 7.3 7.3 | :2 7.3 7.3 | :1 r |
+\track "Guitar"
+\staff {tabs}
+\chord ("G" 3 0 0 0 2 3)
+\chord ("C" 0 1 0 2 3 x)
+\chord ("D" 2 3 2 0 x x)
+\chord ("Em" 0 0 0 2 2 0)
+:1 3.6{ch "G"} | 0.4{ch "D"} |
+:4 3.6{ch "G"} 3.6 3.6{ch "C"} 3.6 | 3.6{ch "G"} 3.6 3.6{ch "D"} 3.6 | 0.6{ch "Em"} 0.6 0.6 0.6 |
+:4 3.5{ch "C"} 0.4{ch "D"} 0.4 0.4 | 3.6{ch "G"} 3.6 0.4{ch "D"} 0.4 | :1 3.6{ch "G"} |
+```
+
 `musicxml-study.musicxml` is a hand-written two-bar MusicXML 4.0 score for the
 MusicXML upload and player tests.
 
