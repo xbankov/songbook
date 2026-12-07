@@ -872,6 +872,11 @@ test.describe('Songbook UI', () => {
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
 
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Open on YouTube' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+
     await page.getByRole('button', { name: `Play video: ${song.title}` }).click()
     const iframe = page.locator('.youtube-card iframe')
     await expect(iframe).toHaveAttribute(
