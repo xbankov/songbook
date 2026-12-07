@@ -23,6 +23,13 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
 
+  # Settings in .hadolint.yaml. Keep the version equal to the hadolint image
+  # in scripts/validate.sh.
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.16.1
+    hooks:
+      - id: hadolint-docker
+
   # Keep the version equal to the prettier pin in frontend/package.json.
   - repo: local
     hooks:
