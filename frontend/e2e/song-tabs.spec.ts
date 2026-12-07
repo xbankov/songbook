@@ -12,7 +12,7 @@ const tab = {
   created_at: '2026-12-01T10:00:00Z',
 }
 
-test.describe('Song Guitar Pro tabs', () => {
+test.describe('Song scores and tabs', () => {
   test('lists a stored tab and opens it in the player', async ({ page }) => {
     await mockApi(page)
     await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
@@ -30,7 +30,7 @@ test.describe('Song Guitar Pro tabs', () => {
 
     await page.goto(`/songs/${song.id}`)
 
-    await expect(page.getByRole('heading', { name: 'Guitar Pro tabs' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Scores and tabs' })).toBeVisible()
     await expect(page.getByText('riff.gp5')).toBeVisible()
     await expect(page.getByText('Default')).toBeVisible()
 
@@ -63,9 +63,9 @@ test.describe('Song Guitar Pro tabs', () => {
 
     await page.goto(`/songs/${song.id}`)
 
-    await expect(page.getByText('No tabs yet.')).toBeVisible()
+    await expect(page.getByText('No scores or tabs yet.')).toBeVisible()
     await page
-      .getByLabel('Add Guitar Pro tab')
+      .getByLabel('Add score or tab')
       .setInputFiles('e2e/fixtures/open-string-study.gp')
 
     await expect(page.getByText('Added open-string-study.gp')).toBeVisible()
@@ -102,7 +102,7 @@ test.describe('Song Guitar Pro tabs', () => {
 
     await page.goto(`/songs/${song.id}`)
     await page
-      .getByLabel('Add Guitar Pro tab')
+      .getByLabel('Add score or tab')
       .setInputFiles('e2e/fixtures/musicxml-study.musicxml')
 
     await expect(page.getByText('Added musicxml-study.musicxml')).toBeVisible()
@@ -140,10 +140,10 @@ test.describe('Song Guitar Pro tabs', () => {
     })
 
     await page.goto(`/songs/${song.id}`)
-    await page.getByLabel('Add Guitar Pro tab').setInputFiles('e2e/fixtures/not-musicxml.xml')
+    await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/not-musicxml.xml')
 
     await expect(page.getByText('This file is not a MusicXML score.')).toBeVisible()
-    await expect(page.getByText('No tabs yet.')).toBeVisible()
+    await expect(page.getByText('No scores or tabs yet.')).toBeVisible()
   })
 
   test('rejects a file that is not a score before uploading', async ({ page }) => {
@@ -155,7 +155,7 @@ test.describe('Song Guitar Pro tabs', () => {
     })
 
     await page.goto(`/songs/${song.id}`)
-    await page.getByLabel('Add Guitar Pro tab').setInputFiles('e2e/fixtures/not-a-tab.txt')
+    await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/not-a-tab.txt')
 
     await expect(page.getByText('Choose a Guitar Pro or MusicXML file')).toBeVisible()
     expect(posted).toBe(false)

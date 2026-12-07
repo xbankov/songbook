@@ -24,7 +24,7 @@ Vue 3 frontend, Docker Compose. Direction and status: [docs/ROADMAP.md](docs/ROA
   or a batch of files/zip with a dry run.
 - Performance mode: full screen, line highlight, page-turner pedals,
   autoscroll, wake lock; YouTube link per song.
-- Practice tools: metronome, tuner, circle of fifths, Guitar Pro tab player.
+- Practice tools: metronome, tuner, circle of fifths, score and tab player (Guitar Pro and MusicXML).
 - Single login, Alembic migrations on startup, optional HTTPS on your own
   domain. A backup and restore API exists, but it does not work in the Docker
   image yet (#208); back up with `pg_dump` as shown below.

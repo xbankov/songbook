@@ -102,7 +102,7 @@ async function handleFile(file: File) {
     return
   }
   if (!api) {
-    setError('The tab player is still starting. Try again in a moment.')
+    setError('The player is still starting. Try again in a moment.')
     return
   }
 
@@ -140,7 +140,7 @@ async function loadStoredTab() {
   if (typeof songId !== 'string' || typeof tabId !== 'string') return
   storedSource.value = true
   if (!api) {
-    setError('The tab player could not start.')
+    setError('The player could not start.')
     return
   }
 
@@ -148,7 +148,7 @@ async function loadStoredTab() {
   error.value = ''
   loading.value = true
   fileName.value =
-    typeof route.query.name === 'string' ? route.query.name : 'Guitar Pro tab'
+    typeof route.query.name === 'string' ? route.query.name : 'Score'
   api?.stop()
   resetScoreState()
 
@@ -162,7 +162,7 @@ async function loadStoredTab() {
     }
   } catch (e: unknown) {
     if (requestId === loadRequest) {
-      setError(e instanceof Error ? e.message : 'Could not load the stored tab.')
+      setError(e instanceof Error ? e.message : 'Could not load the stored file.')
     }
   }
 }
@@ -339,10 +339,10 @@ function createPlayer() {
       position.value = 0
     })
     api.error.on((tabError) => {
-      setError(`Could not load that tab: ${tabError.message}`)
+      setError(`Could not load that file: ${tabError.message}`)
     })
   } catch {
-    setError('This browser could not start the tab player.')
+    setError('This browser could not start the player.')
   }
 }
 
@@ -392,13 +392,13 @@ onBeforeUnmount(() => {
 <template>
   <section class="tab-player">
     <header class="tab-player-header">
-      <h1>Guitar Pro tab player</h1>
+      <h1>Score and tab player</h1>
       <p v-if="storedSource">
-        Open the tab stored with this song and play it with the bundled soundfont. It stays in your
+        Open the file stored with this song and play it with the bundled soundfont. It stays in your
         private library.
       </p>
       <p v-else>
-        Open a Guitar Pro file from this device and play it in the browser. The file stays local and is
+        Open a Guitar Pro or MusicXML file from this device and play it in the browser. The file stays local and is
         not uploaded.
       </p>
     </header>
@@ -406,27 +406,27 @@ onBeforeUnmount(() => {
     <section class="tool-card" aria-labelledby="tab-player-title">
       <div class="tool-heading">
         <div>
-          <h2 id="tab-player-title">Load a tab</h2>
+          <h2 id="tab-player-title">Load a file</h2>
           <p>Guitar Pro (GP3–GP8) or MusicXML files, up to 10 MB. Multi-track files get a track picker.</p>
         </div>
         <span class="tool-badge">{{ storedSource ? 'Private' : 'Local only' }}</span>
       </div>
 
       <label class="file-drop" for="tab-file">
-        <span class="file-drop-title">{{ fileName || 'Choose a Guitar Pro file' }}</span>
+        <span class="file-drop-title">{{ fileName || 'Choose a score or tab' }}</span>
         <span class="file-drop-hint">{{ SCORE_EXTENSIONS_HINT }}</span>
         <input
           id="tab-file"
           class="file-input"
           type="file"
           :accept="SCORE_ACCEPT"
-          aria-label="Guitar Pro file"
+          aria-label="Score or tab file"
           @change="onFileChange"
         />
       </label>
 
       <p v-if="error" class="tool-error" role="alert">{{ error }}</p>
-      <p v-else-if="loading" class="tool-status" role="status">Loading the tab…</p>
+      <p v-else-if="loading" class="tool-status" role="status">Loading the file…</p>
       <p v-else-if="!hasScore" class="tool-status">No file loaded yet.</p>
       <button
         v-if="playerTimedOut"
