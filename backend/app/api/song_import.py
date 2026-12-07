@@ -327,6 +327,7 @@ async def import_guitar_pro(
                 "title": entry.title,
                 "artist": entry.artist,
                 "new_song": entry.status == NEW,
+                "existing_song": entry.song_id is not None,
             }
         )
     return {"imported": imported, "skipped": skipped}

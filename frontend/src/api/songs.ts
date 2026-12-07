@@ -149,6 +149,8 @@ export interface TabImportResult {
     title: string
     artist: string
     new_song: boolean
+    /** True when the tab was added to a song already in the library. */
+    existing_song: boolean
   }[]
   skipped: { index: number; reason: string }[]
 }

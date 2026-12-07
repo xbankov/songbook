@@ -27,8 +27,8 @@ test.describe('Guitar Pro collection import', () => {
         status: 201,
         json: {
           imported: [
-            { index: 0, song_id: song.id, title: song.title, artist: song.artist, new_song: false },
-            { index: 1, song_id: 'new-id', title: 'Ballad', artist: 'Band', new_song: true },
+            { index: 1, song_id: 'new-id', title: 'Ballad', artist: 'Band', new_song: true, existing_song: false },
+            { index: 2, song_id: 'new-id', title: 'Ballad', artist: 'Band', new_song: false, existing_song: false },
           ],
           skipped: [],
         },
@@ -60,13 +60,14 @@ test.describe('Guitar Pro collection import', () => {
     await expect(rows.nth(3).getByRole('checkbox')).toBeDisabled()
     await expect(rows.nth(4).getByRole('checkbox')).toBeDisabled()
 
-    await page.getByRole('checkbox', { name: 'Import ballad.gp3' }).uncheck()
+    await page.getByRole('checkbox', { name: 'Import riff.gp5' }).uncheck()
     await page.getByRole('button', { name: 'Import 2 tabs' }).click()
 
+    // ballad.gp3 joins the song made in this import, so no existing song changed.
     await expect(page.locator('.notice.success')).toHaveText(
-      'Imported 2 tabs: 1 new song, 1 added to existing songs',
+      'Imported 2 tabs: 1 new song, 0 added to existing songs',
     )
-    expect(selected).toBe('0,1')
+    expect(selected).toBe('1,2')
     await expect(rows).toHaveCount(0)
   })
 
