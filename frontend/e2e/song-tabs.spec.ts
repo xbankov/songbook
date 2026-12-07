@@ -73,6 +73,94 @@ test.describe('Song Guitar Pro tabs', () => {
     await expect(page.getByText('Default')).toBeVisible()
   })
 
+  test('uploads a MusicXML score and plays it', async ({ page }) => {
+    const score = {
+      ...tab,
+      filename: 'musicxml-study.musicxml',
+      format: 'musicxml',
+    }
+    let tabs: (typeof tab)[] = []
+    let uploadedName = ''
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: tabs })
+      }
+      if (route.request().method() === 'POST') {
+        uploadedName = route.request().postData()?.match(/filename="([^"]+)"/)?.[1] ?? ''
+        tabs = [score]
+        return route.fulfill({ status: 201, json: score })
+      }
+      return route.fallback()
+    })
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/file`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/musicxml-study.musicxml',
+        contentType: 'application/octet-stream',
+      }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+    await page
+      .getByLabel('Add Guitar Pro tab')
+      .setInputFiles('e2e/fixtures/musicxml-study.musicxml')
+
+    await expect(page.getByText('Added musicxml-study.musicxml')).toBeVisible()
+    expect(uploadedName).toBe('musicxml-study.musicxml')
+    await expect(page.locator('.tab-meta')).toContainText('MusicXML')
+
+    await page.getByRole('link', { name: 'Play' }).click()
+
+    await expect(page.locator('.at-surface')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.score-meta strong')).toHaveText('MusicXML Study', {
+      timeout: 20_000,
+    })
+    const play = page.getByRole('button', { name: 'Play' })
+    await expect(play).toBeEnabled({ timeout: 20_000 })
+    await play.click()
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  })
+
+  test('shows why the server rejected an upload', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: [] })
+      }
+      if (route.request().method() === 'POST') {
+        return route.fulfill({
+          status: 400,
+          json: {
+            detail:
+              'This file is not a MusicXML score. Export the score as MusicXML and try again.',
+          },
+        })
+      }
+      return route.fallback()
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByLabel('Add Guitar Pro tab').setInputFiles('e2e/fixtures/not-musicxml.xml')
+
+    await expect(page.getByText('This file is not a MusicXML score.')).toBeVisible()
+    await expect(page.getByText('No tabs yet.')).toBeVisible()
+  })
+
+  test('rejects a file that is not a score before uploading', async ({ page }) => {
+    let posted = false
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'POST') posted = true
+      return route.fulfill({ json: [] })
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByLabel('Add Guitar Pro tab').setInputFiles('e2e/fixtures/not-a-tab.txt')
+
+    await expect(page.getByText('Choose a Guitar Pro or MusicXML file')).toBeVisible()
+    expect(posted).toBe(false)
+  })
+
   test('sets a default and deletes a tab', async ({ page }) => {
     const other = {
       ...tab,

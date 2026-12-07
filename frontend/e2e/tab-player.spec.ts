@@ -26,6 +26,34 @@ test.describe('Guitar Pro tab player', () => {
     await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
   })
 
+  test('renders a local MusicXML score', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+
+    await page
+      .getByLabel('Guitar Pro file')
+      .setInputFiles('e2e/fixtures/musicxml-study.musicxml')
+
+    await expect(page.locator('.at-surface')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.score-meta strong')).toHaveText('MusicXML Study')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
+  })
+
+  test('reports an .xml file that is not MusicXML', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+    await page.getByLabel('Guitar Pro file').setInputFiles('e2e/fixtures/not-musicxml.xml')
+
+    // The load call and alphaTab's error event can both report the failure;
+    // whichever runs last sets the message.
+    await expect(page.getByRole('alert')).toContainText(
+      /could not be read as a score or tab|could not load that/i,
+    )
+    await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(0)
+  })
+
   test('switches tracks and seeks', async ({ page }) => {
     await mockApi(page)
     await page.goto('/tools/tab-player')
@@ -106,7 +134,7 @@ test.describe('Guitar Pro tab player', () => {
 
     await page.getByLabel('Guitar Pro file').setInputFiles('e2e/fixtures/not-a-tab.txt')
 
-    await expect(page.getByRole('alert')).toContainText('Choose a Guitar Pro file')
+    await expect(page.getByRole('alert')).toContainText('Choose a Guitar Pro or MusicXML file')
     await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(0)
   })
 })

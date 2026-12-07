@@ -4,11 +4,16 @@ import { useRoute } from 'vue-router'
 import * as alphaTab from '@coderline/alphatab'
 
 import { apiDownload } from '../api/client'
+import {
+  isScoreFileName,
+  SCORE_ACCEPT,
+  SCORE_EXTENSIONS_HINT,
+  UNSUPPORTED_SCORE_MESSAGE,
+} from '../utils/scoreFiles'
 
 const route = useRoute()
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
-const ACCEPTED_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp']
 
 const scoreElement = ref<HTMLDivElement | null>(null)
 const fileName = ref('')
@@ -88,9 +93,8 @@ async function handleFile(file: File) {
   if (loading.value) return
   const requestId = ++loadRequest
   storedSource.value = false
-  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
-  if (!ACCEPTED_EXTENSIONS.includes(extension)) {
-    setError('Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).')
+  if (!isScoreFileName(file.name)) {
+    setError(UNSUPPORTED_SCORE_MESSAGE)
     return
   }
   if (file.size > MAX_FILE_BYTES) {
@@ -113,11 +117,11 @@ async function handleFile(file: File) {
     if (requestId !== loadRequest || !api) return
     const started = api.load(data, [0])
     if (started === false) {
-      setError('This file could not be read as a Guitar Pro tab.')
+      setError('This file could not be read as a score or tab.')
     }
   } catch {
     if (requestId === loadRequest) {
-      setError('This file could not be read as a Guitar Pro tab.')
+      setError('This file could not be read as a score or tab.')
     }
   }
 }
@@ -154,7 +158,7 @@ async function loadStoredTab() {
     if (requestId !== loadRequest || !api) return
     const started = api.load(data, [0])
     if (started === false) {
-      setError('This file could not be read as a Guitar Pro tab.')
+      setError('This file could not be read as a score or tab.')
     }
   } catch (e: unknown) {
     if (requestId === loadRequest) {
@@ -403,19 +407,19 @@ onBeforeUnmount(() => {
       <div class="tool-heading">
         <div>
           <h2 id="tab-player-title">Load a tab</h2>
-          <p>GP3–GP8 files, up to 10 MB. Multi-track files get a track picker.</p>
+          <p>Guitar Pro (GP3–GP8) or MusicXML files, up to 10 MB. Multi-track files get a track picker.</p>
         </div>
         <span class="tool-badge">{{ storedSource ? 'Private' : 'Local only' }}</span>
       </div>
 
       <label class="file-drop" for="tab-file">
         <span class="file-drop-title">{{ fileName || 'Choose a Guitar Pro file' }}</span>
-        <span class="file-drop-hint">.gp3, .gp4, .gp5, .gpx, .gp</span>
+        <span class="file-drop-hint">{{ SCORE_EXTENSIONS_HINT }}</span>
         <input
           id="tab-file"
           class="file-input"
           type="file"
-          accept=".gp3,.gp4,.gp5,.gpx,.gp"
+          :accept="SCORE_ACCEPT"
           aria-label="Guitar Pro file"
           @change="onFileChange"
         />
