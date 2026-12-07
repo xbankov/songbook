@@ -37,6 +37,11 @@ MXL_CONTAINER = "META-INF/container.xml"
 # A real container.xml is a few hundred bytes. The cap stops a small,
 # highly compressed container from inflating to gigabytes while it is parsed.
 MAX_MXL_CONTAINER_BYTES = 64 * 1024
+# MusicXML names its root element within the first few hundred bytes, after
+# the XML declaration and DOCTYPE. Reading no more than this bounds the work
+# for a file that starts with a huge run of comments or whitespace, which
+# matters most for a compressed score that would otherwise be inflated whole.
+MAX_XML_HEAD_BYTES = 1024 * 1024
 ZIP_ENCRYPTED_FLAG = 0x1
 
 
@@ -89,10 +94,12 @@ def _parse_events(source: IO[bytes]) -> etree.iterparse:
 def _xml_root(source: IO[bytes]) -> str | None:
     """Return the local name of the root element, or None if not XML.
 
-    Only the start of the document is parsed, so a large file costs little.
+    Only the first MAX_XML_HEAD_BYTES are read; a document whose root
+    element starts later is treated as not XML.
     """
+    head = io.BytesIO(source.read(MAX_XML_HEAD_BYTES))
     try:
-        for _event, element in _parse_events(source):
+        for _event, element in _parse_events(head):
             return etree.QName(element).localname
     except etree.XMLSyntaxError:
         return None
@@ -134,7 +141,7 @@ def _is_compressed_musicxml(content: bytes) -> bool:
             rootfile = _mxl_rootfile(archive)
             if rootfile is None or not _readable_member(archive, rootfile):
                 return False
-            # The score is streamed, so only its first bytes are inflated.
+            # Only the first MAX_XML_HEAD_BYTES of the score are inflated.
             with archive.open(rootfile) as score:
                 return _xml_root(score) in MUSICXML_ROOTS
     except (
