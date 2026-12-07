@@ -25,6 +25,10 @@ from app.dependencies import require_auth
 from app.services.auth import decode_token
 from app.services.song_audio import MAX_AUDIO_BYTES, MAX_AUDIO_LABEL
 from app.services.song_tabs import MAX_TAB_BYTES, MAX_TAB_LABEL
+from app.services.tab_collection import (
+    MAX_COLLECTION_UPLOAD_BYTES,
+    MAX_COLLECTION_UPLOAD_LABEL,
+)
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -48,9 +52,11 @@ app = FastAPI(
 
 # Uploads checked before FastAPI parses the multipart body, keyed by the last
 # path segment of POST /api/songs/{id}/<segment>: (byte limit, limit label).
+# "guitar-pro" is the collection import, POST /api/songs/import/guitar-pro.
 UPLOAD_LIMITS = {
     "tabs": (MAX_TAB_BYTES, MAX_TAB_LABEL),
     "audio": (MAX_AUDIO_BYTES, MAX_AUDIO_LABEL),
+    "guitar-pro": (MAX_COLLECTION_UPLOAD_BYTES, MAX_COLLECTION_UPLOAD_LABEL),
 }
 
 

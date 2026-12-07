@@ -1,10 +1,11 @@
 """Song import from a URL, a ChordPro bundle or uploaded files."""
 
 import hashlib
+import uuid
 from datetime import datetime, timezone
 
 from app.database import get_db
-from app.models.song import Song, SongSource, SongVersion
+from app.models.song import Song, SongSource, SongTab, SongVersion
 from app.schemas.song import SongOut
 from app.services.batch_import import (
     MAX_UPLOAD_BYTES,
@@ -16,6 +17,18 @@ from app.services.batch_import import (
 )
 from app.services.converters import chordpro_body, parse_bulk_chordpro
 from app.services.scraper import SongImportError, detect_source, import_from_url
+from app.services.song_tabs import build_tab
+from app.services.tab_collection import (
+    MATCHED,
+    MAX_COLLECTION_UPLOAD_BYTES,
+    MAX_COLLECTION_UPLOAD_LABEL,
+    NEW,
+    TabEntry,
+    collect_uploads,
+    library_matches,
+    plan,
+    read_entries,
+)
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy import select
@@ -190,4 +203,130 @@ async def import_files(
         await db.flush()
         await db.refresh(song)
         imported.append(SongOut.model_validate(song))
+    return {"imported": imported, "skipped": skipped}
+
+
+def _read_tab_entries(files: list[UploadFile]) -> list[TabEntry]:
+    received = sum(file.size or 0 for file in files)
+    if received > MAX_COLLECTION_UPLOAD_BYTES:
+        raise BatchImportError(
+            f"The upload is too large (max {MAX_COLLECTION_UPLOAD_LABEL})."
+        )
+    uploads = collect_uploads([(file.filename or "tab", file.file) for file in files])
+    return read_entries(uploads)
+
+
+async def _song_with_version(db: AsyncSession, entry: TabEntry) -> Song:
+    song = Song(
+        title=entry.title,
+        artist=entry.artist,
+        capo=0,
+        key=None,
+        body="",
+        metadata_={"imported_from": entry.filename},
+    )
+    db.add(song)
+    await db.flush()
+    db.add(
+        SongVersion(
+            song_id=song.id,
+            version=1,
+            title=song.title,
+            artist=song.artist,
+            capo=song.capo,
+            key=song.key,
+            body=song.body,
+        )
+    )
+    return song
+
+
+@router.post("/import/guitar-pro")
+async def import_guitar_pro(
+    response: Response,
+    files: list[UploadFile] = File(...),
+    dry_run: bool = Query(True),
+    selected: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Preview (default) or import a Guitar Pro collection, one song per file.
+
+    Each file attaches to the library song with the same title and artist,
+    or creates a new song with no lyrics. The dry run reports every file as
+    new, matched, duplicate (already attached), unreadable or rejected, and
+    saves nothing. The import plans only the selected files, so a file that
+    shares a song with an unselected one still gets that song.
+    """
+    try:
+        entries = await run_in_threadpool(_read_tab_entries, files)
+        chosen = parse_selection(selected, len(entries))
+    except BatchImportError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
+    if not dry_run:
+        entries = [entry for entry in entries if entry.index in chosen]
+
+    songs = await db.execute(
+        select(Song.id, Song.title, Song.artist).order_by(
+            Song.created_at.asc(), Song.id.asc()
+        )
+    )
+    matches = library_matches(entries, songs.all())
+    song_ids = sorted(set(matches.values()))
+    if not dry_run and song_ids:
+        # Lock the matched songs like a single tab upload does, so tab counts
+        # and defaults stay consistent; a song deleted meanwhile is dropped.
+        locked = await db.execute(
+            select(Song.id).where(Song.id.in_(song_ids)).with_for_update()
+        )
+        kept = set(locked.scalars().all())
+        matches = {key: song_id for key, song_id in matches.items() if song_id in kept}
+        song_ids = sorted(kept)
+    library_tabs: dict[uuid.UUID, set[str]] = {song_id: set() for song_id in song_ids}
+    if song_ids:
+        tabs = await db.execute(
+            select(SongTab.song_id, SongTab.checksum).where(
+                SongTab.song_id.in_(song_ids)
+            )
+        )
+        for song_id, checksum in tabs.all():
+            library_tabs[song_id].add(checksum)
+    plan(entries, matches, library_tabs)
+
+    if dry_run:
+        return {"entries": [entry.preview() for entry in entries]}
+
+    response.status_code = status.HTTP_201_CREATED
+    imported = []
+    skipped = []
+    created: dict[int, Song] = {}
+    for entry in entries:
+        if entry.status not in (NEW, MATCHED):
+            reason = entry.error or "This file is already attached to the song."
+            skipped.append({"index": entry.index, "reason": reason})
+            continue
+        if entry.status == NEW:
+            song = await _song_with_version(db, entry)
+            created[entry.index] = song
+            song_id = song.id
+        elif entry.song_id is not None:
+            song_id = entry.song_id
+        else:
+            song_id = created[entry.same_as].id
+        tab_count = len(library_tabs.setdefault(song_id, set()))
+        db.add(
+            build_tab(song_id, entry.filename, entry.data, is_default=tab_count == 0)
+        )
+        library_tabs[song_id].add(entry.checksum)
+        await db.flush()
+        imported.append(
+            {
+                "index": entry.index,
+                "song_id": str(song_id),
+                "title": entry.title,
+                "artist": entry.artist,
+                "new_song": entry.status == NEW,
+            }
+        )
     return {"imported": imported, "skipped": skipped}
