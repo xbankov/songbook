@@ -388,7 +388,116 @@ new_human_comments() {
     gh api --paginate "repos/{owner}/{repo}/pulls/$n/comments" -q '.[] | select((.author_association | test("OWNER|MEMBER|COLLABORATOR"))) | {at: .created_at, who: .user.login, body: .body, where: "\(.path):\(.line // .original_line)"}'
     gh api --paginate "repos/{owner}/{repo}/pulls/$n/reviews" -q '.[] | select(.body != "" and (.author_association | test("OWNER|MEMBER|COLLABORATOR"))) | {at: .submitted_at, who: .user.login, body: .body, where: "review"}'
   } 2>/dev/null | jq -sc --arg since "$since" --arg mark "$MARK" \
-    'map(select(.at > $since and (.body | contains($mark) | not) and (.who | test("\\[bot\\]$") | not)))'
+    'map(select(.at > $since and (.body | contains($mark) | not) and (.who | test("\\[bot\\]$") | not)
+      and (.body | test("^\\s*/agent\\s+(review\\b.*|[A-Za-z-]+\\s*)$"; "is") | not)))'
+}
+
+# ------------------------------------------------------- comment commands
+
+# Maintainers steer the loop with a comment whose first line is
+# "/agent <command>" (docs/agent-loop.md). Only the command word is read: the
+# rest of the comment never reaches the shell or a command line, and comments
+# by anyone without write access are ignored.
+COMMAND_HELP='Commands: `/agent review` (on a PR: review its latest commit again), `/agent retry` (on a stuck PR or a blocked or skipped issue: try again). Anything else you write in the comment is read as instructions by the next session.'
+
+reply() { # reply <issue-or-pr> <text>
+  gh issue comment "$1" --body "$MARK:command -->
+$2" >/dev/null || log "could not reply on #$1"
+}
+
+has_label() { jq -e --arg l "$2" '.labels | index($l) != null' <<<"$1" >/dev/null; }
+
+# retry_issue_branches <issue>: renames the loop's local branches for the
+# issue. A local fix/<n>-* or feat/<n>-* branch marks the issue as taken, and
+# a failed attempt leaves one behind. Renaming keeps that work but frees the
+# issue. Branches that exist on GitHub are left alone.
+retry_issue_branches() {
+  local n="$1" b kept=""
+  while read -r b; do
+    [[ -n "$b" ]] || continue
+    if git -C "$REPO" ls-remote --exit-code --heads origin "$b" >/dev/null 2>&1; then
+      kept+=" \`$b\`"
+    elif ! git -C "$REPO" branch -m "$b" "agent-old/$b-$(date +%s)"; then
+      kept+=" \`$b\`"
+    fi
+  done < <(git -C "$REPO" for-each-ref --format='%(refname:short)' "refs/heads/fix/$n-*" "refs/heads/feat/$n-*")
+  echo "$kept"
+}
+
+run_command() { # run_command <issue-or-pr> <command> <author>
+  local n="$1" cmd="$2" who="$3" info head kept
+  if ! info="$(gh api "repos/{owner}/{repo}/issues/$n" -q '{pr: (.pull_request != null), state, labels: [.labels[].name]}')"; then
+    log "command /agent $cmd on #$n: could not read the item"
+    return 1
+  fi
+  event command "$who: /agent $cmd on #$n"
+  if [[ "$(jq -r .state <<<"$info")" != open ]]; then
+    reply "$n" "This is closed, so the agent loop will not work on it."
+    return 0
+  fi
+  if has_label "$info" agent:skip; then
+    reply "$n" "This is labelled \`agent:skip\`. Remove the label first, then repeat the command."
+    return 0
+  fi
+  case "$cmd:$(jq -r .pr <<<"$info")" in
+    review:true)
+      if ! has_label "$info" agent && [[ "$(trusted_author "$n")" != yes ]]; then
+        reply "$n" "The loop only reviews PRs by people with write access."
+        return 0
+      fi
+      head="$(gh pr view "$n" --json headRefOid -q .headRefOid)" || return 1
+      pr_set "$n" force_review "$head"
+      reply "$n" "Will review commit \`${head:0:7}\` again once CI is green." ;;
+    retry:true)
+      has_label "$info" agent || { reply "$n" "The loop only fixes its own PRs (label \`agent\`)."; return 0; }
+      has_label "$info" agent:stuck && { gh pr edit "$n" --remove-label agent:stuck >/dev/null || return 1; }
+      pr_set "$n" fix_rounds ""
+      pr_set "$n" polish ""
+      pr_set "$n" polished ""
+      reply "$n" "Back in the queue with a fresh fix-round budget. New comments here are passed to the next fix session." ;;
+    retry:false)
+      has_label "$info" agent:blocked && { gh issue edit "$n" --remove-label agent:blocked >/dev/null || return 1; }
+      sed -i "/^$n\$/d" "$STATE/skip-issues" "$STATE/failed-issues" 2>/dev/null
+      kept="$(retry_issue_branches "$n")"
+      if [[ -n "$kept" ]]; then
+        reply "$n" "Unblocked, but these branches still mark the issue as taken:$kept. Close their PR or delete them to let the loop start over."
+      else
+        reply "$n" "Back in the queue. The loop starts it when it is next in a work order, and reads the comments here as instructions."
+      fi ;;
+    review:false)
+      reply "$n" "\`/agent review\` works on pull requests only. $COMMAND_HELP" ;;
+    *)
+      reply "$n" "Unknown command \`/agent $cmd\`. $COMMAND_HELP" ;;
+  esac
+}
+
+# process_commands: runs commands from comments posted since the last check.
+# The first run only records the time, so old comments are never replayed.
+process_commands() {
+  local since_f="$STATE/commands-since" seen_f="$STATE/commands-seen" now since lines id n cmd who
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [[ ! -s "$since_f" ]]; then
+    echo "$now" > "$since_f"
+    return 0
+  fi
+  since="$(cat "$since_f")"
+  touch "$seen_f"
+  if ! lines="$(gh api --paginate "repos/{owner}/{repo}/issues/comments?since=$since&per_page=100" -q '
+      .[] | select((.author_association | test("^(OWNER|MEMBER|COLLABORATOR)$"))
+                   and (.user.login | test("\\[bot\\]$") | not))
+      | (.body | capture("^\\s*/agent[ \\t]+(?<cmd>[a-z-]{1,20})"; "i") | .cmd | ascii_downcase) as $cmd
+      | "\(.id) \(.issue_url | split("/") | last) \($cmd) \(.user.login)"')"; then
+    log "could not read new comments; checking for commands again next tick"
+    return 1
+  fi
+  while read -r id n cmd who; do
+    [[ "$id" =~ ^[0-9]+$ && "$n" =~ ^[0-9]+$ ]] || continue
+    grep -qx "$id" "$seen_f" && continue
+    echo "$id" >> "$seen_f"
+    run_command "$n" "$cmd" "$who"
+  done <<<"$lines"
+  echo "$now" > "$since_f"
+  tail -n 500 "$seen_f" > "$seen_f.tmp" && mv "$seen_f.tmp" "$seen_f"
 }
 
 # ci_failures <sha>: Markdown for the fix session, one section per failing
@@ -442,6 +551,7 @@ job_review() { # job_review <pr-json>
   out="$(jq -c 'if any(.findings[]; .severity != "nit") then .verdict = "fail" else . end' <<<"$out")"
   echo "$out" > "$STATE/pr-$n-review.json"
   [[ "$agent" == "true" ]] && pr_set "$n" rereview ""
+  pr_set "$n" force_review ""
   local verdict body url
   verdict="$(jq -r .verdict <<<"$out")"
   body="$(jq -r --arg sha "$sha" --arg mark "$MARK" '
@@ -635,6 +745,7 @@ decide() {
       [[ "$ci" == "FAILURE" ]] && reasons+="ci,"
       [[ "$(pr_get "$n" pending)" == "validation" ]] && reasons+="validation,"
       rev="$(review_state "$(jq -r .headRefOid <<<"$pj")")"
+      [[ "$(pr_get "$n" force_review)" == "$(jq -r .headRefOid <<<"$pj")" ]] && rev="none"  # /agent review
       [[ "$rev" == "pending" && "$(pr_get "$n" polish)" == "$(jq -r .headRefOid <<<"$pj")" ]] && reasons+="polish,"
       if [[ "$rev" == "failure" ]]; then
         if [[ "$(pr_get "$n" rereview)" == "$(jq -r .headRefOid <<<"$pj")" ]]; then
@@ -652,7 +763,8 @@ decide() {
       [[ "$ci" == "SUCCESS" && "$rev" == "none" && -z "$review_candidate" ]] && review_candidate="$n"
     elif [[ "$REVIEW_HUMAN_PRS" == "1" && -z "$review_candidate" && "$ci" == "SUCCESS" && "$(trusted_author "$n")" == yes &&
             "$(jq -r .isDraft <<<"$pj")" == "false" ]]; then
-      [[ "$(review_state "$(jq -r .headRefOid <<<"$pj")")" == "none" ]] && review_candidate="$n"
+      [[ "$(review_state "$(jq -r .headRefOid <<<"$pj")")" == "none" ||
+         "$(pr_get "$n" force_review)" == "$(jq -r .headRefOid <<<"$pj")" ]] && review_candidate="$n"
     fi
   done
   if [[ -n "$review_candidate" ]]; then
@@ -676,6 +788,7 @@ tick() { # returns 0 after doing work, 1 when idle
     return 1
   fi
   worktree_setup || { log "worktree setup failed"; return 1; }
+  process_commands
   local d job arg
   d="$(decide)"
   read -r job arg _ <<<"$d"
