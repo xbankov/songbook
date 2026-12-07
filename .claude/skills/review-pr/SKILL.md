@@ -30,7 +30,9 @@ change as it is.
    downgrades; nothing can delete or corrupt the library.
 4. **Security:** routes require auth unless public by design; input
    validated; no SSRF from user URLs, path traversal from uploads/zips,
-   `v-html` with untrusted content, secrets in code or logs.
+   `v-html` with untrusted content. A secret in the diff, a commit message,
+   a log line or an error message is a `blocker`; never quote the secret in
+   the finding, name only where it is.
 5. **Tests:** behaviour covered, UI behaviour has a Playwright test, no test
    weakened or deleted, tests would fail without the fix.
 6. **Engineering standards** (AGENTS.md): one concern per commit, commit
