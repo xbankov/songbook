@@ -1,0 +1,10 @@
+# Dockerfile lint settings (hadolint). Every finding fails, style and info
+# included. Ignore a rule only with a comment that gives the reason.
+failure-threshold: style
+trustedRegistries:
+  - docker.io
+ignored:
+  # Pin apt package versions: Debian and the PostgreSQL apt repository drop
+  # old package versions from their mirrors, so pinned versions break the
+  # build. The pinned base image digest keeps the starting point fixed.
+  - DL3008
