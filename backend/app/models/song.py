@@ -108,7 +108,7 @@ class SongVersion(Base):
 
 
 class SongTab(Base):
-    """A Guitar Pro file attached to a song (#182)."""
+    """A Guitar Pro or MusicXML score file attached to a song (#182)."""
 
     __tablename__ = "song_tabs"
 

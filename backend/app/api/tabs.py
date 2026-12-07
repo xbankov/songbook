@@ -1,4 +1,4 @@
-"""Per-song Guitar Pro tabs (#182)."""
+"""Per-song scores and tabs: Guitar Pro and MusicXML files (#182)."""
 
 import os
 import uuid
@@ -12,8 +12,11 @@ from app.services.song_tabs import (
     MAX_TAB_BYTES,
     MAX_TAB_LABEL,
     MAX_TABS_PER_SONG,
+    UNSUPPORTED_TAB_MESSAGE,
+    InvalidScoreFile,
+    check_tab_content,
     tab_checksum,
-    tab_extension,
+    tab_format,
 )
 from fastapi import (
     APIRouter,
@@ -100,11 +103,10 @@ async def upload_tab(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The file name is too long.",
         )
-    extension = tab_extension(original_name)
-    if extension is None:
+    file_format = tab_format(original_name)
+    if file_format is None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).",
+            status_code=status.HTTP_400_BAD_REQUEST, detail=UNSUPPORTED_TAB_MESSAGE
         )
 
     content = await file.read(MAX_TAB_BYTES + 1)
@@ -117,6 +119,12 @@ async def upload_tab(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
         )
+    try:
+        check_tab_content(file_format, content)
+    except InvalidScoreFile as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
+        ) from error
 
     checksum = tab_checksum(content)
     existing = await db.execute(
@@ -140,7 +148,7 @@ async def upload_tab(
         id=uuid.uuid4(),
         song_id=song_id,
         filename=original_name,
-        format=extension.lstrip("."),
+        format=file_format,
         size=len(content),
         checksum=checksum,
         content=content,
