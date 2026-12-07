@@ -48,19 +48,21 @@ run() {
   "$@"
 }
 
-# Lints the Dockerfiles with the settings in .hadolint.yaml. Uses hadolint
-# from PATH, otherwise its Docker image; fails when neither is available so
-# the step is never skipped silently.
+# Lints the Dockerfiles with the settings in .hadolint.yaml. Prefers the
+# pinned Docker image, so local runs, pre-commit and CI use the same hadolint
+# version; hadolint from PATH is only a fallback for machines without Docker.
+# Fails when neither is available so the step is never skipped silently.
 lint_dockerfiles() {
   local files=(backend/Dockerfile frontend/Dockerfile)
-  if command -v hadolint >/dev/null; then
-    run hadolint -c .hadolint.yaml "${files[@]}"
-  elif command -v docker >/dev/null; then
+  if command -v docker >/dev/null; then
     run docker run --rm -v "$PWD:/repo:ro" -w /repo "$HADOLINT_IMAGE" \
       hadolint -c .hadolint.yaml "${files[@]}"
+  elif command -v hadolint >/dev/null; then
+    echo "validate: Docker not found; using $(hadolint --version), which may differ from $HADOLINT_IMAGE." >&2
+    run hadolint -c .hadolint.yaml "${files[@]}"
   else
-    echo "validate: hadolint not found. Install it (https://github.com/hadolint/hadolint#install)" >&2
-    echo "validate: or install Docker to run $HADOLINT_IMAGE." >&2
+    echo "validate: Docker not found. Install Docker to run $HADOLINT_IMAGE," >&2
+    echo "validate: or install hadolint (https://github.com/hadolint/hadolint#install)." >&2
     exit 1
   fi
 }
