@@ -71,6 +71,31 @@ test.describe('Guitar Pro collection import', () => {
     await expect(rows).toHaveCount(0)
   })
 
+  test('lists rejected files in the summary', async ({ page }) => {
+    await mockApi(page)
+    const rejected = {
+      index: 5,
+      filename: 'riff-21.gp5',
+      title: song.title,
+      artist: song.artist,
+      status: 'rejected',
+      song_id: song.id,
+      same_as: null,
+      error: 'A song can have at most 20 tabs.',
+    }
+    await page.route('**/api/songs/import/guitar-pro?*', (route) =>
+      route.fulfill({ json: { entries: [...entries, rejected] } }),
+    )
+
+    await page.goto('/songs')
+    await page.getByRole('button', { name: 'Bulk', exact: true }).click()
+    await page.locator('.gp-file-input').setInputFiles('e2e/fixtures/open-string-study.gp')
+
+    await expect(page.locator('.gp-summary')).toHaveText(
+      '1 new, 2 matched, 1 duplicate, 1 unreadable, 1 rejected',
+    )
+  })
+
   test('shows why an upload was refused', async ({ page }) => {
     await mockApi(page)
     await page.route('**/api/songs/import/guitar-pro?*', (route) =>

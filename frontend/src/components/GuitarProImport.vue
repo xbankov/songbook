@@ -131,8 +131,10 @@ async function doImport() {
     <div v-if="entries.length" class="gp-preview">
       <p class="gp-summary">
         {{ counts.new }} new, {{ counts.matched }} matched,
-        {{ counts.duplicate }} duplicate, {{ counts.unreadable }} unreadable
-        <template v-if="counts.rejected">, {{ counts.rejected }} rejected</template>
+        {{ counts.duplicate }} duplicate, {{ counts.unreadable }} unreadable<template
+          v-if="counts.rejected"
+          >, {{ counts.rejected }} rejected</template
+        >
       </p>
       <table class="gp-table">
         <thead>
