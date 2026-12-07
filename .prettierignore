@@ -1,0 +1,33 @@
+# Prettier formats the frontend and the repo's YAML, JSON and Markdown.
+# Python belongs to black and isort. The paths below are data, generated
+# output, or templates that Prettier would break.
+
+# Dependencies, build output and test reports
+node_modules/
+.venv/
+frontend/package-lock.json
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
+frontend/playwright/.cache/
+
+# Copied from alphaTab at build time (git-ignored)
+frontend/public/font/
+frontend/public/soundfont/
+
+# Test data: scores, text and saved web pages
+frontend/e2e/fixtures/
+backend/app/tests/fixtures/
+
+# Jinja templates for the PDFs
+backend/app/templates/
+
+# Local data and settings
+data/
+.claude/settings.local.json
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
