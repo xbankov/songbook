@@ -34,6 +34,9 @@ UNSUPPORTED_TAB_MESSAGE = (
 
 MUSICXML_ROOTS = frozenset({"score-partwise", "score-timewise"})
 MXL_CONTAINER = "META-INF/container.xml"
+# A real container.xml is a few hundred bytes. The cap stops a small,
+# highly compressed container from inflating to gigabytes while it is parsed.
+MAX_MXL_CONTAINER_BYTES = 64 * 1024
 ZIP_ENCRYPTED_FLAG = 0x1
 
 
@@ -123,6 +126,10 @@ def _is_compressed_musicxml(content: bytes) -> bool:
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             if not _readable_member(archive, MXL_CONTAINER):
+                return False
+            # zipfile never returns more than the declared size of a member,
+            # so checking that size bounds what gets inflated.
+            if archive.getinfo(MXL_CONTAINER).file_size > MAX_MXL_CONTAINER_BYTES:
                 return False
             rootfile = _mxl_rootfile(archive)
             if rootfile is None or not _readable_member(archive, rootfile):

@@ -12,6 +12,7 @@ from app.api.tabs import upload_tab
 from app.database import get_db
 from app.main import MAX_TAB_BYTES, app, upload_is_too_large
 from app.models.song import Song, SongTab
+from app.services import song_tabs
 from app.services.auth import create_access_token
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -288,6 +289,20 @@ def test_upload_rejects_xml_that_is_not_musicxml(filename, content):
     ],
 )
 def test_upload_rejects_an_mxl_that_is_not_compressed_musicxml(content):
+    db, response = _upload("score.mxl", content)
+
+    assert response.status_code == 400
+    assert "not a compressed MusicXML score" in response.json()["detail"]
+    assert db.added == []
+
+
+def test_upload_rejects_an_mxl_with_an_oversized_container():
+    # Whitespace compresses to almost nothing, so this is a small upload
+    # whose container would inflate far past the cap.
+    container = CONTAINER + b" " * (song_tabs.MAX_MXL_CONTAINER_BYTES + 1)
+    content = _mxl({"META-INF/container.xml": container, "score.musicxml": MUSICXML})
+    assert len(content) < 10 * 1024
+
     db, response = _upload("score.mxl", content)
 
     assert response.status_code == 400
