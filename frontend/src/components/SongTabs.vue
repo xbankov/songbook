@@ -165,19 +165,19 @@ async function download(tab: SongTab) {
   <section class="tabs-section" aria-labelledby="tabs-title">
     <div class="tabs-heading">
       <div>
-        <h2 id="tabs-title">Guitar Pro tabs</h2>
+        <h2 id="tabs-title">Scores and tabs</h2>
         <p>
           Attach a Guitar Pro (GP3–GP8) or MusicXML file to {{ songTitle || 'this song' }} and play it with the bundled
           soundfont.
         </p>
       </div>
       <label class="btn-secondary upload-label">
-        {{ uploading ? 'Uploading…' : 'Add tab' }}
+        {{ uploading ? 'Uploading…' : 'Add file' }}
         <input
           class="file-input"
           type="file"
           :accept="SCORE_ACCEPT"
-          aria-label="Add Guitar Pro tab"
+          aria-label="Add score or tab"
           :disabled="uploading"
           @change="onFileChange"
         />
@@ -189,7 +189,7 @@ async function download(tab: SongTab) {
 
     <p v-if="loading" class="tab-status" role="status">Loading tabs…</p>
     <p v-else-if="!tabs.length" class="tab-status">
-      No tabs yet. Add a Guitar Pro file to practise the exact part.
+      No scores or tabs yet. Add a Guitar Pro or MusicXML file to practise the exact part.
     </p>
 
     <ul v-else class="tab-list">

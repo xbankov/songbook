@@ -151,8 +151,8 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
     <section class="tool-card" aria-labelledby="tab-player-title">
       <div class="tool-heading">
         <div>
-          <h2 id="tab-player-title">Guitar Pro tab player</h2>
-          <p>Open a GP3–GP8 file, pick a track, and play it. Multi-track files start with every track unmuted and a mixer.</p>
+          <h2 id="tab-player-title">Score and tab player</h2>
+          <p>Open a Guitar Pro (GP3–GP8) or MusicXML file, pick a track, and play it. Multi-track files start with every track unmuted and a mixer.</p>
         </div>
         <span class="tool-badge">Local only</span>
       </div>
@@ -160,7 +160,7 @@ const beatOptions = Array.from({ length: MAX_BEATS - MIN_BEATS + 1 }, (_, index)
         Renders notation and tablature with alphaTab and a bundled general-MIDI soundfont. The
         file is not uploaded.
       </p>
-      <router-link class="btn-primary tool-link" to="/tools/tab-player">Open tab player</router-link>
+      <router-link class="btn-primary tool-link" to="/tools/tab-player">Open score and tab player</router-link>
     </section>
 
     <CircleOfFifths />
