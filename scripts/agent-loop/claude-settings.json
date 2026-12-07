@@ -12,7 +12,10 @@
       "Bash(gh secret:*)", "Bash(gh variable:*)", "Bash(gh auth:*)",
       "Bash(gh api:*)",
       "Bash(docker:*)", "Bash(sudo:*)", "Bash(systemctl:*)", "Bash(crontab:*)",
-      "Bash(npm publish:*)", "Bash(npm install -g:*)"
+      "Bash(npm publish:*)", "Bash(npm install -g:*)",
+      "Bash(env)", "Bash(env:*)", "Bash(printenv:*)", "Bash(set)",
+      "Read(**/.env)", "Read(**/config.env)", "Read(~/.config/gh/**)",
+      "Read(~/.claude/.credentials.json)", "Read(~/.ssh/**)", "Read(~/.git-credentials)"
     ]
   }
 }
