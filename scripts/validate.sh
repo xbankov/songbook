@@ -12,7 +12,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 [[ -d .venv/bin ]] && export PATH="$PWD/.venv/bin:$PATH"
 
-# Keep in step with the hadolint version in .pre-commit-config.yaml.
+# CI lints with this image through the docker step. Keep it in step with the
+# hadolint version in .pre-commit-config.yaml.
 HADOLINT_IMAGE="hadolint/hadolint:v2.16.1"
 
 steps=()
@@ -28,7 +29,7 @@ if [[ "${1:-}" == "--changed" ]]; then
     # Repo text files only need the Prettier check in the frontend step.
     steps+=(frontend)
   fi
-  if grep -qE '(^|/)Dockerfile$|^\.hadolint\.yaml$' <<<"$changed"; then
+  if grep -qE '(^|/)Dockerfile$|^\.hadolint\.yaml$|^scripts/validate\.sh$' <<<"$changed"; then
     steps+=(docker)
   fi
 elif (( $# )); then

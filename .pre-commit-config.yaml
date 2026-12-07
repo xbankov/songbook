@@ -25,7 +25,8 @@ repos:
 
   # Settings in .hadolint.yaml. A local hook, because the upstream
   # hadolint-docker hook runs the untagged image, so its rev does not pin the
-  # hadolint version. Keep the tag equal to the image in scripts/validate.sh.
+  # hadolint version. Keep the tag equal to the image in scripts/validate.sh,
+  # which CI also uses.
   - repo: local
     hooks:
       - id: hadolint

@@ -69,6 +69,7 @@ jobs:
               - 'docker-compose.tls.yml'
               - 'deploy/**'
               - '.hadolint.yaml'
+              - 'scripts/validate.sh'
               - '.github/workflows/system.yaml'
             tests:
               - 'tests/**'
@@ -232,21 +233,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # failure-threshold is repeated because the action always sets its own
-      # default (info) in the environment, which overrides the config file.
-      - name: Lint backend Dockerfile with hadolint
-        uses: hadolint/hadolint-action@v3.5.0
-        with:
-          dockerfile: backend/Dockerfile
-          config: .hadolint.yaml
-          failure-threshold: style
-
-      - name: Lint frontend Dockerfile with hadolint
-        uses: hadolint/hadolint-action@v3.5.0
-        with:
-          dockerfile: frontend/Dockerfile
-          config: .hadolint.yaml
-          failure-threshold: style
+      # Runs the pinned hadolint image from scripts/validate.sh, so CI and
+      # local runs use the same hadolint version.
+      - name: Lint Dockerfiles with hadolint
+        run: scripts/validate.sh docker
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
