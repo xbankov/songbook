@@ -35,18 +35,20 @@ for background jobs, Vue 3 + TypeScript (Vite) frontend, Docker Compose.
 Run `scripts/validate.sh` before every commit you hand over. It runs what CI
 runs and must exit 0:
 
-| Step                                 | Command                                                          |
-| ------------------------------------ | ---------------------------------------------------------------- |
-| Python format                        | `isort --check-only backend/app` and `black --check backend/app` |
-| Backend tests                        | `pytest -q backend/app/tests`                                    |
-| Frontend and repo text format        | `npm run format:check --prefix frontend`                         |
-| Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                            |
-| Frontend build (includes type check) | `npm run build --prefix frontend`                                |
-| End-to-end                           | `cd frontend && CI=1 npm run test:e2e`                           |
+| Step                                 | Command                                                             |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Python format                        | `isort --check-only backend/app` and `black --check backend/app`    |
+| Backend tests                        | `pytest -q backend/app/tests`                                       |
+| Frontend and repo text format        | `npm run format:check --prefix frontend`                            |
+| Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                               |
+| Frontend build (includes type check) | `npm run build --prefix frontend`                                   |
+| End-to-end                           | `cd frontend && CI=1 npm run test:e2e`                              |
+| Dockerfile lint (hadolint)           | `hadolint -c .hadolint.yaml backend/Dockerfile frontend/Dockerfile` |
 
 `scripts/validate.sh --changed` runs only the steps affected by the diff
-against `origin/main`, like CI. `CI=1` keeps Playwright from reusing a dev
-server already running on port 5173. Set `MIGRATION_TEST_DATABASE_URL` to a
+against `origin/main`, like CI. The Dockerfile lint uses `hadolint` from
+`PATH`, otherwise its Docker image, and fails if neither is installed. `CI=1`
+keeps Playwright from reusing a dev server already running on port 5173. Set `MIGRATION_TEST_DATABASE_URL` to a
 throwaway Postgres to also run the migration tests locally. CI additionally
 builds the Docker images and runs the Compose smoke test.
 
