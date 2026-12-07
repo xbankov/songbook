@@ -156,6 +156,22 @@ def test_a_gpx_back_reference_before_the_start_is_rejected():
         read_info(data, ".gpx")
 
 
+def test_a_gpx_of_empty_literals_is_rejected():
+    # Zero bits read as literals of size 0, which add nothing.
+    data = b"BCFZ" + struct.pack("<i", 1) + bytes(1000)
+
+    with pytest.raises(GuitarProError, match="damaged"):
+        read_info(data, ".gpx")
+
+
+def test_a_gpx_empty_back_reference_is_rejected():
+    # A literal of one byte, then flag 1, word size 1, offset 1, size 0.
+    data = b"BCFZ" + struct.pack("<i", 10) + bytes([0b01000000, 0b10110001, 0b10000000])
+
+    with pytest.raises(GuitarProError, match="damaged"):
+        read_info(data, ".gpx")
+
+
 def test_a_gpx_sector_outside_the_file_is_rejected():
     image = bytearray(bcfs_image({"score.gpif": score_xml("Song", "Band")}))
     struct.pack_into("<i", image, 0x1000 + 0x94, 99)
