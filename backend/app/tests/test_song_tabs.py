@@ -312,9 +312,14 @@ def test_upload_rejects_an_mxl_with_an_oversized_container():
 
 @pytest.mark.parametrize("filename", ["padded.musicxml", "padded.mxl"])
 def test_upload_rejects_a_score_whose_root_starts_past_the_read_limit(filename):
-    # Whitespace compresses to almost nothing, so the .mxl is a small upload
-    # whose score would inflate far past the limit.
-    score = b" " * (song_tabs.MAX_XML_HEAD_BYTES + 1) + MUSICXML
+    # The padding is a comment after the XML declaration, so the whole score
+    # is valid MusicXML and only the read limit makes it fail. Whitespace
+    # compresses to almost nothing, so the .mxl is a small upload whose score
+    # would inflate far past the limit.
+    padding = b"<!--" + b" " * song_tabs.MAX_XML_HEAD_BYTES + b"-->\n"
+    score = MUSICXML.replace(b"<score-partwise", padding + b"<score-partwise", 1)
+    _event, root = next(song_tabs._parse_events(io.BytesIO(score)))
+    assert root.tag == "score-partwise"
     if filename.endswith(".mxl"):
         content = _mxl({"META-INF/container.xml": CONTAINER, "score.musicxml": score})
         assert len(content) < 10 * 1024
