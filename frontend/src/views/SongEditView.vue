@@ -145,7 +145,7 @@ async function loadTabDraft(file: File) {
     return
   }
   if (
-    (title.value || body.value) &&
+    (title.value || artist.value || key.value || body.value) &&
     !window.confirm('Replace the title, artist, key and song text with the draft from this file?')
   ) {
     return
