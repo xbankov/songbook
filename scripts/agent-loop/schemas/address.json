@@ -16,6 +16,7 @@
       }
     },
     "summary": { "type": "string", "description": "One sentence" },
+    "pr_body": { "type": "string", "description": "Only when the PR description must change: the full new description in the AGENTS.md PR format" },
     "question": { "type": "string" }
   }
 }
