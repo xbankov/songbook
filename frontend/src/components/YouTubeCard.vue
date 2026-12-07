@@ -63,6 +63,13 @@ function onMenuKeydown(event: KeyboardEvent) {
     closeMenu(true)
     return
   }
+  // Let Tab move focus as usual, but do not leave the menu open behind it.
+  // A focusout check would also fire on browsers that do not focus buttons
+  // on click, and close the menu before the click lands.
+  if (event.key === 'Tab') {
+    closeMenu()
+    return
+  }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   event.preventDefault()
   const items = menuItems()
