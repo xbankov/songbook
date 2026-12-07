@@ -12,8 +12,7 @@ const song = ref<SongResponse | SongVersion | null>(null)
 const loading = ref(true)
 const error = ref('')
 const columns = ref<1 | 2>(route.query.columns === '2' ? 2 : 1)
-const hasExplicitColumns =
-  route.query.columns === '1' || route.query.columns === '2'
+const hasExplicitColumns = route.query.columns === '1' || route.query.columns === '2'
 let requestId = 0
 
 async function load(id: string) {

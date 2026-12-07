@@ -90,8 +90,7 @@ const {
   stop: stopScroll,
   changeSpeed,
 } = useAutoScroll(stage)
-const reduceMotion =
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 let wakeLock: { release: () => Promise<void> } | null = null
 let unmounted = false
 
@@ -102,10 +101,7 @@ async function loadSong(id: string) {
   // Never show the previous song's key evidence while the next one loads.
   setAnalysis(null)
   sources.value = []
-  await Promise.all([
-    store.fetchSong(id),
-    settingsStore.fetchSettings().catch(() => {}),
-  ])
+  await Promise.all([store.fetchSong(id), settingsStore.fetchSettings().catch(() => {})])
   if (request !== loadRequestId) return
   versions.value = []
   showHistory.value = false
@@ -116,7 +112,7 @@ async function loadSong(id: string) {
   keyPanelOpen.value = false
   activeLine.value = 0
   if (store.current?.id === id) {
-    hasAudio.value = !!(store.current.metadata?.audio_file)
+    hasAudio.value = !!store.current.metadata?.audio_file
     if (performance.value) void requestPerformanceFullscreen()
     try {
       const analysis = await analyzeSong(id)
@@ -143,9 +139,7 @@ function sourceLabel(source: SongSource): string {
 }
 
 function sourceHref(source: SongSource): string | null {
-  return source.source_url && /^https?:\/\//i.test(source.source_url)
-    ? source.source_url
-    : null
+  return source.source_url && /^https?:\/\//i.test(source.source_url) ? source.source_url : null
 }
 
 watch(
@@ -568,9 +562,11 @@ async function startRecording() {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     mediaRecorder = new MediaRecorder(stream)
     audioChunks = []
-    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data) }
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunks.push(e.data)
+    }
     mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop())
+      stream.getTracks().forEach((t) => t.stop())
       const blob = new Blob(audioChunks, { type: 'audio/webm' })
       const formData = new FormData()
       formData.append('file', blob, 'recording.webm')
@@ -633,12 +629,37 @@ const chords = computed(() => {
       :style="{ '--song-font-size': `${fontSize}rem` }"
     >
       <div class="play-toolbar" role="group" aria-label="Performance controls">
-        <button class="play-btn" title="Exit performance mode" aria-label="Exit performance mode" @click="exitPerformance()">✕</button>
-        <button class="play-btn" title="Previous line" aria-label="Previous line" @click="step(-1)">▲</button>
-        <button class="play-btn" title="Next line" aria-label="Next line" @click="step(1)">▼</button>
+        <button
+          class="play-btn"
+          title="Exit performance mode"
+          aria-label="Exit performance mode"
+          @click="exitPerformance()"
+        >
+          ✕
+        </button>
+        <button class="play-btn" title="Previous line" aria-label="Previous line" @click="step(-1)">
+          ▲
+        </button>
+        <button class="play-btn" title="Next line" aria-label="Next line" @click="step(1)">
+          ▼
+        </button>
         <span class="spacer" />
-        <button class="play-btn" title="Smaller text" aria-label="Smaller text" @click="changeFont(-0.1)">A−</button>
-        <button class="play-btn" title="Larger text" aria-label="Larger text" @click="changeFont(0.1)">A+</button>
+        <button
+          class="play-btn"
+          title="Smaller text"
+          aria-label="Smaller text"
+          @click="changeFont(-0.1)"
+        >
+          A−
+        </button>
+        <button
+          class="play-btn"
+          title="Larger text"
+          aria-label="Larger text"
+          @click="changeFont(0.1)"
+        >
+          A+
+        </button>
         <button
           :class="['play-btn', { active: autoScroll }]"
           title="Auto-scroll"
@@ -648,9 +669,13 @@ const chords = computed(() => {
           {{ autoScroll ? 'Stop' : 'Scroll' }}
         </button>
         <template v-if="autoScroll">
-          <button class="play-btn" title="Slower" aria-label="Slower" @click="changeSpeed(-0.1)">−</button>
+          <button class="play-btn" title="Slower" aria-label="Slower" @click="changeSpeed(-0.1)">
+            −
+          </button>
           <span class="speed">{{ scrollSpeed.toFixed(1) }}</span>
-          <button class="play-btn" title="Faster" aria-label="Faster" @click="changeSpeed(0.1)">+</button>
+          <button class="play-btn" title="Faster" aria-label="Faster" @click="changeSpeed(0.1)">
+            +
+          </button>
         </template>
       </div>
 
@@ -675,7 +700,9 @@ const chords = computed(() => {
       <AppNotice v-if="exportError" type="error" :message="exportError" />
 
       <div class="detail-actions">
-        <button @click="togglePerformance" class="btn-secondary" :aria-pressed="performance">Performance</button>
+        <button @click="togglePerformance" class="btn-secondary" :aria-pressed="performance">
+          Performance
+        </button>
         <router-link :to="`/songs/${song.id}/edit`" class="btn-secondary">Edit</router-link>
         <button @click="printSong" class="btn-secondary">PDF</button>
         <button @click="downloadChordPro" class="btn-secondary">ChordPro</button>
@@ -731,8 +758,12 @@ const chords = computed(() => {
           aria-controls="key-analysis"
           @click="toggleKeyPanel"
         >
-          <span>Suggested key: <strong>{{ suggestedKey }}</strong></span>
-          <span v-if="keyConfidence !== null" class="confidence">{{ keyConfidence }}% confidence</span>
+          <span
+            >Suggested key: <strong>{{ suggestedKey }}</strong></span
+          >
+          <span v-if="keyConfidence !== null" class="confidence"
+            >{{ keyConfidence }}% confidence</span
+          >
           <span class="key-details">{{ keyPanelOpen ? 'Hide details' : 'Details' }}</span>
         </button>
 
@@ -747,12 +778,10 @@ const chords = computed(() => {
         >
           <h2>{{ suggestedKey }} · {{ keyType || 'key' }} · {{ keyConfidence }}% confidence</h2>
           <p class="key-method">
-            Detected by {{ keyMethod || 'chord analysis' }}:
-            {{ keyInKeyCount }} of {{ keyChordCount }} chord occurrences belong to this key.
+            Detected by {{ keyMethod || 'chord analysis' }}: {{ keyInKeyCount }} of
+            {{ keyChordCount }} chord occurrences belong to this key.
           </p>
-          <p v-if="keyChords.length" class="key-scale">
-            Key chords: {{ keyChords.join(' · ') }}
-          </p>
+          <p v-if="keyChords.length" class="key-scale">Key chords: {{ keyChords.join(' · ') }}</p>
           <h3>Strongest chords</h3>
           <ul class="key-evidence">
             <li v-for="chord in keyEvidence.slice(0, 6)" :key="chord.name">
@@ -774,10 +803,17 @@ const chords = computed(() => {
       </div>
 
       <div class="audio-section">
-        <button v-if="!recording && !hasAudio" @click="startRecording" class="btn-secondary">Record Audio</button>
+        <button v-if="!recording && !hasAudio" @click="startRecording" class="btn-secondary">
+          Record Audio
+        </button>
         <button v-if="recording" @click="stopRecording" class="btn-danger">Stop Recording</button>
         <template v-if="hasAudio">
-          <audio :src="`/api/songs/${route.params.id}/audio`" controls class="audio-player" preload="none"></audio>
+          <audio
+            :src="`/api/songs/${route.params.id}/audio`"
+            controls
+            class="audio-player"
+            preload="none"
+          ></audio>
           <button @click="deleteAudio" class="btn-danger-sm" title="Delete audio">×</button>
         </template>
       </div>
@@ -786,7 +822,11 @@ const chords = computed(() => {
 
       <div class="youtube-section">
         <AppNotice v-if="youtubeError" type="error" :message="youtubeError" />
-        <form v-if="editingYoutube" class="youtube-form" @submit.prevent="saveYoutube(youtubeInput.trim() || null)">
+        <form
+          v-if="editingYoutube"
+          class="youtube-form"
+          @submit.prevent="saveYoutube(youtubeInput.trim() || null)"
+        >
           <input
             v-model="youtubeInput"
             class="youtube-input"
@@ -796,16 +836,27 @@ const chords = computed(() => {
             aria-label="YouTube link"
           />
           <button type="submit" class="btn-secondary">Save</button>
-          <button type="button" class="btn-secondary" @click="editingYoutube = false">Cancel</button>
+          <button type="button" class="btn-secondary" @click="editingYoutube = false">
+            Cancel
+          </button>
         </form>
         <template v-else-if="youtubeId">
           <!-- Load the player only on request: no third-party request per view. -->
           <button class="btn-secondary" @click="showVideo = !showVideo">
             {{ showVideo ? 'Hide video' : 'Show video' }}
           </button>
-          <a :href="youtubeUrl" target="_blank" rel="noopener noreferrer" class="youtube-link">Open on YouTube</a>
+          <a :href="youtubeUrl" target="_blank" rel="noopener noreferrer" class="youtube-link"
+            >Open on YouTube</a
+          >
           <button class="btn-secondary" @click="startYoutubeEdit">Change</button>
-          <button class="btn-danger-sm" title="Remove YouTube link" aria-label="Remove YouTube link" @click="saveYoutube(null)">×</button>
+          <button
+            class="btn-danger-sm"
+            title="Remove YouTube link"
+            aria-label="Remove YouTube link"
+            @click="saveYoutube(null)"
+          >
+            ×
+          </button>
         </template>
         <button v-else class="btn-secondary" @click="startYoutubeEdit">Add YouTube link</button>
         <div v-if="showVideo && youtubeId" class="youtube-player">
@@ -850,7 +901,8 @@ const chords = computed(() => {
             :href="sourceHref(sources[0]) ?? undefined"
             target="_blank"
             rel="noopener noreferrer"
-          >{{ sourceLabel(sources[0]) }}</a>
+            >{{ sourceLabel(sources[0]) }}</a
+          >
           <template v-else>{{ sources[0].source_type }}</template>
           · {{ new Date(sources[0].fetched_at).toLocaleDateString() }}
         </span>

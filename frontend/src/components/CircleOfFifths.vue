@@ -44,12 +44,8 @@ function labelPoint(index: number, inner: number, outer: number) {
   return polar((inner + outer) / 2, index * SEGMENT_ANGLE)
 }
 
-const majorLabels = MAJOR_KEYS.map((_, index) =>
-  labelPoint(index, MIDDLE_RADIUS, OUTER_RADIUS),
-)
-const minorLabels = MINOR_KEYS.map((_, index) =>
-  labelPoint(index, INNER_RADIUS, MIDDLE_RADIUS),
-)
+const majorLabels = MAJOR_KEYS.map((_, index) => labelPoint(index, MIDDLE_RADIUS, OUTER_RADIUS))
+const minorLabels = MINOR_KEYS.map((_, index) => labelPoint(index, INNER_RADIUS, MIDDLE_RADIUS))
 
 const settingsStore = useSettingsStore()
 const selectedId = ref(MAJOR_KEYS[0].id)
@@ -62,9 +58,7 @@ const allKeys = [...MAJOR_KEYS, ...MINOR_KEYS]
 const selectedKey = computed(
   () => allKeys.find((key) => key.id === selectedId.value) ?? MAJOR_KEYS[0],
 )
-const interval = computed(() =>
-  intervalBetween(selectedKey.value.root, targetRoot.value),
-)
+const interval = computed(() => intervalBetween(selectedKey.value.root, targetRoot.value))
 const intervalText = computed(() => {
   if (interval.value.shortest === 0) return 'Same key (0 semitones)'
   return `${formatInterval(interval.value.up)} or ${formatInterval(interval.value.down)} semitones`
@@ -86,8 +80,7 @@ async function applyInterval() {
     await settingsStore.setTranspose(applied)
     notice.value = `Global transpose set to ${formatInterval(applied)}.`
   } catch (err) {
-    error.value =
-      err instanceof Error ? err.message : 'Could not update the transpose setting'
+    error.value = err instanceof Error ? err.message : 'Could not update the transpose setting'
   } finally {
     applying.value = false
   }
@@ -101,8 +94,7 @@ async function resetTranspose() {
     await settingsStore.setTranspose(0)
     notice.value = 'Global transpose reset to 0.'
   } catch (err) {
-    error.value =
-      err instanceof Error ? err.message : 'Could not update the transpose setting'
+    error.value = err instanceof Error ? err.message : 'Could not update the transpose setting'
   } finally {
     applying.value = false
   }
@@ -120,12 +112,7 @@ async function resetTranspose() {
     </div>
 
     <div class="circle-layout">
-      <svg
-        class="circle-svg"
-        viewBox="0 0 400 400"
-        role="group"
-        aria-label="Circle of fifths"
-      >
+      <svg class="circle-svg" viewBox="0 0 400 400" role="group" aria-label="Circle of fifths">
         <g class="ring-major">
           <g
             v-for="(key, index) in MAJOR_KEYS"
@@ -144,11 +131,7 @@ async function resetTranspose() {
             @keydown.space.prevent="selectKey(key)"
           >
             <path :d="segmentPath(index, MIDDLE_RADIUS, OUTER_RADIUS)" />
-            <text
-              :x="majorLabels[index].x"
-              :y="majorLabels[index].y"
-              class="segment-label"
-            >
+            <text :x="majorLabels[index].x" :y="majorLabels[index].y" class="segment-label">
               {{ key.display }}
             </text>
           </g>
@@ -172,11 +155,7 @@ async function resetTranspose() {
             @keydown.space.prevent="selectKey(key)"
           >
             <path :d="segmentPath(index, INNER_RADIUS, MIDDLE_RADIUS)" />
-            <text
-              :x="minorLabels[index].x"
-              :y="minorLabels[index].y"
-              class="segment-label"
-            >
+            <text :x="minorLabels[index].x" :y="minorLabels[index].y" class="segment-label">
               {{ key.display }}
             </text>
           </g>
@@ -192,7 +171,9 @@ async function resetTranspose() {
       </svg>
 
       <div class="circle-details">
-        <h3>{{ selectedKey.name }} <span>{{ selectedKey.mode }}</span></h3>
+        <h3>
+          {{ selectedKey.name }} <span>{{ selectedKey.mode }}</span>
+        </h3>
         <p class="key-facts">
           Relative: <strong>{{ selectedKey.relative }}</strong>
           <span class="dot-separator">·</span>
@@ -200,11 +181,7 @@ async function resetTranspose() {
         </p>
 
         <div class="degrees" aria-label="Diatonic chords">
-          <div
-            v-for="chord in selectedKey.chords"
-            :key="chord.roman"
-            class="degree"
-          >
+          <div v-for="chord in selectedKey.chords" :key="chord.roman" class="degree">
             <span class="roman">{{ chord.roman }}</span>
             <span class="chord-name">{{ chord.name }}</span>
           </div>
@@ -219,9 +196,7 @@ async function resetTranspose() {
               </option>
             </select>
           </div>
-          <p class="interval-text">
-            {{ selectedKey.root }} → {{ targetRoot }}: {{ intervalText }}
-          </p>
+          <p class="interval-text">{{ selectedKey.root }} → {{ targetRoot }}: {{ intervalText }}</p>
           <div class="actions">
             <button
               class="btn-primary"
@@ -242,8 +217,8 @@ async function resetTranspose() {
             <router-link to="/songs" class="btn-secondary">Open songs</router-link>
           </div>
           <p class="helper-hint">
-            Uses the same global transpose as the song view. It changes the display,
-            not the saved songs.
+            Uses the same global transpose as the song view. It changes the display, not the saved
+            songs.
           </p>
           <p v-if="notice" class="helper-notice" role="status">{{ notice }}</p>
           <p v-if="error" class="helper-error" role="alert">{{ error }}</p>
@@ -301,7 +276,9 @@ async function resetTranspose() {
   fill: var(--surface);
   stroke: var(--border);
   stroke-width: 1;
-  transition: fill 120ms ease, stroke 120ms ease;
+  transition:
+    fill 120ms ease,
+    stroke 120ms ease;
 }
 .ring-minor .segment path {
   fill: var(--bg);

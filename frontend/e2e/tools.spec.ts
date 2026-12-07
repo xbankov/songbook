@@ -55,13 +55,7 @@ async function installFakeAudio(page: Page) {
 /** A fake microphone whose analyser returns a steady sine wave. */
 async function installFakeTuner(
   page: Page,
-  {
-    frequency = 440,
-    amplitude = 0.5,
-    deny = false,
-    sampleRate = 48000,
-    delay = 0,
-  } = {},
+  { frequency = 440, amplitude = 0.5, deny = false, sampleRate = 48000, delay = 0 } = {},
 ) {
   await page.addInitScript(
     ({ frequency, amplitude, deny, sampleRate, delay }) => {
@@ -109,10 +103,7 @@ async function installFakeTuner(
           for (let index = 0; index < buffer.length; index += 1) {
             buffer[index] =
               state.amplitude *
-              Math.sin(
-                (2 * Math.PI * state.frequency * (state.phase + index)) /
-                  state.sampleRate,
-              )
+              Math.sin((2 * Math.PI * state.frequency * (state.phase + index)) / state.sampleRate)
           }
           state.phase += buffer.length
         }
@@ -310,10 +301,7 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.degree')).toHaveCount(7)
     await expect(page.locator('.degree').filter({ hasText: 'F#m' })).toHaveCount(1)
     await expect(page.locator('.ring-minor .segment.relative')).toContainText('Bm')
-    await expect(page.getByRole('link', { name: 'Open songs' })).toHaveAttribute(
-      'href',
-      '/songs',
-    )
+    await expect(page.getByRole('link', { name: 'Open songs' })).toHaveAttribute('href', '/songs')
   })
 
   test('selects a minor key with the keyboard', async ({ page }) => {
@@ -373,9 +361,7 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.degree').filter({ hasText: 'E#dim' })).toHaveCount(1)
   })
 
-  test('settings save does not overwrite a transpose changed elsewhere', async ({
-    context,
-  }) => {
+  test('settings save does not overwrite a transpose changed elsewhere', async ({ context }) => {
     const settingsPage = await context.newPage()
     const toolsPage = await context.newPage()
     await mockApi(settingsPage)
@@ -429,8 +415,7 @@ test.describe('Practice tools', () => {
     await page.getByRole('button', { name: 'Stop tuner' }).click()
     await expect(page.getByRole('button', { name: 'Start tuner' })).toBeVisible()
     const stoppedTracks = await page.evaluate(
-      () =>
-        (window as unknown as { __tunerState: { stops: number } }).__tunerState.stops,
+      () => (window as unknown as { __tunerState: { stops: number } }).__tunerState.stops,
     )
     expect(stoppedTracks).toBeGreaterThan(0)
   })
@@ -450,9 +435,7 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.tuner-string.active')).toHaveText('E4')
 
     await page.evaluate(() => {
-      ;(
-        window as unknown as { __tunerState: { frequency: number } }
-      ).__tunerState.frequency = 440
+      ;(window as unknown as { __tunerState: { frequency: number } }).__tunerState.frequency = 440
     })
     await expect(page.locator('.tuner-note')).toHaveText('A4')
     await expect(page.locator('.tuner-string.active')).toHaveCount(0)
@@ -495,9 +478,7 @@ test.describe('Practice tools', () => {
 
     await page.getByRole('button', { name: 'Start tuner' }).click()
 
-    await expect(page.locator('.tool-error')).toContainText(
-      'Microphone access was denied',
-    )
+    await expect(page.locator('.tool-error')).toContainText('Microphone access was denied')
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   })
 
@@ -533,9 +514,7 @@ test.describe('Practice tools', () => {
     expect(state.stops).toBeGreaterThanOrEqual(1)
   })
 
-  test('resumes a suspended context when the page becomes visible', async ({
-    page,
-  }) => {
+  test('resumes a suspended context when the page becomes visible', async ({ page }) => {
     await installFakeTuner(page, { frequency: 440 })
     await mockApi(page)
     await page.goto('/tools')
@@ -544,9 +523,8 @@ test.describe('Practice tools', () => {
     await expect(page.locator('.tuner-note')).toHaveText('A4')
 
     await page.evaluate(() => {
-      ;(
-        window as unknown as { __tunerState: { contextState: string } }
-      ).__tunerState.contextState = 'suspended'
+      ;(window as unknown as { __tunerState: { contextState: string } }).__tunerState.contextState =
+        'suspended'
     })
     await page.waitForTimeout(1000)
     await expect(page.locator('.tuner-waiting')).toBeVisible()

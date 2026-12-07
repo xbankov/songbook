@@ -8,8 +8,40 @@ const MAX_BARS_PER_LINE = 4
 // Matches the song title and artist columns.
 const MAX_FIELD_LENGTH = 512
 
-const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#']
-const MINOR_KEYS = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#']
+const MAJOR_KEYS = [
+  'Cb',
+  'Gb',
+  'Db',
+  'Ab',
+  'Eb',
+  'Bb',
+  'F',
+  'C',
+  'G',
+  'D',
+  'A',
+  'E',
+  'B',
+  'F#',
+  'C#',
+]
+const MINOR_KEYS = [
+  'Ab',
+  'Eb',
+  'Bb',
+  'F',
+  'C',
+  'G',
+  'D',
+  'A',
+  'E',
+  'B',
+  'F#',
+  'C#',
+  'G#',
+  'D#',
+  'A#',
+]
 
 export interface GuitarProDraft {
   title: string
@@ -115,7 +147,10 @@ export function buildGuitarProDraft(score: Score): GuitarProDraft {
   }
 
   score.masterBars.forEach((masterBar, index) => {
-    const sectionName = cleanText(masterBar.section?.text || masterBar.section?.marker || '', /[{}]/g)
+    const sectionName = cleanText(
+      masterBar.section?.text || masterBar.section?.marker || '',
+      /[{}]/g,
+    )
     if (sectionName) {
       closeSection()
       pendingSection = sectionName
@@ -164,12 +199,18 @@ function barBeats(track: Track, barIndex: number): alphaTab.model.Beat[] {
 
 function trackHas(track: Track, read: (beat: alphaTab.model.Beat) => string): boolean {
   return track.staves.some((staff) =>
-    staff.bars.some((bar) => bar.voices.some((voice) => voice.beats.some((beat) => read(beat) !== ''))),
+    staff.bars.some((bar) =>
+      bar.voices.some((voice) => voice.beats.some((beat) => read(beat) !== '')),
+    ),
   )
 }
 
 /** Lyrics and chords of one bar, in time order; a chord comes before its syllable. */
-function barEvents(barIndex: number, lyricTrack: Track | null, chordTrack: Track | null): BarEvent[] {
+function barEvents(
+  barIndex: number,
+  lyricTrack: Track | null,
+  chordTrack: Track | null,
+): BarEvent[] {
   const events = new Map<number, BarEvent>()
   const at = (time: number) => {
     let event = events.get(time)

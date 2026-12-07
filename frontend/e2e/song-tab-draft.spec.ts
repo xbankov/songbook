@@ -49,14 +49,18 @@ test.describe('ChordPro draft from a Guitar Pro file', () => {
       .getByLabel('Start from a Guitar Pro file')
       .setInputFiles('e2e/fixtures/open-string-study.gp')
 
-    await expect(page.locator('.notice.error')).toContainText(/no lyrics or chord names.*#258.*#259/)
+    await expect(page.locator('.notice.error')).toContainText(
+      /no lyrics or chord names.*#258.*#259/,
+    )
     await expect(page.locator('.editor-textarea')).toHaveValue('')
   })
 
   test('rejects a file that is not a Guitar Pro tab', async ({ page }) => {
     await mockApi(page)
     await page.goto('/songs/new')
-    await page.getByLabel('Start from a Guitar Pro file').setInputFiles('e2e/fixtures/not-a-tab.txt')
+    await page
+      .getByLabel('Start from a Guitar Pro file')
+      .setInputFiles('e2e/fixtures/not-a-tab.txt')
 
     await expect(page.locator('.notice.error')).toHaveText(
       'Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).',

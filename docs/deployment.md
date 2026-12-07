@@ -23,9 +23,9 @@ browser ──HTTPS──▶ caddy :443 ──▶ frontend :80 (app + /api proxy
 At your DNS provider, create an `A` record (and an `AAAA` record if the server
 has IPv6) for the name you want:
 
-| Type | Name | Value |
-| --- | --- | --- |
-| A | `songs` | your server's public IPv4 |
+| Type | Name    | Value                                |
+| ---- | ------- | ------------------------------------ |
+| A    | `songs` | your server's public IPv4            |
 | AAAA | `songs` | your server's public IPv6 (optional) |
 
 Check it before continuing. This should print your server's address:
@@ -74,9 +74,9 @@ Every release publishes the backend and frontend images to GHCR (GitHub's
 container registry) for `linux/amd64` and `linux/arm64` (Raspberry Pi, Apple
 Silicon):
 
-| Image | Tags |
-| --- | --- |
-| `ghcr.io/xbankov/songbook-backend` | `v2.1.0`, `v2.1`, `latest` |
+| Image                               | Tags                       |
+| ----------------------------------- | -------------------------- |
+| `ghcr.io/xbankov/songbook-backend`  | `v2.1.0`, `v2.1`, `latest` |
 | `ghcr.io/xbankov/songbook-frontend` | `v2.1.0`, `v2.1`, `latest` |
 
 `latest` and `vX.Y` follow the newest release; a pre-release such as
@@ -117,6 +117,7 @@ Tag only a commit whose CI is green. Until the first tag exists, the runner
 deploys the tip of `main`.
 
 Pushing the tag starts the `Release` workflow (`.github/workflows/release.yml`):
+
 - it refuses a tag that is not `vX.Y.Z` (optionally `-suffix`) or not on `main`;
 - it builds and pushes both images to GHCR for amd64 and arm64 (see §4);
 - it then creates a GitHub Release with notes generated from the merged PRs,
@@ -132,6 +133,7 @@ run on every `main` commit, as before.
 
 The version shown in `/api/health`, the API docs and Settings comes from the
 `APP_VERSION` build argument, baked into the images when they are built:
+
 - set it to the release tag without its `v`: tag `v2.1.0` → `APP_VERSION=2.1.0`;
 - Compose reads it from the shell or `.env` and passes it to the backend,
   worker and frontend builds;
@@ -149,6 +151,7 @@ On a commit past the newest tag, `git describe` gives a value such as
 script must set `APP_VERSION` the same way when it rebuilds the stack.
 
 A deploy:
+
 - resets the deployment checkout to `main` and updates the submodule;
 - checks out the newest `v*` tag;
 - stops the app containers so no write can land after the dump;
@@ -187,12 +190,12 @@ runner, secrets and stack are documented in the home-server README.
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-| --- | --- |
-| Caddy logs `challenge failed` / `timeout` | Port 80 is blocked by a firewall, or DNS does not point at this server yet |
-| `too many certificates already issued` | The `caddy-data` volume was deleted repeatedly; wait, or test with a different subdomain |
-| Browser shows a certificate for `localhost` | `DOMAIN` was empty or `localhost`; Caddy then issues a local, untrusted certificate |
-| `DOMAIN is required` when running Compose | Set `DOMAIN` and `ACME_EMAIL` in `.env` or the shell |
+| Symptom                                     | Likely cause                                                                             |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Caddy logs `challenge failed` / `timeout`   | Port 80 is blocked by a firewall, or DNS does not point at this server yet               |
+| `too many certificates already issued`      | The `caddy-data` volume was deleted repeatedly; wait, or test with a different subdomain |
+| Browser shows a certificate for `localhost` | `DOMAIN` was empty or `localhost`; Caddy then issues a local, untrusted certificate      |
+| `DOMAIN is required` when running Compose   | Set `DOMAIN` and `ACME_EMAIL` in `.env` or the shell                                     |
 
 ## Other reverse proxies
 

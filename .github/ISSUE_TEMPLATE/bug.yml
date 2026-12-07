@@ -1,6 +1,6 @@
 name: Bug report
 description: Something does not work as it should.
-labels: ["bug"]
+labels: ['bug']
 body:
   - type: markdown
     attributes:
@@ -37,7 +37,7 @@ body:
     attributes:
       label: Version
       description: Commit hash (`git rev-parse --short HEAD`) or Docker image tag, plus browser and device for UI problems.
-      placeholder: "a1b2c3d, Firefox 133 on Android"
+      placeholder: 'a1b2c3d, Firefox 133 on Android'
     validations:
       required: true
   - type: textarea

@@ -10,9 +10,23 @@ const props = defineProps<{
 const chromatic = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
 const tones: Record<string, number> = {
-  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3,
-  E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8,
-  Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
+  C: 0,
+  'C#': 1,
+  Db: 1,
+  D: 2,
+  'D#': 3,
+  Eb: 3,
+  E: 4,
+  F: 5,
+  'F#': 6,
+  Gb: 6,
+  G: 7,
+  'G#': 8,
+  Ab: 8,
+  A: 9,
+  'A#': 10,
+  Bb: 10,
+  B: 11,
 }
 
 const strings = [4, 3, 2, 1, 0]
@@ -35,9 +49,7 @@ interface FretPos {
 
 const positions = computed<FretPos[]>(() => {
   if (props.frets) {
-    return props.frets
-      .map((fret, string) => ({ string, fret }))
-      .filter((pos) => pos.fret >= 0)
+    return props.frets.map((fret, string) => ({ string, fret })).filter((pos) => pos.fret >= 0)
   }
   // Ignore a slash bass, matching the server rule (G/B is drawn as G).
   const match = props.chord.match(/^([A-G][#b]?)([^/]*)/)
@@ -73,7 +85,7 @@ const positions = computed<FretPos[]>(() => {
   const rootIdx = tones[rootTone]
   if (rootIdx === undefined) return []
 
-  const notes = intervals.map(i => chromatic[(rootIdx + i) % 12])
+  const notes = intervals.map((i) => chromatic[(rootIdx + i) % 12])
   const openStrings = ['E', 'A', 'D', 'G', 'B', 'E']
 
   const result: FretPos[] = []
@@ -158,7 +170,9 @@ function fretY(f: number): number {
             fill="#000"
             font-size="9"
             font-weight="bold"
-          >{{ pos.fret }}</text>
+          >
+            {{ pos.fret }}
+          </text>
         </template>
         <template v-else>
           <text
@@ -169,7 +183,9 @@ function fretY(f: number): number {
             fill="var(--text-muted)"
             font-size="10"
             font-weight="bold"
-          >O</text>
+          >
+            O
+          </text>
         </template>
       </template>
     </svg>

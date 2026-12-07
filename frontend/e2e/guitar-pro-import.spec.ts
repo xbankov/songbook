@@ -3,11 +3,56 @@ import { expect, test } from '@playwright/test'
 import { mockApi, song } from './fixtures'
 
 const entries = [
-  { index: 0, filename: 'riff.gp5', title: song.title, artist: song.artist, status: 'matched', song_id: song.id, same_as: null, error: null },
-  { index: 1, filename: 'ballad.gp', title: 'Ballad', artist: 'Band', status: 'new', song_id: null, same_as: null, error: null },
-  { index: 2, filename: 'ballad.gp3', title: 'Ballad', artist: 'Band', status: 'matched', song_id: null, same_as: 1, error: null },
-  { index: 3, filename: 'riff-copy.gp5', title: song.title, artist: song.artist, status: 'duplicate', song_id: song.id, same_as: null, error: null },
-  { index: 4, filename: 'broken.gpx', title: 'broken', artist: 'Unknown', status: 'unreadable', song_id: null, same_as: null, error: 'Could not read this Guitar Pro file: This is not a Guitar Pro 6 file.' },
+  {
+    index: 0,
+    filename: 'riff.gp5',
+    title: song.title,
+    artist: song.artist,
+    status: 'matched',
+    song_id: song.id,
+    same_as: null,
+    error: null,
+  },
+  {
+    index: 1,
+    filename: 'ballad.gp',
+    title: 'Ballad',
+    artist: 'Band',
+    status: 'new',
+    song_id: null,
+    same_as: null,
+    error: null,
+  },
+  {
+    index: 2,
+    filename: 'ballad.gp3',
+    title: 'Ballad',
+    artist: 'Band',
+    status: 'matched',
+    song_id: null,
+    same_as: 1,
+    error: null,
+  },
+  {
+    index: 3,
+    filename: 'riff-copy.gp5',
+    title: song.title,
+    artist: song.artist,
+    status: 'duplicate',
+    song_id: song.id,
+    same_as: null,
+    error: null,
+  },
+  {
+    index: 4,
+    filename: 'broken.gpx',
+    title: 'broken',
+    artist: 'Unknown',
+    status: 'unreadable',
+    song_id: null,
+    same_as: null,
+    error: 'Could not read this Guitar Pro file: This is not a Guitar Pro 6 file.',
+  },
 ]
 
 test.describe('Guitar Pro collection import', () => {
@@ -27,8 +72,22 @@ test.describe('Guitar Pro collection import', () => {
         status: 201,
         json: {
           imported: [
-            { index: 1, song_id: 'new-id', title: 'Ballad', artist: 'Band', new_song: true, existing_song: false },
-            { index: 2, song_id: 'new-id', title: 'Ballad', artist: 'Band', new_song: false, existing_song: false },
+            {
+              index: 1,
+              song_id: 'new-id',
+              title: 'Ballad',
+              artist: 'Band',
+              new_song: true,
+              existing_song: false,
+            },
+            {
+              index: 2,
+              song_id: 'new-id',
+              title: 'Ballad',
+              artist: 'Band',
+              new_song: false,
+              existing_song: false,
+            },
           ],
           skipped: [],
         },
@@ -38,10 +97,9 @@ test.describe('Guitar Pro collection import', () => {
     await page.goto('/songs')
     await page.getByRole('button', { name: 'Bulk', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Guitar Pro collection' })).toBeVisible()
-    await page.locator('.gp-file-input').setInputFiles([
-      'e2e/fixtures/open-string-study.gp',
-      'e2e/fixtures/two-track-study.gp',
-    ])
+    await page
+      .locator('.gp-file-input')
+      .setInputFiles(['e2e/fixtures/open-string-study.gp', 'e2e/fixtures/two-track-study.gp'])
 
     const rows = page.locator('.gp-table tbody tr')
     await expect(rows).toHaveCount(5)

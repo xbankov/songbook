@@ -57,7 +57,9 @@ let playerTimer: number | null = null
 let loadRequest = 0
 
 const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
-const positionLabel = computed(() => `${formatTime(position.value)} / ${formatTime(duration.value)}`)
+const positionLabel = computed(
+  () => `${formatTime(position.value)} / ${formatTime(duration.value)}`,
+)
 
 function formatTime(milliseconds: number): string {
   if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '0:00'
@@ -147,8 +149,7 @@ async function loadStoredTab() {
   const requestId = ++loadRequest
   error.value = ''
   loading.value = true
-  fileName.value =
-    typeof route.query.name === 'string' ? route.query.name : 'Score'
+  fileName.value = typeof route.query.name === 'string' ? route.query.name : 'Score'
   api?.stop()
   resetScoreState()
 
@@ -259,9 +260,7 @@ function startPlayerTimer() {
   playerTimer = window.setTimeout(() => {
     if (playerReady.value) return
     playerTimedOut.value = true
-    setError(
-      'The soundfont is taking too long to load. Check your connection and retry.',
-    )
+    setError('The soundfont is taking too long to load. Check your connection and retry.')
   }, 15_000)
 }
 
@@ -367,10 +366,7 @@ watch([playbackSpeed, masterVolume, looping], applyPlaybackSettings)
 watch(
   () => [route.query.song, route.query.tab],
   () => {
-    if (
-      typeof route.query.song === 'string' &&
-      typeof route.query.tab === 'string'
-    ) {
+    if (typeof route.query.song === 'string' && typeof route.query.tab === 'string') {
       void loadStoredTab()
     }
   },
@@ -398,8 +394,8 @@ onBeforeUnmount(() => {
         private library.
       </p>
       <p v-else>
-        Open a Guitar Pro or MusicXML file from this device and play it in the browser. The file stays local and is
-        not uploaded.
+        Open a Guitar Pro or MusicXML file from this device and play it in the browser. The file
+        stays local and is not uploaded.
       </p>
     </header>
 
@@ -407,7 +403,10 @@ onBeforeUnmount(() => {
       <div class="tool-heading">
         <div>
           <h2 id="tab-player-title">Load a file</h2>
-          <p>Guitar Pro (GP3–GP8) or MusicXML files, up to 10 MB. Multi-track files get a track picker.</p>
+          <p>
+            Guitar Pro (GP3–GP8) or MusicXML files, up to 10 MB. Multi-track files get a track
+            picker.
+          </p>
         </div>
         <span class="tool-badge">{{ storedSource ? 'Private' : 'Local only' }}</span>
       </div>
@@ -444,12 +443,7 @@ onBeforeUnmount(() => {
           <span v-if="trackLabel">{{ trackLabel }}</span>
         </div>
         <div class="player-controls">
-          <button
-            class="btn-primary"
-            type="button"
-            :disabled="!playerReady"
-            @click="togglePlay"
-          >
+          <button class="btn-primary" type="button" :disabled="!playerReady" @click="togglePlay">
             {{ playLabel }}
           </button>
           <button class="btn-secondary" type="button" @click="stop">Stop</button>
@@ -527,8 +521,18 @@ onBeforeUnmount(() => {
           aria-label="Track mixer"
           :data-mute-calls="muteCalls"
           :data-solo-calls="soloCalls"
-          :data-mutes="tracks.filter((track) => track.muted).map((track) => track.index).join(',')"
-          :data-solos="tracks.filter((track) => track.solo).map((track) => track.index).join(',')"
+          :data-mutes="
+            tracks
+              .filter((track) => track.muted)
+              .map((track) => track.index)
+              .join(',')
+          "
+          :data-solos="
+            tracks
+              .filter((track) => track.solo)
+              .map((track) => track.index)
+              .join(',')
+          "
           :data-last-mute="lastMute ? `${lastMute.index}:${lastMute.muted}` : ''"
           :data-last-solo="lastSolo ? `${lastSolo.index}:${lastSolo.solo}` : ''"
         >

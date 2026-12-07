@@ -38,12 +38,13 @@ body {
 .section-label {
   font-weight: bold;
   font-size: 10pt;
-  color: #8B4513;
+  color: #8b4513;
   margin: 6pt 0 2pt 0;
   font-family: 'DejaVu Sans', 'Arial', sans-serif;
 }
 
-.chord-text, .chord-inline {
+.chord-text,
+.chord-inline {
   font-weight: bold;
   color: #2c5282 !important;
 }

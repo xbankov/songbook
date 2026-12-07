@@ -17,8 +17,7 @@ watch(
     if (authenticated) {
       settingsError.value = ''
       settingsStore.fetchSettings().catch((e: unknown) => {
-        settingsError.value =
-          e instanceof Error ? e.message : 'Could not load settings'
+        settingsError.value = e instanceof Error ? e.message : 'Could not load settings'
       })
     }
   },

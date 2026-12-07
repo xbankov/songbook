@@ -70,20 +70,26 @@ function remove(index: number) {
           {{ openPlayers.has(link.url) ? 'Hide Spotify player' : 'Play on Spotify' }}
         </button>
       </template>
-      <a :href="link.url" target="_blank" rel="noopener noreferrer" class="listening-open">{{ link.label }}</a>
+      <a :href="link.url" target="_blank" rel="noopener noreferrer" class="listening-open">{{
+        link.label
+      }}</a>
       <button
         class="btn-secondary"
         :aria-label="`Change link: ${link.label}`"
         :disabled="saving"
         @click="startEdit(index)"
-      >Change</button>
+      >
+        Change
+      </button>
       <button
         class="btn-danger-sm"
         :title="`Remove link: ${link.label}`"
         :aria-label="`Remove link: ${link.label}`"
         :disabled="saving"
         @click="remove(index)"
-      >×</button>
+      >
+        ×
+      </button>
       <div v-if="link.spotifyTrackId && openPlayers.has(link.url)" class="spotify-player">
         <iframe
           :src="`https://open.spotify.com/embed/track/${link.spotifyTrackId}`"

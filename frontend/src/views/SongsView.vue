@@ -54,9 +54,7 @@ const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 const selected = ref<Set<string>>(new Set())
 const selectedIds = computed(() => Array.from(selected.value))
 const allSelected = computed(
-  () =>
-    store.songs.length > 0 &&
-    store.songs.every((song) => selected.value.has(song.id)),
+  () => store.songs.length > 0 && store.songs.every((song) => selected.value.has(song.id)),
 )
 
 function toggleSelect(id: string) {
@@ -225,9 +223,7 @@ async function onBatchFiles(event: Event) {
     batchEntries.value = data.entries
     // Duplicates and unreadable files are listed but not imported by default.
     batchSelected.value = new Set(
-      data.entries
-        .filter((entry) => !entry.error && !entry.duplicate)
-        .map((entry) => entry.index),
+      data.entries.filter((entry) => !entry.error && !entry.duplicate).map((entry) => entry.index),
     )
     if (!data.entries.length) {
       resetBatchImport()
@@ -280,11 +276,7 @@ async function onGuitarProImported(message: string) {
 async function exportSelected() {
   if (!selectedIds.value.length) return
   try {
-    await downloadFile(
-      '/api/songs/export/selected',
-      'selected.cho',
-      selectionBody(),
-    )
+    await downloadFile('/api/songs/export/selected', 'selected.cho', selectionBody())
     showNotice('success', `Exported ${selectedIds.value.length} songs`)
   } catch (e: unknown) {
     showNotice('error', e instanceof Error ? e.message : 'Export failed')
@@ -305,7 +297,9 @@ async function bulkExport(format: string) {
     const blob = await apiDownload(`/api/songs/export/bulk?format=${format}`)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url; a.download = `songs.${format}`; a.click()
+    a.href = url
+    a.download = `songs.${format}`
+    a.click()
     URL.revokeObjectURL(url)
     showNotice('success', `Exported ${format}`)
   } catch (e: unknown) {
@@ -340,8 +334,18 @@ async function importSearchResult(url: string) {
 <template>
   <div class="songs-page">
     <div class="toolbar">
-      <input v-model="search" placeholder="Search songs..." @input="doSearch" class="search-input" />
-      <input v-model="artist" placeholder="Filter by artist..." @input="doSearch" class="search-input" />
+      <input
+        v-model="search"
+        placeholder="Search songs..."
+        @input="doSearch"
+        class="search-input"
+      />
+      <input
+        v-model="artist"
+        placeholder="Filter by artist..."
+        @input="doSearch"
+        class="search-input"
+      />
       <select v-model="difficulty" @change="doSearch" class="search-input filter-select">
         <option value="">All difficulties</option>
         <option value="easy">Easy</option>
@@ -360,24 +364,18 @@ async function importSearchResult(url: string) {
         <input type="checkbox" :checked="allSelected" @change="toggleAll" />
         Select all
       </label>
-      <button
-        :disabled="!selectedIds.length"
-        @click="printSelected"
-        class="btn-secondary"
-      >
+      <button :disabled="!selectedIds.length" @click="printSelected" class="btn-secondary">
         Print selected ({{ selectedIds.length }})
       </button>
-      <button
-        :disabled="!selectedIds.length"
-        @click="exportSelected"
-        class="btn-secondary"
-      >
+      <button :disabled="!selectedIds.length" @click="exportSelected" class="btn-secondary">
         Export selected
       </button>
       <button @click="showImport = !showImport" class="btn-secondary">Import URL</button>
       <button @click="showSearchImport = !showSearchImport" class="btn-secondary">Search</button>
       <button @click="showBulkImport = !showBulkImport" class="btn-secondary">Bulk</button>
-      <button @click="bulkExport('chordpro')" class="btn-secondary" title="Export all as ChordPro">Export</button>
+      <button @click="bulkExport('chordpro')" class="btn-secondary" title="Export all as ChordPro">
+        Export
+      </button>
     </div>
 
     <div class="alphabet">
@@ -395,15 +393,30 @@ async function importSearchResult(url: string) {
     <AppNotice v-if="notice" :type="notice.type" :message="notice.message" />
 
     <div v-if="showImport" class="import-bar">
-      <input v-model="importUrl" placeholder="Ultimate Guitar, supermusic.sk or pisnicky-akordy.cz URL..." class="search-input" />
+      <input
+        v-model="importUrl"
+        placeholder="Ultimate Guitar, supermusic.sk or pisnicky-akordy.cz URL..."
+        class="search-input"
+      />
       <button @click="doImport" class="btn-primary">Import Song</button>
     </div>
 
     <div v-if="showSearchImport" class="search-import">
       <div class="search-bar">
-        <input v-model="searchQuery" placeholder="Search for songs to import..." class="search-input" @keyup.enter="doSearchImport" />
-        <button @click="doSearchImport" class="btn-primary" :disabled="searching">{{ searching ? 'Searching...' : 'Search' }}</button>
-        <select v-model="searchSort" class="search-input sort-select" aria-label="Sort search results">
+        <input
+          v-model="searchQuery"
+          placeholder="Search for songs to import..."
+          class="search-input"
+          @keyup.enter="doSearchImport"
+        />
+        <button @click="doSearchImport" class="btn-primary" :disabled="searching">
+          {{ searching ? 'Searching...' : 'Search' }}
+        </button>
+        <select
+          v-model="searchSort"
+          class="search-input sort-select"
+          aria-label="Sort search results"
+        >
           <option value="best">Best</option>
           <option value="votes">Most votes</option>
           <option value="newest">Newest</option>
@@ -419,7 +432,8 @@ async function importSearchResult(url: string) {
             <div class="result-meta">
               <span class="badge">{{ r.type_label || r.type }}</span>
               <span v-if="r.version != null">
-                v{{ r.version }}<template v-if="r.version_count"> of {{ r.version_count }}</template>
+                v{{ r.version
+                }}<template v-if="r.version_count"> of {{ r.version_count }}</template>
               </span>
               <span>{{ r.rating.toFixed(1) }}★ ({{ r.votes.toLocaleString() }} votes)</span>
               <span v-if="r.key">Key {{ r.key }}</span>
@@ -439,7 +453,12 @@ async function importSearchResult(url: string) {
     </div>
 
     <div v-if="showBulkImport" class="bulk-import">
-      <textarea v-model="bulkText" class="bulk-textarea" placeholder="Paste multiple ChordPro songs separated by ---" rows="8"></textarea>
+      <textarea
+        v-model="bulkText"
+        class="bulk-textarea"
+        placeholder="Paste multiple ChordPro songs separated by ---"
+        rows="8"
+      ></textarea>
       <button @click="doBulkImport" class="btn-primary" :disabled="bulkImporting">
         {{ bulkImporting ? 'Importing...' : 'Bulk Import' }}
       </button>
@@ -526,13 +545,20 @@ async function importSearchResult(url: string) {
     </div>
 
     <div v-else class="song-list">
-      <div v-for="song in store.songs" :key="song.id" class="song-card" @click="router.push(`/songs/${song.id}`)">
+      <div
+        v-for="song in store.songs"
+        :key="song.id"
+        class="song-card"
+        @click="router.push(`/songs/${song.id}`)"
+      >
         <div class="song-card-info">
           <h3>{{ song.title }}</h3>
           <p>{{ song.artist }}</p>
           <div v-if="song.tags?.length" class="song-tags">
             <span
-              v-for="tag in song.tags.filter((t) => t.startsWith('difficulty:') || t.startsWith('genre:'))"
+              v-for="tag in song.tags.filter(
+                (t) => t.startsWith('difficulty:') || t.startsWith('genre:'),
+              )"
               :key="tag"
               class="tag"
             >
@@ -556,7 +582,9 @@ async function importSearchResult(url: string) {
 
     <div v-if="store.total" class="pagination">
       <template v-if="store.total > pageSize">
-        <button :disabled="store.loading || page === 1" @click="goToPage(page - 1)">Previous</button>
+        <button :disabled="store.loading || page === 1" @click="goToPage(page - 1)">
+          Previous
+        </button>
         <button
           v-for="p in pageNumbers"
           :key="p"
@@ -566,7 +594,9 @@ async function importSearchResult(url: string) {
         >
           {{ p }}
         </button>
-        <button :disabled="store.loading || page === totalPages" @click="goToPage(page + 1)">Next</button>
+        <button :disabled="store.loading || page === totalPages" @click="goToPage(page + 1)">
+          Next
+        </button>
       </template>
       <span class="page-info">{{ store.total }} songs</span>
     </div>

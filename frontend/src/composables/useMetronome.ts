@@ -15,8 +15,7 @@ const CLICK_SECONDS = 0.06
 const TAP_RESET_MS = 2000
 const RESUME_ERROR =
   'The browser blocked audio playback. Press Start again or check the site sound settings.'
-const BACKGROUND_ERROR =
-  'Audio stopped when the tab was in the background. Press Start again.'
+const BACKGROUND_ERROR = 'Audio stopped when the tab was in the background. Press Start again.'
 
 type AudioContextConstructor = typeof AudioContext
 

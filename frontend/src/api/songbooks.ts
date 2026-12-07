@@ -59,7 +59,10 @@ export function deleteSongbook(id: string): Promise<void> {
   return apiDelete(`/api/songbooks/${id}`)
 }
 
-export function addSongToSongbook(songbookId: string, songId: string): Promise<SongbookEntryResponse> {
+export function addSongToSongbook(
+  songbookId: string,
+  songId: string,
+): Promise<SongbookEntryResponse> {
   return apiPost(`/api/songbooks/${songbookId}/songs?song_id=${songId}`)
 }
 
@@ -70,11 +73,18 @@ export type SongbookEntryUpdate = {
   capo?: number | null
 }
 
-export function updateSongbookEntry(songbookId: string, entryId: string, data: SongbookEntryUpdate): Promise<SongbookEntryResponse> {
+export function updateSongbookEntry(
+  songbookId: string,
+  entryId: string,
+  data: SongbookEntryUpdate,
+): Promise<SongbookEntryResponse> {
   return apiPut(`/api/songbooks/${songbookId}/songs/${entryId}`, data)
 }
 
-export function reorderSongbook(songbookId: string, entryIds: string[]): Promise<SongbookDetailResponse> {
+export function reorderSongbook(
+  songbookId: string,
+  entryIds: string[],
+): Promise<SongbookDetailResponse> {
   return apiPut(`/api/songbooks/${songbookId}/order`, { entry_ids: entryIds })
 }
 

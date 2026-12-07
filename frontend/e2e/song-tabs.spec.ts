@@ -64,9 +64,7 @@ test.describe('Song scores and tabs', () => {
     await page.goto(`/songs/${song.id}`)
 
     await expect(page.getByText('No scores or tabs yet.')).toBeVisible()
-    await page
-      .getByLabel('Add score or tab')
-      .setInputFiles('e2e/fixtures/open-string-study.gp')
+    await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/open-string-study.gp')
 
     await expect(page.getByText('Added open-string-study.gp')).toBeVisible()
     await expect(page.locator('.tab-name')).toHaveText('open-string-study.gp')
@@ -87,7 +85,11 @@ test.describe('Song scores and tabs', () => {
         return route.fulfill({ json: tabs })
       }
       if (route.request().method() === 'POST') {
-        uploadedName = route.request().postData()?.match(/filename="([^"]+)"/)?.[1] ?? ''
+        uploadedName =
+          route
+            .request()
+            .postData()
+            ?.match(/filename="([^"]+)"/)?.[1] ?? ''
         tabs = [score]
         return route.fulfill({ status: 201, json: score })
       }
@@ -101,9 +103,7 @@ test.describe('Song scores and tabs', () => {
     )
 
     await page.goto(`/songs/${song.id}`)
-    await page
-      .getByLabel('Add score or tab')
-      .setInputFiles('e2e/fixtures/musicxml-study.musicxml')
+    await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/musicxml-study.musicxml')
 
     await expect(page.getByText('Added musicxml-study.musicxml')).toBeVisible()
     expect(uploadedName).toBe('musicxml-study.musicxml')

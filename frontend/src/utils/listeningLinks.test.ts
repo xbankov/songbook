@@ -15,7 +15,9 @@ describe('toListeningLink', () => {
   })
 
   it('names known services and falls back to the host name', () => {
-    expect(toListeningLink('https://music.apple.com/us/album/x/1')?.label).toBe('Open in Apple Music')
+    expect(toListeningLink('https://music.apple.com/us/album/x/1')?.label).toBe(
+      'Open in Apple Music',
+    )
     expect(toListeningLink('https://music.youtube.com/watch?v=a')?.service).toBe('youtube_music')
     expect(toListeningLink('https://www.bandcamp.com/track/x')).toEqual({
       service: 'link',

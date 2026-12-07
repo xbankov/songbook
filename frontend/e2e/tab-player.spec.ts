@@ -30,9 +30,7 @@ test.describe('Score and tab player', () => {
     await mockApi(page)
     await page.goto('/tools/tab-player')
 
-    await page
-      .getByLabel('Score or tab file')
-      .setInputFiles('e2e/fixtures/musicxml-study.musicxml')
+    await page.getByLabel('Score or tab file').setInputFiles('e2e/fixtures/musicxml-study.musicxml')
 
     await expect(page.locator('.at-surface')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('.score-meta strong')).toHaveText('MusicXML Study')

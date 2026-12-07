@@ -1,4 +1,4 @@
-const API_BASE = ''  // proxied by vite / nginx
+const API_BASE = '' // proxied by vite / nginx
 
 interface RequestOptions {
   method?: string
@@ -38,10 +38,7 @@ function handleUnauthorized(requestToken: string | null): void {
   }
 }
 
-export async function apiDownload(
-  path: string,
-  init: RequestInit = {},
-): Promise<Blob> {
+export async function apiDownload(path: string, init: RequestInit = {}): Promise<Blob> {
   const requestToken = getToken()
   const headers: Record<string, string> = {
     ...(init.headers as Record<string, string> | undefined),
@@ -147,7 +144,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return JSON.parse(text)
 }
 
-export function apiGet<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
+export function apiGet<T>(
+  path: string,
+  params?: Record<string, string | number | undefined>,
+): Promise<T> {
   return apiRequest<T>(path, { params })
 }
 

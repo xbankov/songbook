@@ -34,9 +34,7 @@ for (const { status, detail } of [
   { status: 415, detail: 'Choose an audio file (.mp3, .m4a, .aac, .ogg, .opus, .wav, .webm).' },
   { status: 413, detail: 'That file is too large. The limit is 50 MB.' },
 ]) {
-  test(`shows the server message when an audio upload fails with ${status}`, async ({
-    page,
-  }) => {
+  test(`shows the server message when an audio upload fails with ${status}`, async ({ page }) => {
     await fakeRecorder(page)
     await mockApi(page)
     let uploads = 0

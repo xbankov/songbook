@@ -2,7 +2,10 @@
   "type": "object",
   "required": ["verdict", "summary", "findings"],
   "properties": {
-    "verdict": { "enum": ["pass", "fail"], "description": "pass only when no finding is blocker, major or minor" },
+    "verdict": {
+      "enum": ["pass", "fail"],
+      "description": "pass only when no finding is blocker, major or minor"
+    },
     "summary": { "type": "string", "description": "One sentence: the reason for the verdict" },
     "findings": {
       "type": "array",
@@ -14,9 +17,15 @@
           "file": { "type": "string" },
           "line": { "type": "string" },
           "title": { "type": "string", "description": "The problem in one line" },
-          "detail": { "type": "string", "description": "At most two short sentences: what is wrong and why it matters" },
+          "detail": {
+            "type": "string",
+            "description": "At most two short sentences: what is wrong and why it matters"
+          },
           "fix": { "type": "string", "description": "One short sentence" },
-          "quick": { "type": "boolean", "description": "Nits only: true when the fix is a few lines and cannot break anything" }
+          "quick": {
+            "type": "boolean",
+            "description": "Nits only: true when the fix is a few lines and cannot break anything"
+          }
         }
       }
     }

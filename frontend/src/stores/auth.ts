@@ -15,7 +15,10 @@ export const useAuthStore = defineStore('auth', {
   },
   actions: {
     async login(username: string, password: string) {
-      const result = await apiPost<{ access_token: string; token_type: string }>('/api/auth/login', { username, password })
+      const result = await apiPost<{ access_token: string; token_type: string }>(
+        '/api/auth/login',
+        { username, password },
+      )
       this.accessToken = result.access_token
     },
     async logout() {

@@ -112,21 +112,13 @@ function batchForm(files: File[]): FormData {
 }
 
 /** Dry run: what each uploaded file (or zip member) would become. */
-export function previewImportFiles(
-  files: File[],
-): Promise<{ entries: BatchEntry[] }> {
+export function previewImportFiles(files: File[]): Promise<{ entries: BatchEntry[] }> {
   return apiUpload('/api/songs/import/files?dry_run=true', batchForm(files))
 }
 
-export function importFiles(
-  files: File[],
-  selected: number[],
-): Promise<BatchImportResult> {
+export function importFiles(files: File[], selected: number[]): Promise<BatchImportResult> {
   const query = selected.join(',')
-  return apiUpload(
-    `/api/songs/import/files?dry_run=false&selected=${query}`,
-    batchForm(files),
-  )
+  return apiUpload(`/api/songs/import/files?dry_run=false&selected=${query}`, batchForm(files))
 }
 
 export type TabImportStatus = 'new' | 'matched' | 'duplicate' | 'unreadable' | 'rejected'
@@ -158,16 +150,11 @@ export interface TabImportResult {
 }
 
 /** Dry run: what each Guitar Pro file (or zip member) would become. */
-export function previewGuitarProImport(
-  files: File[],
-): Promise<{ entries: TabImportEntry[] }> {
+export function previewGuitarProImport(files: File[]): Promise<{ entries: TabImportEntry[] }> {
   return apiUpload('/api/songs/import/guitar-pro?dry_run=true', batchForm(files))
 }
 
-export function importGuitarPro(
-  files: File[],
-  selected: number[],
-): Promise<TabImportResult> {
+export function importGuitarPro(files: File[], selected: number[]): Promise<TabImportResult> {
   return apiUpload(
     `/api/songs/import/guitar-pro?dry_run=false&selected=${selected.join(',')}`,
     batchForm(files),
@@ -279,14 +266,9 @@ export function songTabFileUrl(id: string, tabId: string): string {
   return `/api/songs/${id}/tabs/${tabId}/file`
 }
 
-export function downloadSongTab(
-  id: string,
-  tabId: string,
-  filename: string,
-): Promise<void> {
+export function downloadSongTab(id: string, tabId: string, filename: string): Promise<void> {
   return downloadFile(songTabFileUrl(id, tabId), filename)
 }
-
 
 export interface SongSource {
   id: string

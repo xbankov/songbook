@@ -103,10 +103,7 @@ export function detectPitch(
   const rms = Math.sqrt(sumSquares / length)
   if (rms < MIN_RMS) return null
 
-  const maxTau = Math.min(
-    Math.floor(length / 2),
-    Math.floor(effectiveRate / MIN_FREQUENCY),
-  )
+  const maxTau = Math.min(Math.floor(length / 2), Math.floor(effectiveRate / MIN_FREQUENCY))
   const minTau = Math.max(2, Math.floor(effectiveRate / MAX_FREQUENCY))
   if (maxTau <= minTau) return null
 
@@ -145,11 +142,7 @@ export function detectPitch(
   const tau = tauEstimate + Math.max(-1, Math.min(1, shift))
   const frequency = effectiveRate / tau
   const clarity = Math.max(0, Math.min(1, 1 - s1))
-  if (
-    frequency < MIN_FREQUENCY ||
-    frequency > MAX_FREQUENCY ||
-    clarity < MIN_CLARITY
-  ) {
+  if (frequency < MIN_FREQUENCY || frequency > MAX_FREQUENCY || clarity < MIN_CLARITY) {
     return null
   }
   return { frequency, clarity }

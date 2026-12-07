@@ -34,7 +34,12 @@ describe('capoShapeShift', () => {
   it('shows G shapes for a song in A played with capo 2', () => {
     const shift = capoShapeShift(0, 2)
     expect(shift).toBe(-2)
-    expect(['A', 'E', 'F#m', 'D'].map((c) => transposeChord(c, shift))).toEqual(['G', 'D', 'Em', 'C'])
+    expect(['A', 'E', 'F#m', 'D'].map((c) => transposeChord(c, shift))).toEqual([
+      'G',
+      'D',
+      'Em',
+      'C',
+    ])
   })
 
   it('is relative to the song capo', () => {

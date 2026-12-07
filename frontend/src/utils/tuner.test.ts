@@ -11,7 +11,12 @@ import {
   noteToFrequency,
 } from './tuner'
 
-function sine(frequency: number, sampleRate: number, size = analysisWindowSize(sampleRate), amplitude = 0.5) {
+function sine(
+  frequency: number,
+  sampleRate: number,
+  size = analysisWindowSize(sampleRate),
+  amplitude = 0.5,
+) {
   const buffer = new Float32Array(size)
   for (let index = 0; index < size; index += 1) {
     buffer[index] = amplitude * Math.sin((2 * Math.PI * frequency * index) / sampleRate)
