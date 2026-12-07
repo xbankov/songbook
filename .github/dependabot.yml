@@ -12,11 +12,12 @@
 # have their own limit and can be opened on top of it, so an ecosystem may
 # briefly have more than five open Dependabot PRs.
 #
-# Docker images are intentionally not listed. They use floating tags
-# (python:3.12-slim, node:20-alpine, postgres:16-alpine, ...) so patches
-# arrive on rebuild, and runtime/major bumps need a coordinated change:
-# Python/Node versions are also pinned in .github/workflows/system.yaml, and a
-# Postgres major upgrade needs a data migration (pg_upgrade).
+# Docker: only the base images of the backend and frontend Dockerfiles, which
+# are pinned to a version and digest. Python and Node runtime bumps are
+# ignored because they need a coordinated change: the same versions are pinned
+# in .github/workflows/system.yaml and .nvmrc. The images in the Compose files
+# (postgres:16-alpine, ...) use floating tags and are not listed: a Postgres
+# major upgrade needs a data migration (pg_upgrade).
 
 version: 2
 
@@ -107,5 +108,25 @@ updates:
         applies-to: version-updates
         patterns: ['*']
       github-actions-security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+    groups:
+      docker:
+        applies-to: version-updates
+        patterns: ['*']
+      docker-security:
         applies-to: security-updates
         patterns: ['*']
