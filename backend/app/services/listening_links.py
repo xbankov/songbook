@@ -53,13 +53,15 @@ def parse_listening_link(text: str) -> dict[str, str]:
         raise InvalidListeningLink(
             f"Links with a user name or password are not allowed: {text}"
         )
+    # The song page strips "www." too, so both sides agree on the service.
+    host = host.removeprefix("www.")
     if host == "open.spotify.com":
         track_id = _spotify_track_id(text, parsed.path)
         return {
             "service": "spotify",
             "url": f"https://open.spotify.com/track/{track_id}",
         }
-    service = SERVICE_HOSTS.get(host.removeprefix("www."), "link")
+    service = SERVICE_HOSTS.get(host, "link")
     if service != "link":
         # Streaming services only serve https; never store a plain http link.
         url = parsed._replace(scheme="https").geturl()

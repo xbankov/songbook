@@ -27,6 +27,7 @@ SPOTIFY = f"https://open.spotify.com/track/{TRACK}"
         f"{SPOTIFY}?si=abc123",
         f"  open.spotify.com/track/{TRACK}/  ",
         f"https://open.spotify.com/intl-de/track/{TRACK}",
+        f"https://www.open.spotify.com/track/{TRACK}",
         f"http://open.spotify.com/intl-pt-br/track/{TRACK}",
         f"spotify:track:{TRACK}",
     ],
@@ -39,6 +40,7 @@ def test_spotify_track_links_become_canonical(text):
     "text",
     [
         "https://open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3",
+        "https://www.open.spotify.com/album/1DFixLWuPkv3KT3TnV35m3",
         "https://open.spotify.com/track/short",
         f"https://open.spotify.com/track/{TRACK}/extra",
         f"spotify:track:{TRACK}x",
