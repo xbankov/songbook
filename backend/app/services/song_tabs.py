@@ -3,10 +3,13 @@
 import hashlib
 import io
 import os
+import uuid
 import zipfile
 import zlib
+from datetime import datetime, timezone
 from typing import IO
 
+from app.models.song import SongTab
 from lxml import etree
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
@@ -153,3 +156,23 @@ def _is_compressed_musicxml(content: bytes) -> bool:
         NotImplementedError,
     ):
         return False
+
+
+def build_tab(
+    song_id: uuid.UUID, filename: str, content: bytes, *, is_default: bool
+) -> SongTab:
+    """A new tab row; the caller checks the file name, content and limits first."""
+    file_format = tab_format(filename)
+    if file_format is None:
+        raise ValueError(f"Not a supported score file name: {filename!r}")
+    return SongTab(
+        id=uuid.uuid4(),
+        song_id=song_id,
+        filename=filename,
+        format=file_format,
+        size=len(content),
+        checksum=tab_checksum(content),
+        content=content,
+        is_default=is_default,
+        created_at=datetime.now(timezone.utc),
+    )
