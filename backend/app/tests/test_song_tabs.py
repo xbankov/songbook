@@ -1,8 +1,9 @@
-"""Per-song Guitar Pro tabs (#182)."""
+"""Per-song scores and tabs: Guitar Pro and MusicXML files (#182)."""
 
 import asyncio
 import hashlib
 import io
+import zipfile
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -188,8 +189,144 @@ def test_upload_rejects_an_unsupported_extension():
     )
 
     assert response.status_code == 400
-    assert "Guitar Pro file" in response.json()["detail"]
+    assert "Choose a Guitar Pro or MusicXML file" in response.json()["detail"]
     assert db.added == []
+
+
+MUSICXML = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n'
+    b'<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN"'
+    b' "http://www.musicxml.org/dtds/partwise.dtd">\n'
+    b'<score-partwise version="4.0"><part-list/></score-partwise>'
+)
+
+
+def _mxl(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+CONTAINER = (
+    b'<?xml version="1.0" encoding="UTF-8"?>'
+    b"<container><rootfiles>"
+    b'<rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/>'
+    b"</rootfiles></container>"
+)
+
+
+def _upload(filename: str, content: bytes):
+    db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None), _ScalarResult(0)])
+    response = _call(
+        db,
+        "POST",
+        f"/api/songs/{SONG_ID}/tabs",
+        files={"file": (filename, content, "application/octet-stream")},
+    )
+    return db, response
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "stored_format"),
+    [
+        ("score.musicxml", MUSICXML, "musicxml"),
+        ("Score.XML", MUSICXML, "musicxml"),
+        (
+            "timewise.xml",
+            b'<score-timewise version="4.0"><part-list/></score-timewise>',
+            "musicxml",
+        ),
+        (
+            "score.mxl",
+            _mxl({"META-INF/container.xml": CONTAINER, "score.musicxml": MUSICXML}),
+            "mxl",
+        ),
+    ],
+)
+def test_upload_accepts_musicxml(filename, content, stored_format):
+    db, response = _upload(filename, content)
+
+    assert response.status_code == 201
+    assert response.json()["format"] == stored_format
+    assert response.json()["filename"] == filename
+    assert db.added[0].content == content
+
+
+@pytest.mark.parametrize(
+    ("filename", "content"),
+    [
+        ("notes.xml", b'<?xml version="1.0"?><svg><g/></svg>'),
+        ("broken.xml", b"<score-partwise"),
+        ("text.xml", b"just some text"),
+        ("renamed.musicxml", b"GP5data"),
+    ],
+)
+def test_upload_rejects_xml_that_is_not_musicxml(filename, content):
+    db, response = _upload(filename, content)
+
+    assert response.status_code == 400
+    assert "not a MusicXML score" in response.json()["detail"]
+    assert db.added == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"not a zip archive",
+        _mxl({"score.musicxml": MUSICXML}),
+        _mxl({"META-INF/container.xml": CONTAINER}),
+        _mxl({"META-INF/container.xml": b"<container", "score.musicxml": MUSICXML}),
+        _mxl({"META-INF/container.xml": b"<container/>", "score.musicxml": MUSICXML}),
+        _mxl(
+            {
+                "META-INF/container.xml": CONTAINER,
+                "score.musicxml": b"<html><body/></html>",
+            }
+        ),
+    ],
+)
+def test_upload_rejects_an_mxl_that_is_not_compressed_musicxml(content):
+    db, response = _upload("score.mxl", content)
+
+    assert response.status_code == 400
+    assert "not a compressed MusicXML score" in response.json()["detail"]
+    assert db.added == []
+
+
+def _encrypt_first_member(archive: bytes) -> bytes:
+    """Set the encrypted flag on the first member, as a password tool would."""
+    data = bytearray(archive)
+    data[6] |= 0x1  # local file header
+    central = data.find(b"PK\x01\x02")
+    data[central + 8] |= 0x1  # central directory entry
+    return bytes(data)
+
+
+def test_upload_rejects_an_encrypted_mxl():
+    content = _encrypt_first_member(
+        _mxl({"META-INF/container.xml": CONTAINER, "score.musicxml": MUSICXML})
+    )
+
+    db, response = _upload("score.mxl", content)
+
+    assert response.status_code == 400
+    assert "not a compressed MusicXML score" in response.json()["detail"]
+    assert db.added == []
+
+
+def test_musicxml_check_does_not_resolve_external_entities(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("secret")
+    content = (
+        f'<!DOCTYPE svg [<!ENTITY leak SYSTEM "file://{secret}">]>' "<svg>&leak;</svg>"
+    ).encode()
+
+    db, response = _upload("leak.xml", content)
+
+    assert response.status_code == 400
+    assert "secret" not in response.text
 
 
 def test_upload_rejects_a_large_file(monkeypatch):

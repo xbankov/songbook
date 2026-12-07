@@ -1,19 +1,141 @@
-"""Guitar Pro tab upload rules (#182)."""
+"""Upload rules for song scores and tabs: Guitar Pro and MusicXML (#182)."""
 
 import hashlib
+import io
 import os
+import zipfile
+import zlib
+from typing import IO
+
+from lxml import etree
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
 MAX_TAB_LABEL = "10 MB"
 MAX_TABS_PER_SONG = 20
-ALLOWED_TAB_EXTENSIONS = frozenset({".gp3", ".gp4", ".gp5", ".gpx", ".gp"})
+
+MUSICXML_FORMAT = "musicxml"
+COMPRESSED_MUSICXML_FORMAT = "mxl"
+# Extension -> stored format. Plain `.xml` is stored as MusicXML because the
+# upload is only accepted after its content was checked.
+TAB_FORMATS = {
+    ".gp3": "gp3",
+    ".gp4": "gp4",
+    ".gp5": "gp5",
+    ".gpx": "gpx",
+    ".gp": "gp",
+    ".musicxml": MUSICXML_FORMAT,
+    ".xml": MUSICXML_FORMAT,
+    ".mxl": COMPRESSED_MUSICXML_FORMAT,
+}
+UNSUPPORTED_TAB_MESSAGE = (
+    "Choose a Guitar Pro or MusicXML file "
+    "(.gp3, .gp4, .gp5, .gpx, .gp, .musicxml, .xml or .mxl)."
+)
+
+MUSICXML_ROOTS = frozenset({"score-partwise", "score-timewise"})
+MXL_CONTAINER = "META-INF/container.xml"
+ZIP_ENCRYPTED_FLAG = 0x1
 
 
-def tab_extension(filename: str) -> str | None:
-    """Return the lowercase extension when it is a supported tab format."""
+class InvalidScoreFile(ValueError):
+    """The upload has a score extension but its content does not match it."""
+
+
+def tab_format(filename: str) -> str | None:
+    """Return the stored format for a supported file name, else None."""
     extension = os.path.splitext(filename)[1].lower()
-    return extension if extension in ALLOWED_TAB_EXTENSIONS else None
+    return TAB_FORMATS.get(extension)
 
 
 def tab_checksum(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def check_tab_content(file_format: str, content: bytes) -> None:
+    """Raise InvalidScoreFile when MusicXML content is not a MusicXML score.
+
+    Guitar Pro files are binary and are left to the player to read.
+    """
+    if file_format == MUSICXML_FORMAT:
+        if _xml_root(io.BytesIO(content)) not in MUSICXML_ROOTS:
+            raise InvalidScoreFile(
+                "This file is not a MusicXML score. "
+                "Export the score as MusicXML and try again."
+            )
+    elif file_format == COMPRESSED_MUSICXML_FORMAT:
+        if not _is_compressed_musicxml(content):
+            raise InvalidScoreFile(
+                "This .mxl file is not a compressed MusicXML score. "
+                "Export the score as MusicXML and try again."
+            )
+
+
+def _parse_events(source: IO[bytes]) -> etree.iterparse:
+    # Uploads are untrusted: never load a DTD, expand entities or fetch
+    # anything from the network while reading them.
+    return etree.iterparse(
+        source,
+        events=("start",),
+        load_dtd=False,
+        no_network=True,
+        resolve_entities=False,
+        huge_tree=False,
+    )
+
+
+def _xml_root(source: IO[bytes]) -> str | None:
+    """Return the local name of the root element, or None if not XML.
+
+    Only the start of the document is parsed, so a large file costs little.
+    """
+    try:
+        for _event, element in _parse_events(source):
+            return etree.QName(element).localname
+    except etree.XMLSyntaxError:
+        return None
+    return None
+
+
+def _mxl_rootfile(archive: zipfile.ZipFile) -> str | None:
+    """Return the score path named by the archive's container.xml."""
+    with archive.open(MXL_CONTAINER) as container:
+        try:
+            for _event, element in _parse_events(container):
+                if etree.QName(element).localname == "rootfile":
+                    return element.get("full-path")
+        except etree.XMLSyntaxError:
+            return None
+    return None
+
+
+def _readable_member(archive: zipfile.ZipFile, name: str) -> bool:
+    """Whether the archive holds the member and it is not encrypted."""
+    try:
+        info = archive.getinfo(name)
+    except KeyError:
+        return False
+    # zipfile raises RuntimeError when opening an encrypted member, and a
+    # score that needs a password cannot be played anyway.
+    return not info.flag_bits & ZIP_ENCRYPTED_FLAG
+
+
+def _is_compressed_musicxml(content: bytes) -> bool:
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            if not _readable_member(archive, MXL_CONTAINER):
+                return False
+            rootfile = _mxl_rootfile(archive)
+            if rootfile is None or not _readable_member(archive, rootfile):
+                return False
+            # The score is streamed, so only its first bytes are inflated.
+            with archive.open(rootfile) as score:
+                return _xml_root(score) in MUSICXML_ROOTS
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        zlib.error,
+        EOFError,
+        # Raised for a compression method that zipfile cannot read.
+        NotImplementedError,
+    ):
+        return False
