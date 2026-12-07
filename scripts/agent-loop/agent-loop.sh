@@ -653,6 +653,29 @@ job_review() { # job_review <pr-json>
   fi
 }
 
+# apply_pr_body <pr> <address-result>: sets the PR description a fix session
+# returned. Sessions may not edit PRs themselves, so without this a finding
+# about an outdated description could never be fixed.
+apply_pr_body() {
+  local n="$1" body old closes
+  body="$(jq -r '.pr_body // empty' <<<"$2")"
+  [[ -n "$body" ]] || return 0
+  if has_secret "$body"; then
+    event security "PR #$n: new description withheld, it looked like it contained a secret"
+    return 0
+  fi
+  old="$(gh pr view "$n" --json body -q .body)" || return 1
+  # The issue link closes the issue on merge; keep it even if the session dropped it.
+  closes="$(grep -oiE '^(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' <<<"$old" | head -n1)"
+  if [[ -n "$closes" ]] && ! grep -qiF "$closes" <<<"$body"; then
+    body="$closes
+
+$body"
+  fi
+  gh pr edit "$n" --body "$body" >/dev/null || { event error "PR #$n: could not update the description"; return 1; }
+  event fix "PR #$n: description updated"
+}
+
 job_address() { # job_address <pr-json> <reasons> <comments-json>
   local pj="$1" reasons="$2" comments="$3" n head rounds logf inputs out
   n="$(jq -r .number <<<"$pj")"
@@ -716,6 +739,7 @@ Reply here and remove \`agent:stuck\`." >/dev/null
     return 0
   fi
   if [[ "$(git -C "$WT" rev-parse HEAD)" == "$before" ]]; then
+    apply_pr_body "$n" "$out"
     local url
     url="$(post_comment "$n" "$(jq -r --arg mark "$MARK" '"\($mark):address -->\n## Agent loop: no code change\n\n\(.summary)\n\n" + (.items | map("- **\(.resolution)** \(.item): \(.note)") | join("\n"))' <<<"$out")")"
     if [[ "$reasons" == *polish* && ! "$reasons" =~ ci|conflict|validation ]]; then
@@ -749,6 +773,7 @@ The agent loop did not push its fix: the change looked like it contained a secre
     pr_set "$n" polish ""
     pr_set "$n" polished 1
   fi
+  apply_pr_body "$n" "$out"
   local url
   url="$(post_comment "$n" "$(jq -r --arg mark "$MARK" '"\($mark):address -->\n## Agent loop: addressed\n\n\(.summary)\n\n" + (.items | map("- **\(.resolution)** \(.item): \(.note)") | join("\n"))' <<<"$out")")"
   event fix "PR #$n: pushed fixes" "$url"

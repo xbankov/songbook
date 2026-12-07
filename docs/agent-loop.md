@@ -154,7 +154,9 @@ a reviewed PR like any other change.
   without permission prompts, inside the worktree, with the deny list in
   `scripts/agent-loop/claude-settings.json`: no `git push`, no GitHub writes
   (`gh pr`/`issue` changes, `gh api`), no Docker, `sudo` or `systemctl`. Only
-  the runner pushes and talks to GitHub. A deny list is a guard, not a
+  the runner pushes and talks to GitHub. When a fix session rewrites the PR
+  description, it returns the text and the runner applies it, keeping the
+  `Closes #n` line and checking it for secrets first. A deny list is a guard, not a
   sandbox.
 - Only comments by the repository owner and collaborators are passed to fix
   sessions as instructions; everyone else's text is treated as data.
