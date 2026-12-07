@@ -2,6 +2,7 @@
 
 import io
 import struct
+import time
 import zipfile
 
 import pytest
@@ -50,6 +51,25 @@ def test_reads_a_guitar_pro_6_score_that_spans_several_sectors():
     )
 
     assert read_info(bcfz_compress(image), ".gpx").title == long_title
+
+
+def test_a_large_guitar_pro_6_score_is_read_quickly():
+    # About 500 KB of notes, a large real score. A 25 MB upload of such files
+    # is read twice (preview, then import) behind a 90 s proxy timeout, so
+    # one file has a budget of about 1 s. Reading bit by bit took longer.
+    notes = b"".join(
+        b'<Note id="%d"><Properties><Fret>%d</Fret></Properties></Note>\n' % (i, i % 13)
+        for i in range(8000)
+    )
+    score = score_xml("Big", "Band").replace(b"</GPIF>", notes + b"</GPIF>")
+    data = bcfz_compress(b"BCFS" + bcfs_image({"score.gpif": score}))
+
+    started = time.perf_counter()
+    info = read_info(data, ".gpx")
+    elapsed = time.perf_counter() - started
+
+    assert info == GuitarProInfo("Big", "Band")
+    assert elapsed < 1.0
 
 
 def test_empty_fields_are_returned_empty():

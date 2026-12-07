@@ -149,32 +149,42 @@ def _gpx_score(data: bytes) -> bytes:
     raise GuitarProError("This is not a Guitar Pro 6 file.")
 
 
+# Each byte value with its bits in reverse order.
+_REVERSED_BYTE = bytes(int(f"{value:08b}"[::-1], 2) for value in range(256))
+
+
 class _BitReader:
+    """Read bit fields from a byte string, most significant bit first.
+
+    A field is cut out of the bytes it spans in one step: BCFZ reads a field
+    for every few output bytes, and a step per bit made large files slow.
+    """
+
     def __init__(self, data: bytes):
         self.data = data
         self.bit = 0
+        self.end = len(data) * 8
 
     def read(self, count: int) -> int:
         """Read count bits, most significant bit first."""
-        value = 0
-        for _ in range(count):
-            value = (value << 1) | self._next()
-        return value
+        end = self.bit + count
+        if end > self.end:
+            raise GuitarProError("The file ends too early.")
+        first = self.bit >> 3
+        last = (end + 7) >> 3
+        chunk = int.from_bytes(self.data[first:last], "big")
+        self.bit = end
+        return (chunk >> (last * 8 - end)) & ((1 << count) - 1)
 
     def read_reversed(self, count: int) -> int:
-        """Read count bits, least significant bit first."""
-        value = 0
-        for shift in range(count):
-            value |= self._next() << shift
-        return value
+        """Read count bits (at most 16), least significant bit first."""
+        value = self.read(count)
+        flipped = (_REVERSED_BYTE[value & 0xFF] << 8) | _REVERSED_BYTE[value >> 8]
+        return flipped >> (16 - count)
 
-    def _next(self) -> int:
-        index = self.bit >> 3
-        if index >= len(self.data):
-            raise GuitarProError("The file ends too early.")
-        value = (self.data[index] >> (7 - (self.bit & 7))) & 1
-        self.bit += 1
-        return value
+    def read_bytes(self, count: int) -> bytes:
+        """Read count whole bytes, which need not start on a byte boundary."""
+        return self.read(count * 8).to_bytes(count, "big")
 
 
 def _bcfz_decompress(data: bytes) -> bytes:
@@ -195,9 +205,7 @@ def _bcfz_decompress(data: bytes) -> bytes:
                 raise GuitarProError("The file is damaged.")
             out += out[start : start + min(offset, size)]
         else:
-            size = bits.read_reversed(2)
-            for _ in range(size):
-                out.append(bits.read(8))
+            out += bits.read_bytes(bits.read_reversed(2))
     return bytes(out[:expected])
 
 
