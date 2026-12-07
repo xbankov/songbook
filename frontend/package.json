@@ -11,7 +11,9 @@
     "test:e2e": "playwright test",
     "pretest:e2e": "node scripts/copy-alphatab-assets.mjs",
     "test:unit": "vitest run",
-    "lint": "eslint . --ext .vue,.ts"
+    "lint": "eslint . --ext .vue,.ts",
+    "format": "prettier --write --ignore-path ../.prettierignore ..",
+    "format:check": "prettier --check --ignore-path ../.prettierignore .."
   },
   "dependencies": {
     "vue": "^3.5.46",
@@ -31,6 +33,7 @@
     "eslint": "^10.16.0",
     "eslint-plugin-vue": "^10.12.1",
     "@coderline/alphatab-vite": "^1.9.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "prettier": "3.10.2"
   }
 }
