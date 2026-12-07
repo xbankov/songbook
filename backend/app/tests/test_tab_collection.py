@@ -307,6 +307,8 @@ def test_import_attaches_matches_and_creates_new_songs():
     ]
     assert tabs[0].content == RIFF
     assert [i["new_song"] for i in data["imported"]] == [False, True, False]
+    # The second Ballad file joins the song made in this import, not a library song.
+    assert [i["existing_song"] for i in data["imported"]] == [True, False, False]
     assert any("FOR UPDATE" in sql for sql in db.statements)
 
 

@@ -90,7 +90,7 @@ async function doImport() {
     const chosen = Array.from(selected.value).sort((a, b) => a - b)
     const result = await importGuitarPro(files.value, chosen)
     const created = result.imported.filter((item) => item.new_song).length
-    const attached = result.imported.length - created
+    const attached = result.imported.filter((item) => item.existing_song).length
     let message =
       `Imported ${plural(result.imported.length, 'tab')}: ` +
       `${plural(created, 'new song')}, ${attached} added to existing songs`
