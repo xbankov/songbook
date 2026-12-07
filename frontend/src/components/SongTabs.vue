@@ -10,9 +10,14 @@ import {
   uploadSongTab,
   type SongTab,
 } from '../api/songs'
+import {
+  isScoreFileName,
+  SCORE_ACCEPT,
+  scoreFormatLabel,
+  UNSUPPORTED_SCORE_MESSAGE,
+} from '../utils/scoreFiles'
 
 const MAX_TAB_BYTES = 10 * 1024 * 1024
-const ACCEPTED_EXTENSIONS = ['.gp3', '.gp4', '.gp5', '.gpx', '.gp']
 
 const props = defineProps<{
   songId: string
@@ -79,9 +84,8 @@ function playTarget(tab: SongTab) {
 }
 
 async function upload(file: File) {
-  const extension = `.${file.name.split('.').pop()?.toLowerCase() ?? ''}`
-  if (!ACCEPTED_EXTENSIONS.includes(extension)) {
-    error.value = 'Choose a Guitar Pro file (.gp3, .gp4, .gp5, .gpx or .gp).'
+  if (!isScoreFileName(file.name)) {
+    error.value = UNSUPPORTED_SCORE_MESSAGE
     return
   }
   if (file.size > MAX_TAB_BYTES) {
@@ -163,7 +167,7 @@ async function download(tab: SongTab) {
       <div>
         <h2 id="tabs-title">Guitar Pro tabs</h2>
         <p>
-          Attach a GP3–GP8 file to {{ songTitle || 'this song' }} and play it with the bundled
+          Attach a Guitar Pro (GP3–GP8) or MusicXML file to {{ songTitle || 'this song' }} and play it with the bundled
           soundfont.
         </p>
       </div>
@@ -172,7 +176,7 @@ async function download(tab: SongTab) {
         <input
           class="file-input"
           type="file"
-          accept=".gp3,.gp4,.gp5,.gpx,.gp"
+          :accept="SCORE_ACCEPT"
           aria-label="Add Guitar Pro tab"
           :disabled="uploading"
           @change="onFileChange"
@@ -193,7 +197,7 @@ async function download(tab: SongTab) {
         <div class="tab-info">
           <strong class="tab-name">{{ tab.filename }}</strong>
           <span class="tab-meta">
-            {{ tab.format.toUpperCase() }} · {{ formatSize(tab.size) }}
+            {{ scoreFormatLabel(tab.format) }} · {{ formatSize(tab.size) }}
             <template v-if="formatDate(tab.created_at)">
               · {{ formatDate(tab.created_at) }}
             </template>

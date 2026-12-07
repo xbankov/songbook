@@ -29,3 +29,8 @@
 \tuning e3 b2 g2 d2 a1 e1
 :4 0.6 2.5 3.4 1.3 | :4 0.5 2.4 3.3 1.2 |
 ```
+
+`musicxml-study.musicxml` is a hand-written two-bar MusicXML 4.0 score for the
+MusicXML upload and player tests.
+
+`not-musicxml.xml` is a plain SVG document: valid XML that is not a score.
