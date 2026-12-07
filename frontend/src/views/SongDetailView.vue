@@ -1222,7 +1222,8 @@ const chords = computed(() => {
   color: var(--text);
 }
 @media print {
-  .youtube-section {
+  .youtube-section,
+  .add-video {
     display: none !important;
   }
 }
