@@ -832,7 +832,16 @@ decide() {
       [[ "$(pr_get "$n" pending)" == "validation" ]] && reasons+="validation,"
       rev="$(review_state "$(jq -r .headRefOid <<<"$pj")")"
       [[ "$(pr_get "$n" force_review)" == "$(jq -r .headRefOid <<<"$pj")" ]] && rev="none"  # /agent review
-      [[ "$rev" == "pending" && "$(pr_get "$n" polish)" == "$(jq -r .headRefOid <<<"$pj")" ]] && reasons+="polish,"
+      if [[ "$rev" == "pending" ]]; then
+        # A pending status means a polish round is due. If the state that
+        # recorded it is gone (the PR went stuck and was retried), review
+        # the commit again instead of leaving it pending for good.
+        if [[ "$(pr_get "$n" polish)" == "$(jq -r .headRefOid <<<"$pj")" ]]; then
+          reasons+="polish,"
+        else
+          rev="none"
+        fi
+      fi
       if [[ "$rev" == "failure" ]]; then
         if [[ "$(pr_get "$n" rereview)" == "$(jq -r .headRefOid <<<"$pj")" ]]; then
           rev="none"  # findings were answered; review again instead of fixing
