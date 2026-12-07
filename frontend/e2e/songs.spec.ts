@@ -885,6 +885,10 @@ test.describe('Songbook UI', () => {
     await expect(page.getByRole('button', { name: 'Add video' })).toBeVisible()
     await expect(page.locator('.youtube-card')).toHaveCount(0)
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
+
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.getByRole('button', { name: 'Add video' })).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
   })
 
   test('changes the YouTube link from the video menu', async ({ page }) => {
