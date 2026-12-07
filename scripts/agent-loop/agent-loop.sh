@@ -50,6 +50,18 @@ SECRET_NAME='TOKEN|SECRET|PASSWORD|PASSWD|KEY|CREDENTIAL|DATABASE_URL|DSN'
 KNOWN_SECRETS=()
 KNOWN_SECRETS_LOADED=0
 
+# add_known_secret <name> <value> <source>
+add_known_secret() {
+  (( ${#2} >= 8 )) || return 0
+  # A value that is committed, such as a code default, is public already;
+  # matching it would withhold every diff that touches that line.
+  if git -C "$REPO" grep -qF -e "$2" origin/main -- 2>/dev/null; then
+    log "note: $1 from $3 equals text committed in the repository; it is treated as public"
+    return 0
+  fi
+  KNOWN_SECRETS+=("$2")
+}
+
 load_known_secrets() {
   local f name value
   KNOWN_SECRETS=()
@@ -59,20 +71,13 @@ load_known_secrets() {
       name="${name#export }"
       [[ "${name^^}" =~ $SECRET_NAME ]] || continue
       value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
-      (( ${#value} >= 8 )) || continue
-      # A value that is committed, such as a code default, is public already;
-      # matching it would withhold every diff that touches that line.
-      if git -C "$REPO" grep -qF -e "$value" origin/main -- 2>/dev/null; then
-        log "warning: $name in $f equals text committed in the repository, so it is not secret; change it"
-        continue
-      fi
-      KNOWN_SECRETS+=("$value")
+      add_known_secret "$name" "$value" "$f"
     done < <(grep -E '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$f")
   done
   while IFS='=' read -r name value; do
-    [[ "${name^^}" =~ $SECRET_NAME ]] && (( ${#value} >= 8 )) && KNOWN_SECRETS+=("$value")
+    [[ "${name^^}" =~ $SECRET_NAME ]] && add_known_secret "$name" "$value" "the environment"
   done < <(env)
-  value="$(gh auth token 2>/dev/null)" && (( ${#value} >= 8 )) && KNOWN_SECRETS+=("$value")
+  value="$(gh auth token 2>/dev/null)" && add_known_secret "gh token" "$value" "gh"
   KNOWN_SECRETS_LOADED=1
 }
 
