@@ -33,4 +33,7 @@
 `musicxml-study.musicxml` is a hand-written two-bar MusicXML 4.0 score for the
 MusicXML upload and player tests.
 
+`musicxml-study.mxl` is the same score packed as compressed MusicXML: a zip with
+a `mimetype` member, `META-INF/container.xml` and the score.
+
 `not-musicxml.xml` is a plain SVG document: valid XML that is not a score.
