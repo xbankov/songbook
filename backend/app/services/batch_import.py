@@ -164,7 +164,12 @@ def collect_archive_entries(
     except (zipfile.BadZipFile, OSError) as e:
         raise BatchImportError(f"{path.name} is not a readable zip archive.") from e
     with archive:
-        members = _members(archive, path.name, max_files, max_unpacked_bytes)
+        members = unpack_members(
+            archive,
+            path.name,
+            max_files=max_files,
+            max_unpacked_bytes=max_unpacked_bytes,
+        )
     return [_entry(index, member) for index, member in enumerate(members)]
 
 
@@ -174,12 +179,27 @@ def _unpack(upload: Upload) -> list[Upload]:
     except zipfile.BadZipFile as e:
         raise BatchImportError(f"{upload.name} is not a readable zip archive.") from e
     with archive:
-        return _members(archive, upload.name, MAX_FILES, MAX_UNCOMPRESSED_BYTES)
+        return unpack_members(
+            archive,
+            upload.name,
+            max_files=MAX_FILES,
+            max_unpacked_bytes=MAX_UNCOMPRESSED_BYTES,
+        )
 
 
-def _members(
-    archive: zipfile.ZipFile, name: str, max_files: int, max_unpacked_bytes: int
+def unpack_members(
+    archive: zipfile.ZipFile,
+    name: str,
+    *,
+    max_files: int,
+    max_unpacked_bytes: int,
+    max_member_bytes: int = MAX_TEXT_BYTES,
 ) -> list[Upload]:
+    """Read every file in an open zip; a file that cannot be read gets an error.
+
+    Raises BatchImportError when the archive breaks a limit or holds an
+    unsafe path, because then none of it should be imported.
+    """
     members: list[Upload] = []
     total = 0
     infos = [
@@ -198,14 +218,14 @@ def _members(
                 Upload(member_name, b"", "Encrypted files are not supported.")
             )
             continue
-        if info.file_size > MAX_TEXT_BYTES:
-            members.append(Upload(member_name, b"", _too_large()))
+        if info.file_size > max_member_bytes:
+            members.append(Upload(member_name, b"", _too_large(max_member_bytes)))
             continue
         with archive.open(info) as member:
             # Do not trust the declared size: read at most one byte over.
-            data = member.read(MAX_TEXT_BYTES + 1)
-        if len(data) > MAX_TEXT_BYTES:
-            members.append(Upload(member_name, b"", _too_large()))
+            data = member.read(max_member_bytes + 1)
+        if len(data) > max_member_bytes:
+            members.append(Upload(member_name, b"", _too_large(max_member_bytes)))
             continue
         # Count the bytes actually unpacked, not the (possibly lying) header.
         total += len(data)
@@ -230,15 +250,15 @@ def _is_unsafe(name: str) -> bool:
     return any(part == ".." for part in parts) or ":" in parts[0]
 
 
-def _too_large() -> str:
-    return f"File is too large (max {MAX_TEXT_BYTES // (1024 * 1024)} MB)."
+def _too_large(limit: int = MAX_TEXT_BYTES) -> str:
+    return f"File is too large (max {limit // (1024 * 1024)} MB)."
 
 
 def _entry(index: int, upload: Upload) -> BatchEntry:
     entry = BatchEntry(
         index=index,
         filename=upload.name,
-        title=_title_from_name(upload.name),
+        title=title_from_name(upload.name),
     )
     if upload.error:
         entry.error = upload.error
@@ -291,7 +311,7 @@ def _decode(data: bytes) -> str:
     raise ValueError("Could not read the text: it is neither UTF-8 nor Windows-1250.")
 
 
-def _title_from_name(name: str) -> str:
+def title_from_name(name: str) -> str:
     stem = _TRACK_NUMBER.sub("", PurePosixPath(name).stem).replace("_", " ").strip()
     return (stem or "Unknown")[:512]
 

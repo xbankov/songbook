@@ -2,7 +2,6 @@
 
 import os
 import uuid
-from datetime import datetime, timezone
 
 from app.database import get_db
 from app.models.song import Song, SongTab
@@ -14,6 +13,7 @@ from app.services.song_tabs import (
     MAX_TABS_PER_SONG,
     UNSUPPORTED_TAB_MESSAGE,
     InvalidScoreFile,
+    build_tab,
     check_tab_content,
     tab_checksum,
     tab_format,
@@ -146,17 +146,7 @@ async def upload_tab(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"A song can have at most {MAX_TABS_PER_SONG} tabs.",
         )
-    tab = SongTab(
-        id=uuid.uuid4(),
-        song_id=song_id,
-        filename=original_name,
-        format=file_format,
-        size=len(content),
-        checksum=checksum,
-        content=content,
-        is_default=tab_count == 0,
-        created_at=datetime.now(timezone.utc),
-    )
+    tab = build_tab(song_id, original_name, content, is_default=tab_count == 0)
     db.add(tab)
     await db.flush()
     await db.refresh(tab)
