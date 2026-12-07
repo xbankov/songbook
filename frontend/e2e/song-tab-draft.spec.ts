@@ -42,15 +42,28 @@ test.describe('ChordPro draft from a Guitar Pro file', () => {
     })
   })
 
-  test('explains when the file has no lyrics or chord names', async ({ page }) => {
+  test('guesses chords from the notes and marks the uncertain ones', async ({ page }) => {
     await mockApi(page)
     await page.goto('/songs/new')
     await page
       .getByLabel('Start from a Guitar Pro file')
       .setInputFiles('e2e/fixtures/open-string-study.gp')
 
+    await expect(page.locator('.notice.info')).toContainText(
+      'The chords were guessed from the notes; check them in the editor. 1 uncertain chord is marked with ?.',
+    )
+    await expect(page.locator('.editor-textarea')).toHaveValue('{tempo: 100}\n\n[Em] [G?]')
+  })
+
+  test('explains when the file has no lyrics, chord names or notes', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/songs/new')
+    await page
+      .getByLabel('Start from a Guitar Pro file')
+      .setInputFiles('e2e/fixtures/rests-only-study.gp')
+
     await expect(page.locator('.notice.error')).toContainText(
-      /no lyrics or chord names.*#258.*#259/,
+      /no lyrics, chord names or notes.*#259/,
     )
     await expect(page.locator('.editor-textarea')).toHaveValue('')
   })

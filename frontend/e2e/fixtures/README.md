@@ -55,6 +55,19 @@ names on a guitar track, so the ChordPro draft test checks that they line up.
 :4 3.5{ch "C"} 0.4{ch "D"} 0.4 0.4 | 3.6{ch "G"} 3.6 0.4{ch "D"} 0.4 | :1 3.6{ch "G"} |
 ```
 
+`rests-only-study.gp` uses the same exporter. It has no lyrics, chord names or notes,
+so the draft test checks that it is refused.
+
+```tex
+\title "Rests Only Study"
+\artist "Songbook"
+\tempo 100
+.
+\track "Guitar"
+\staff {score tabs}
+:1 r | r |
+```
+
 `musicxml-study.musicxml` is a hand-written two-bar MusicXML 4.0 score for the
 MusicXML upload and player tests.
 
