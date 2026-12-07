@@ -1,9 +1,10 @@
 """The formatters used by pre-commit must match the versions CI installs.
 
-Different black or isort versions can format the same code differently, so a
-commit that passes the local hooks could still fail CI.
+Different black, isort or Prettier versions can format the same code
+differently, so a commit that passes the local hooks could still fail CI.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEV_REQUIREMENTS = REPO_ROOT / "backend" / "requirements-dev.txt"
 PRE_COMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
+FRONTEND_PACKAGE = REPO_ROOT / "frontend" / "package.json"
 
 # pre-commit repository URL -> package name in requirements-dev.txt
 SHARED_TOOLS = {
@@ -31,9 +33,29 @@ def dev_pins() -> dict[str, str]:
     return pins
 
 
+def pre_commit_config() -> dict:
+    return yaml.safe_load(PRE_COMMIT_CONFIG.read_text())
+
+
 def pre_commit_revs() -> dict[str, str]:
-    config = yaml.safe_load(PRE_COMMIT_CONFIG.read_text())
-    return {repo["repo"].lower(): str(repo["rev"]) for repo in config["repos"]}
+    # Local hooks have no rev; their versions are checked separately.
+    return {
+        repo["repo"].lower(): str(repo["rev"])
+        for repo in pre_commit_config()["repos"]
+        if repo["repo"] != "local"
+    }
+
+
+def local_hook(hook_id: str) -> dict:
+    for repo in pre_commit_config()["repos"]:
+        if repo["repo"] != "local":
+            continue
+        for hook in repo["hooks"]:
+            if hook["id"] == hook_id:
+                return hook
+    raise AssertionError(
+        f"local hook {hook_id} is missing from .pre-commit-config.yaml"
+    )
 
 
 def test_every_dev_requirement_is_pinned():
@@ -57,3 +79,12 @@ def test_pre_commit_uses_the_pinned_formatter_versions():
             f"pre-commit runs {package} {revs[repo]}, "
             f"requirements-dev.txt pins {pins[package]}"
         )
+
+
+def test_pre_commit_uses_the_pinned_prettier_version():
+    package = json.loads(FRONTEND_PACKAGE.read_text())
+    pinned = package["devDependencies"]["prettier"]
+    assert re.fullmatch(
+        r"\d+\.\d+\.\d+", pinned
+    ), f"frontend/package.json must pin an exact Prettier version, not {pinned}"
+    assert local_hook("prettier")["additional_dependencies"] == [f"prettier@{pinned}"]

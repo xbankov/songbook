@@ -22,3 +22,13 @@ repos:
       - id: check-merge-conflict
       - id: trailing-whitespace
       - id: end-of-file-fixer
+
+  # Keep the version equal to the prettier pin in frontend/package.json.
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        language: node
+        additional_dependencies: [prettier@3.10.2]
+        entry: prettier --write --ignore-path .prettierignore
+        types_or: [javascript, ts, vue, css, html, json, yaml, markdown]
