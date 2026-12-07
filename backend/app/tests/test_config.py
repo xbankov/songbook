@@ -21,6 +21,15 @@ def test_production_rejects_the_default_secret_key():
         )
 
 
+def test_production_rejects_the_placeholder_secret_key():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            secret_key="Placeholder",
+            auth_password="a-strong-password",
+        )
+
+
 def test_production_rejects_the_default_password():
     with pytest.raises(ValidationError):
         Settings(

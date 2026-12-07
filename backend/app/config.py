@@ -42,7 +42,7 @@ class Settings(BaseSettings):
             "changeme",
             "changeme-secret-key",
             "changeme-secret-key-rotate-in-production",
-            "dev-secret-key-not-for-production",
+            "Placeholder",
         }
         if self.secret_key in insecure_keys:
             raise ValueError(
