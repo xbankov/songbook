@@ -367,13 +367,18 @@ def test_musicxml_check_does_not_resolve_external_entities(tmp_path):
     secret = tmp_path / "secret.txt"
     secret.write_text("secret")
     content = (
-        f'<!DOCTYPE svg [<!ENTITY leak SYSTEM "file://{secret}">]>' "<svg>&leak;</svg>"
+        f'<!DOCTYPE score [<!ENTITY leak SYSTEM "file://{secret}">]>'
+        "<score><part>&leak;</part></score>"
     ).encode()
 
-    db, response = _upload("leak.xml", content)
+    events = song_tabs._parse_events(io.BytesIO(content))
+    for _event in events:
+        pass
+    part = events.root.find("part")
 
-    assert response.status_code == 400
-    assert "secret" not in response.text
+    assert part is not None
+    assert "secret" not in (part.text or "")
+    assert b"secret" not in song_tabs.etree.tostring(part)
 
 
 def test_upload_rejects_a_large_file(monkeypatch):
