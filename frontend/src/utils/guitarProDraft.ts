@@ -138,7 +138,9 @@ function beatLyric(beat: alphaTab.model.Beat): string {
 }
 
 function beatChord(beat: alphaTab.model.Beat): string {
-  return cleanText(beat.chord?.name ?? '', /[[\]{}\s]/g)
+  // A chord name is one token in ChordPro: a space inside it ("C maj7")
+  // would stop it from being read and transposed as a chord.
+  return (beat.chord?.name ?? '').replace(/[[\]{}\s]/g, '')
 }
 
 function cleanText(text: string, unsafe: RegExp): string {

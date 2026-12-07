@@ -100,6 +100,19 @@ describe('readGuitarProDraft', () => {
     expect(draftNotice(draft)).toMatch(/no lyrics.*#259/)
   })
 
+  it('removes spaces and brackets from chord names', () => {
+    const draft = readGuitarProDraft(
+      gpFromTex(`
+\\track "Guitar"
+\\chord ("C maj7" 0 0 0 2 3 x)
+\\chord ("[G]" 3 0 0 0 2 3)
+:2 0.4{ch "C maj7"} 0.5{ch "[G]"} |
+`),
+    )
+
+    expect(draft.body).toBe('{tempo: 120}\n\n[Cmaj7] [G]')
+  })
+
   it('keeps ChordPro markup in the file from becoming chords or directives', () => {
     const draft = readGuitarProDraft(
       gpFromTex(`
