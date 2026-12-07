@@ -293,6 +293,23 @@ ${BASS_TRACK}
     expect(draft.body).toBe('{tempo: 120}\n\n[C]')
   })
 
+  it('ignores a harmony name on a bass or a single-note track', () => {
+    const draft = readGuitarProDraft(
+      gpFromTex(`
+\\track "Acoustic Bass"
+\\staff {tabs}
+\\tuning g2 d2 a1 e1
+:1 ${BASS_ROOTS['Am']} |
+\\track "Acoustic Lead"
+:4 0.1 1.2 0.1 3.2 |
+\\track "Guitar"
+:1 ${strum('C')} |
+`),
+    )
+
+    expect(draft.body).toBe('{tempo: 120}\n\n[C]')
+  })
+
   it('splits a bar that changes chord halfway and writes a held chord once per line', () => {
     const draft = readGuitarProDraft(
       gpFromTex(`

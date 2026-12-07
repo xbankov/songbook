@@ -12,6 +12,9 @@ const MAX_FIELD_LENGTH = 512
 // Tracks whose name says they carry the harmony, so chords are guessed
 // from them before any other track.
 const HARMONY_TRACK_NAME = /rhythm|piano|keys|keyboard|organ|chord|acoustic/i
+// A bass plays one note at a time even when its name matches, as in the
+// General MIDI "Acoustic Bass".
+const BASS_TRACK_NAME = /bass/i
 // A beat with this many notes is a chord, so its track plays the harmony.
 const MIN_CHORD_NOTES = 3
 // Shown after a guessed chord the matcher is unsure of.
@@ -259,8 +262,8 @@ function soundingNotes(beat: alphaTab.model.Beat): alphaTab.model.Note[] {
 }
 
 /**
- * Tracks to guess chords from: those named for harmony, else those that
- * play chords, else every pitched track.
+ * Tracks to guess chords from: those named for harmony that play chords,
+ * else all that play chords, else every pitched track.
  */
 function harmonyTracks(score: Score, lyricTrack: Track | null): Track[] {
   // The voice carries the melody, which would blur the chords.
@@ -270,11 +273,14 @@ function harmonyTracks(score: Score, lyricTrack: Track | null): Track[] {
       !track.isPercussion &&
       trackHas(track, (beat) => soundingNotes(beat).length > 0),
   )
-  const named = pitched.filter((track) => HARMONY_TRACK_NAME.test(track.name))
-  if (named.length > 0) return named
   const chordal = pitched.filter((track) =>
     trackHas(track, (beat) => soundingNotes(beat).length >= MIN_CHORD_NOTES),
   )
+  // A name alone is not enough: an acoustic lead plays the melody.
+  const named = chordal.filter(
+    (track) => HARMONY_TRACK_NAME.test(track.name) && !BASS_TRACK_NAME.test(track.name),
+  )
+  if (named.length > 0) return named
   return chordal.length > 0 ? chordal : pitched
 }
 
