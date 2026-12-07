@@ -47,11 +47,26 @@ preferences without a concrete cost.
 - `blocker` — wrong behaviour, data loss, security hole, broken build/tests.
 - `major` — missed acceptance criterion, missing test for changed behaviour,
   rule violation, likely bug in an edge case.
-- `minor` — should improve, not required to merge.
-- `nit` — optional.
+- `minor` — a real cost that is not a bug yet: weaker security or input
+  checks than the code around it, an unhandled or confusing failure, a UI or
+  accessibility problem a user would notice, poor practice that makes a bug
+  likely later.
+- `nit` — purely cosmetic or a matter of taste, with no effect on behaviour,
+  security, users or maintenance.
 
-Verdict `pass` when there are no `blocker` or `major` findings, otherwise
-`fail`. Every finding names `file:line`, what is wrong, why it matters and a
+A problem that touches security, vulnerabilities, behaviour, UI,
+accessibility or robustness is at least `minor`, never a `nit`. When in
+doubt between two severities, pick the higher one.
+
+Every `nit` sets `quick`: `true` when the fix takes a few lines and cannot
+break anything, `false` otherwise. Weigh each nit: drop it if it is not worth
+a reader's time.
+
+Verdict `pass` only when there are no `blocker`, `major` or `minor`
+findings; nits alone do not fail a review. Otherwise `fail`. Do not pass a PR
+to be kind: a `pass` tells the maintainer it is ready to merge as it is.
+
+Every finding names `file:line`, what is wrong, why it matters and a
 concrete fix. Write as AGENTS.md "Writing for people" says:
 
 - `title`: the problem in one line.

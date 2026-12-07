@@ -21,8 +21,8 @@ Work on the PR's branch, checked out locally. Follow `AGENTS.md`.
    change to make a conflict disappear.
 2. **CI failures:** reproduce locally where possible, fix the cause. A flaky or
    unrelated failure is reported, not papered over.
-3. **Findings and comments:** handle every `blocker` and `major`; take
-   `minor`/`nit` when cheap and safe. A human comment outranks a review
+3. **Findings and comments:** fix every `blocker`, `major` and `minor`, and
+   every `nit` marked quick; take other nits when cheap and safe. A human comment outranks a review
    finding. If you disagree with a finding, do not change the code; answer it
    with a concrete reason.
 4. Stay inside the PR's scope. New problems found along the way become a
