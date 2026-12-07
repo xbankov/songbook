@@ -42,6 +42,7 @@ const keyEvidence = ref<KeyChord[]>([])
 const keyPanelOpen = ref(false)
 const keyPanel = ref<HTMLElement | null>(null)
 const keyToggle = ref<HTMLButtonElement | null>(null)
+const addVideoButton = ref<HTMLButtonElement | null>(null)
 const applyingKey = ref(false)
 const keyError = ref('')
 const keyNotice = ref('')
@@ -491,6 +492,12 @@ async function saveYoutube(url: string | null) {
     store.current = updated
     editingYoutube.value = false
     videoPlaying.value = false
+    if (url === null) {
+      // The video card that held focus is gone; move focus to the button
+      // that replaces it instead of letting it fall back to the page.
+      await nextTick()
+      addVideoButton.value?.focus()
+    }
   } catch (e: unknown) {
     if (route.params.id !== songId) return
     youtubeError.value = e instanceof Error ? e.message : 'Could not save the YouTube link'
@@ -821,6 +828,7 @@ const chords = computed(() => {
             </template>
             <button
               v-if="!youtubeId && !editingYoutube"
+              ref="addVideoButton"
               class="btn-secondary add-video"
               @click="startYoutubeEdit"
             >
