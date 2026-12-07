@@ -76,4 +76,28 @@ test.describe('ChordPro draft from a Guitar Pro file', () => {
     await expect(page.locator('.editor-textarea')).toHaveValue('')
     await expect(page.locator('.notice.info')).toHaveCount(0)
   })
+
+  for (const field of ['artist', 'key'] as const) {
+    test(`asks before replacing a typed ${field}`, async ({ page }) => {
+      await mockApi(page)
+      await page.goto('/songs/new')
+      const input =
+        field === 'artist'
+          ? page.locator('.edit-form input[type="text"]').nth(1)
+          : page.getByPlaceholder('e.g. G, Am')
+      await input.fill('Typed')
+      let asked = false
+      page.once('dialog', (dialog) => {
+        asked = true
+        return dialog.dismiss()
+      })
+      await page
+        .getByLabel('Start from a Guitar Pro file')
+        .setInputFiles('e2e/fixtures/lyrics-chords-study.gp')
+
+      await expect.poll(() => asked).toBe(true)
+      await expect(input).toHaveValue('Typed')
+      await expect(page.locator('.notice.info')).toHaveCount(0)
+    })
+  }
 })
