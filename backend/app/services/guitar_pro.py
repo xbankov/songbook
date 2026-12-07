@@ -195,17 +195,23 @@ def _bcfz_decompress(data: bytes) -> bytes:
         raise GuitarProError("The file is too large once unpacked.")
     bits = _BitReader(data[4:])
     out = bytearray()
+    # Every step must add bytes: a real encoder never writes an empty literal
+    # or back-reference, and allowing them lets a small file of zero bits
+    # keep the loop busy for minutes without making progress.
     while len(out) < expected:
         if bits.read(1):
             word_size = bits.read(4)
             offset = bits.read_reversed(word_size)
             size = bits.read_reversed(word_size)
             start = len(out) - offset
-            if offset == 0 or start < 0:
+            if offset == 0 or size == 0 or start < 0:
                 raise GuitarProError("The file is damaged.")
             out += out[start : start + min(offset, size)]
         else:
-            out += bits.read_bytes(bits.read_reversed(2))
+            count = bits.read_reversed(2)
+            if count == 0:
+                raise GuitarProError("The file is damaged.")
+            out += bits.read_bytes(count)
     return bytes(out[:expected])
 
 
