@@ -75,3 +75,8 @@ MusicXML upload and player tests.
 a `mimetype` member, `META-INF/container.xml` and the score.
 
 `not-musicxml.xml` is a plain SVG document: valid XML that is not a score.
+
+`midi-study.mid` is a synthetic two-track MIDI file (a 3/4 melody at 100 BPM and a
+held bass note) built by `two_track_midi()` in `backend/app/tests/midi_files.py`.
+`midi-study.musicxml` is the backend's conversion of it, titled "MIDI Study", so
+the player test loads real converter output.

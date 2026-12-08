@@ -11,10 +11,10 @@ import {
   type SongTab,
 } from '../api/songs'
 import {
-  isScoreFileName,
-  SCORE_ACCEPT,
+  isSongFileName,
   scoreFormatLabel,
-  UNSUPPORTED_SCORE_MESSAGE,
+  SONG_FILE_ACCEPT,
+  UNSUPPORTED_SONG_FILE_MESSAGE,
 } from '../utils/scoreFiles'
 
 const MAX_TAB_BYTES = 10 * 1024 * 1024
@@ -79,13 +79,14 @@ function playTarget(tab: SongTab) {
       song: props.songId,
       tab: tab.id,
       name: tab.filename,
+      format: tab.format,
     },
   }
 }
 
 async function upload(file: File) {
-  if (!isScoreFileName(file.name)) {
-    error.value = UNSUPPORTED_SCORE_MESSAGE
+  if (!isSongFileName(file.name)) {
+    error.value = UNSUPPORTED_SONG_FILE_MESSAGE
     return
   }
   if (file.size > MAX_TAB_BYTES) {
@@ -166,8 +167,8 @@ async function download(tab: SongTab) {
       <div>
         <h2 id="tabs-title">Scores and tabs</h2>
         <p>
-          Attach a Guitar Pro (GP3–GP8) or MusicXML file to {{ songTitle || 'this song' }} and play
-          it with the bundled soundfont.
+          Attach a Guitar Pro (GP3–GP8), MusicXML or MIDI file to
+          {{ songTitle || 'this song' }} and play it with the bundled soundfont.
         </p>
       </div>
       <label class="btn-secondary upload-label">
@@ -175,7 +176,7 @@ async function download(tab: SongTab) {
         <input
           class="file-input"
           type="file"
-          :accept="SCORE_ACCEPT"
+          :accept="SONG_FILE_ACCEPT"
           aria-label="Add score or tab"
           :disabled="uploading"
           @change="onFileChange"
@@ -188,7 +189,7 @@ async function download(tab: SongTab) {
 
     <p v-if="loading" class="tab-status" role="status">Loading tabs…</p>
     <p v-else-if="!tabs.length" class="tab-status">
-      No scores or tabs yet. Add a Guitar Pro or MusicXML file to practise the exact part.
+      No scores or tabs yet. Add a Guitar Pro, MusicXML or MIDI file to practise the exact part.
     </p>
 
     <ul v-else class="tab-list">
