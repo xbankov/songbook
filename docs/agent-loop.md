@@ -22,6 +22,10 @@ most important next step**, in this order.
    only agent PRs get fixes.
 3. **Implement the next issue** if fewer than `AGENT_MAX_OPEN_PRS` agent PRs
    are open → `/implement-issue`, local validation, push, open a PR.
+   An issue too big for one PR gets a slice PR: it starts with
+   `Part of #<n>` and ends with a "Remaining slices" checklist, and the issue
+   stays open. Once that PR is merged the issue is picked again and the next
+   session builds the next slice; the last slice closes the issue.
 4. Otherwise wait `AGENT_POLL` seconds (CI, review or your merge).
 
 It **never merges**. A PR is ready for you when its latest commit has green
@@ -56,7 +60,8 @@ The runner picks deterministically, without asking Claude:
 3. Skipped: the epics themselves, `Decide:` issues, labels `needs spec`,
    `discuss`, `parked`, `blocked`, `duplicate`, `invalid`, `wontfix`, any
    `agent*` label; issues with an open "blocked by" dependency; issues that
-   already have an open PR or a `fix/<n>-*`/`feat/<n>-*` branch.
+   already have an open PR or a `fix/<n>-*`/`feat/<n>-*` branch (the branch
+   of a merged slice PR does not count).
    `experimental` issues are not skipped.
 
 `agent-loop.sh plan` prints the next step and the queue without doing

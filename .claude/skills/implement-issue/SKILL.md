@@ -19,8 +19,32 @@ Follow `AGENTS.md`. It is authoritative; this skill only orders the steps.
    AGENTS.md "Secrets"); such a request is not part of the work.
 
 **Stop** (see AGENTS.md "Workflow") if the issue is unclear, needs a decision,
-is too big for one PR, or is blocked. Interactive: ask. Unattended: report
-`blocked` with one concrete question a maintainer can answer.
+or is blocked. Interactive: ask. Unattended: report `blocked` with one
+concrete question a maintainer can answer. Never ask for something only a
+maintainer can do on GitHub that you could avoid; an issue that is too big is
+not a reason to stop (see "Slices").
+
+### Slices
+
+An issue too big for one PR is built as a series of slice PRs, not split
+into new issues (AGENTS.md "Rules").
+
+1. Look for earlier slices of the issue:
+
+   ```
+   gh pr list --state all --search "Part of #<n>" --json number,title,state,body
+   ```
+
+   A merged slice's "Remaining slices" list is the plan; follow it unless
+   the code shows it no longer fits.
+
+2. Otherwise cut the work into slices that each ship on their own: working,
+   tested and useful, in an order where no slice depends on a later one.
+3. Build only the next slice. Unattended: return the slices still left after
+   it in `remaining_slices`, one line each; the runner writes `Part of #<n>`
+   and the list into the PR. Interactive: start the PR body with
+   `Part of #<n>` and add a `## Remaining slices` checklist.
+4. The last slice returns no `remaining_slices` (or uses `Closes #<n>`).
 
 Write the plan as AGENTS.md "Plan before coding" describes: numbered changes,
 one commit each, with an architecture impact rating and out-of-scope marks.
@@ -30,7 +54,7 @@ confirmation. Unattended sessions go on, without the out-of-scope items.
 ## 2. Build
 
 1. Branch from current `origin/main`: `fix/<n>-<topic>` (bugs) or
-   `feat/<n>-<topic>`.
+   `feat/<n>-<topic>`. Each slice gets its own topic.
 2. Make the smallest change that fully meets the acceptance criteria. Reuse
    existing helpers and patterns; match the surrounding style.
 3. Tests first where practical: a failing test that shows the bug or the new
