@@ -18,12 +18,22 @@
 # in .github/workflows/system.yaml and .nvmrc. The images in the Compose files
 # (postgres:16-alpine, ...) use floating tags and are not listed: a Postgres
 # major upgrade needs a data migration (pg_upgrade).
+#
+# commit-message gives Dependabot PRs conventional titles such as
+# "chore(deps): bump ...", so they pass the PR title check
+# (.github/workflows/pr-title.yml) and auto-merge keeps working.
+#
+# Workflow actions are pinned to commit SHAs; Dependabot updates the SHA and
+# its version comment together.
 
 version: 2
 
 updates:
   - package-ecosystem: pip
     directory: /backend
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday
@@ -48,6 +58,9 @@ updates:
 
   - package-ecosystem: npm
     directory: /frontend
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday
@@ -85,6 +98,9 @@ updates:
   # their pip and pre-commit updates have to land together.
   - package-ecosystem: pre-commit
     directory: /
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: monthly
     cooldown:
@@ -99,6 +115,9 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
+    commit-message:
+      prefix: ci
+      include: scope
     schedule:
       interval: monthly
     cooldown:
@@ -113,6 +132,9 @@ updates:
 
   - package-ecosystem: docker
     directories: [/backend, /frontend]
+    commit-message:
+      prefix: chore
+      include: scope
     schedule:
       interval: weekly
       day: monday
