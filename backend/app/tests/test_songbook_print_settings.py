@@ -1,8 +1,16 @@
 """Print settings stored per songbook."""
 
+from io import BytesIO
+from types import SimpleNamespace
+
 import pytest
+from app.api import export as export_api
+from app.database import get_db
+from app.main import app
 from app.schemas.songbook import SongbookOut, SongbookPrintSettings
-from app.tests.test_songbook_metadata import _put, _songbook
+from app.services.auth import create_access_token
+from app.tests.test_songbook_metadata import _put, _Session, _songbook
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 
@@ -82,3 +90,49 @@ def test_songbook_without_print_settings_returns_empty_settings():
 def test_print_settings_schema_rejects_unknown_keys():
     with pytest.raises(ValidationError):
         SongbookPrintSettings.model_validate({"font": "Comic Sans"})
+
+
+def _export_kwargs(monkeypatch, songbook) -> dict:
+    captured: dict = {}
+
+    async def fake_settings(_db):
+        return SimpleNamespace(double_column=0, transpose=0)
+
+    def fake_pdf(songs, **kwargs):
+        captured.update(kwargs)
+        return BytesIO(b"%PDF-1.4")
+
+    monkeypatch.setattr(export_api, "get_global_settings", fake_settings)
+    monkeypatch.setattr(export_api, "generate_songbook_pdf", fake_pdf)
+
+    async def override_get_db():
+        yield _Session(songbook)
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).get(
+            f"/api/export/songbook/{songbook.id}/pdf",
+            headers={"Authorization": f"Bearer {create_access_token()}"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 200
+    return captured
+
+
+def test_songbook_pdf_export_passes_the_songbook_print_settings(monkeypatch):
+    songbook = _songbook(print_settings={"paper_size": "A5", "font_size": 12})
+
+    captured = _export_kwargs(monkeypatch, songbook)
+
+    assert captured["print_settings"] == SongbookPrintSettings(
+        paper_size="A5", font_size=12
+    )
+
+
+def test_songbook_pdf_export_without_print_settings_passes_empty_settings(
+    monkeypatch,
+):
+    captured = _export_kwargs(monkeypatch, _songbook(print_settings=None))
+
+    assert captured["print_settings"] == SongbookPrintSettings()
