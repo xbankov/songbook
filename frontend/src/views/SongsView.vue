@@ -3,18 +3,24 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
 import { importFiles, previewImportFiles, type BatchEntry } from '../api/songs'
-import { apiDownload, apiGet, downloadFile, openFile } from '../api/client'
+import { apiGet } from '../api/client'
 import AppNotice from '../components/AppNotice.vue'
+import BulkActions from '../components/BulkActions.vue'
 import GuitarProImport from '../components/GuitarProImport.vue'
 import LibraryFilters from '../components/LibraryFilters.vue'
 import SongCard from '../components/SongCard.vue'
 import { LIBRARY_PAGE_SIZE, useLibraryQuery } from '../composables/useLibraryQuery'
+import { useSongSelection } from '../composables/useSongSelection'
 
 const router = useRouter()
 const store = useSongStore()
 const query = useLibraryQuery()
 const { letter, page, totalPages, pageNumbers, fetchPage, showFirstPage, goToPage, setLetter } =
   query
+
+const { selected, selectedIds, allSelected, toggle, deselect, toggleAll } = useSongSelection(() =>
+  store.songs.map((song) => song.id),
+)
 
 const notice = ref<{ type: 'info' | 'success' | 'error'; message: string } | null>(null)
 
@@ -41,36 +47,6 @@ const searchResults = ref<SearchResult[]>([])
 const searchSort = ref<'best' | 'votes' | 'newest'>('best')
 const searching = ref(false)
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
-const selected = ref<Set<string>>(new Set())
-const selectedIds = computed(() => Array.from(selected.value))
-const allSelected = computed(
-  () => store.songs.length > 0 && store.songs.every((song) => selected.value.has(song.id)),
-)
-
-function toggleSelect(id: string) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  selected.value = next
-}
-
-function toggleAll() {
-  const next = new Set(selected.value)
-  if (allSelected.value) {
-    store.songs.forEach((song) => next.delete(song.id))
-  } else {
-    store.songs.forEach((song) => next.add(song.id))
-  }
-  selected.value = next
-}
-
-function selectionBody(): RequestInit {
-  return {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids: selectedIds.value }),
-  }
-}
 
 interface SearchResult {
   title: string
@@ -118,9 +94,7 @@ async function removeSong(id: string) {
   if (!confirm('Delete this song?')) return
   try {
     await store.deleteSong(id)
-    const next = new Set(selected.value)
-    next.delete(id)
-    selected.value = next
+    deselect(id)
     showNotice('success', 'Song deleted')
     await fetchPage()
   } catch (e: unknown) {
@@ -211,40 +185,6 @@ async function onGuitarProImported(message: string) {
   await showFirstPage()
 }
 
-async function exportSelected() {
-  if (!selectedIds.value.length) return
-  try {
-    await downloadFile('/api/songs/export/selected', 'selected.cho', selectionBody())
-    showNotice('success', `Exported ${selectedIds.value.length} songs`)
-  } catch (e: unknown) {
-    showNotice('error', e instanceof Error ? e.message : 'Export failed')
-  }
-}
-
-async function printSelected() {
-  if (!selectedIds.value.length) return
-  try {
-    await openFile('/api/export/selected/pdf', selectionBody())
-  } catch (e: unknown) {
-    showNotice('error', e instanceof Error ? e.message : 'Could not open PDF')
-  }
-}
-
-async function bulkExport(format: string) {
-  try {
-    const blob = await apiDownload(`/api/songs/export/bulk?format=${format}`)
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `songs.${format}`
-    a.click()
-    URL.revokeObjectURL(url)
-    showNotice('success', `Exported ${format}`)
-  } catch (e: unknown) {
-    showNotice('error', e instanceof Error ? e.message : 'Export failed')
-  }
-}
-
 async function doSearchImport() {
   if (!searchQuery.value.trim()) return
   searching.value = true
@@ -273,22 +213,16 @@ async function importSearchResult(url: string) {
   <div class="songs-page">
     <div class="toolbar">
       <LibraryFilters :query="query" />
-      <label class="select-all">
-        <input type="checkbox" :checked="allSelected" @change="toggleAll" />
-        Select all
-      </label>
-      <button :disabled="!selectedIds.length" @click="printSelected" class="btn-secondary">
-        Print selected ({{ selectedIds.length }})
-      </button>
-      <button :disabled="!selectedIds.length" @click="exportSelected" class="btn-secondary">
-        Export selected
-      </button>
-      <button @click="showImport = !showImport" class="btn-secondary">Import URL</button>
-      <button @click="showSearchImport = !showSearchImport" class="btn-secondary">Search</button>
-      <button @click="showBulkImport = !showBulkImport" class="btn-secondary">Bulk</button>
-      <button @click="bulkExport('chordpro')" class="btn-secondary" title="Export all as ChordPro">
-        Export
-      </button>
+      <BulkActions
+        :selected-ids="selectedIds"
+        :all-selected="allSelected"
+        @toggle-all="toggleAll"
+        @notice="showNotice"
+      >
+        <button @click="showImport = !showImport" class="btn-secondary">Import URL</button>
+        <button @click="showSearchImport = !showSearchImport" class="btn-secondary">Search</button>
+        <button @click="showBulkImport = !showBulkImport" class="btn-secondary">Bulk</button>
+      </BulkActions>
     </div>
 
     <div class="alphabet">
@@ -463,7 +397,7 @@ async function importSearchResult(url: string) {
         :key="song.id"
         :song="song"
         :selected="selected.has(song.id)"
-        @toggle-select="toggleSelect(song.id)"
+        @toggle-select="toggle(song.id)"
         @remove="removeSong(song.id)"
       />
     </div>
@@ -497,17 +431,6 @@ async function importSearchResult(url: string) {
   gap: 0.5rem;
   margin-bottom: 1rem;
   flex-wrap: wrap;
-}
-.select-all {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-.toolbar button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 .alphabet {
   display: flex;
