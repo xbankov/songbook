@@ -165,6 +165,20 @@ class TestNames:
     def test_full_score_is_the_score(self, name: str):
         assert identify_part(name).kind is PartKind.score
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Trumpet Blues - Score.pdf",
+            "Drum Boogie - Score.pdf",
+            "Organ Grinder Swing - Conductor.pdf",
+        ],
+    )
+    def test_score_word_after_the_song_title_is_the_score(self, name: str):
+        assert identify_part(name).kind is PartKind.score
+
+    def test_instrument_after_a_score_word_is_a_part(self):
+        assert identify_part("Score - Trumpet 1.pdf").label == "Trumpet 1"
+
     def test_part_name_wins_over_an_instrument_in_the_song_title(self):
         part = identify_part("Bass Line Boogie - Trumpet 1.pdf")
 

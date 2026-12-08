@@ -307,7 +307,8 @@ INSTRUMENTS: tuple[Instrument, ...] = (
 
 # Names that always mean the full score, even next to an instrument name.
 _FULL_SCORE = r"full score|partitur|gesamtpartitur"
-# Names that mean the score only when no instrument is named.
+# Names that mean the score only when no instrument is named after them, so
+# "Trumpet Blues - Score" is the score but "Score - Trumpet" is a part.
 _SCORE = r"score|conductor|dirigent|direktion"
 
 # A word may touch a part number ("Tpt1") but not other letters.
@@ -398,13 +399,25 @@ def _find_instrument(text: str) -> tuple[Instrument, re.Match[str]] | None:
     return best
 
 
+def _names_score_last(
+    text: str, found: tuple[Instrument, re.Match[str]] | None
+) -> bool:
+    """Tell if a score word comes after every instrument name.
+
+    The part name usually ends a file name, so an instrument word in the
+    song title must not turn "Drum Boogie - Score" into a drum part.
+    """
+    scores = list(_SCORE_PATTERN.finditer(text))
+    if not scores:
+        return False
+    return found is None or scores[-1].start() >= found[1].end()
+
+
 def identify_part(name: str) -> ChartPart:
     """Identify one file of a chart set from its file name or title."""
     text = normalise_name(name)
     found = _find_instrument(text)
-    if _FULL_SCORE_PATTERN.search(text) or (
-        found is None and _SCORE_PATTERN.search(text)
-    ):
+    if _FULL_SCORE_PATTERN.search(text) or _names_score_last(text, found):
         return ChartPart(source=name, kind=PartKind.score)
     if found is None:
         return ChartPart(source=name, kind=PartKind.unknown)
