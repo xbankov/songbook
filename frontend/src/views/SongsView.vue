@@ -4,12 +4,29 @@ import { useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
 import { importFiles, previewImportFiles, type BatchEntry } from '../api/songs'
 import { apiDownload, apiGet, downloadFile, openFile } from '../api/client'
-import { useDebounceFn } from '@vueuse/core'
 import AppNotice from '../components/AppNotice.vue'
 import GuitarProImport from '../components/GuitarProImport.vue'
+import { LIBRARY_PAGE_SIZE, useLibraryQuery } from '../composables/useLibraryQuery'
 
 const router = useRouter()
 const store = useSongStore()
+const {
+  search,
+  artist,
+  difficulty,
+  genre,
+  letter,
+  page,
+  totalPages,
+  pageNumbers,
+  hasFilters,
+  fetchPage,
+  showFirstPage,
+  applyFilters,
+  goToPage,
+  setLetter,
+  clearFilters,
+} = useLibraryQuery()
 
 const notice = ref<{ type: 'info' | 'success' | 'error'; message: string } | null>(null)
 
@@ -19,21 +36,6 @@ function showNotice(type: 'info' | 'success' | 'error', message: string) {
   notice.value = { type, message }
 }
 
-const search = ref('')
-const artist = ref('')
-const difficulty = ref('')
-const genre = ref('')
-const letter = ref('')
-const page = ref(1)
-const pageSize = 25
-const totalPages = computed(() => Math.max(1, Math.ceil(store.total / pageSize)))
-const pageNumbers = computed(() => {
-  const start = Math.max(1, page.value - 2)
-  const end = Math.min(totalPages.value, start + 4)
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i)
-})
-const sortBy = ref('updated_at')
-const sortOrder = ref('desc')
 const importUrl = ref('')
 const showImport = ref(false)
 const showBulkImport = ref(false)
@@ -112,55 +114,7 @@ const sortedSearchResults = computed(() => {
   return results
 })
 
-function listParams() {
-  return {
-    search: search.value || undefined,
-    artist: artist.value || undefined,
-    difficulty: difficulty.value || undefined,
-    genre: genre.value || undefined,
-    letter: letter.value || undefined,
-    sort: sortBy.value,
-    order: sortOrder.value,
-    limit: pageSize,
-    offset: (page.value - 1) * pageSize,
-  }
-}
-
-async function fetchPage() {
-  await store.fetchSongs(listParams())
-  if (page.value > totalPages.value) {
-    page.value = totalPages.value
-    await store.fetchSongs(listParams())
-  }
-}
-
 onMounted(fetchPage)
-
-const doSearch = useDebounceFn(async () => {
-  page.value = 1
-  await fetchPage()
-}, 300)
-
-function goToPage(target: number) {
-  if (store.loading) return
-  page.value = Math.min(Math.max(1, target), totalPages.value)
-  void fetchPage()
-}
-
-function setLetter(value: string) {
-  letter.value = letter.value === value ? '' : value
-  void doSearch()
-}
-
-function clearFilters() {
-  search.value = ''
-  artist.value = ''
-  difficulty.value = ''
-  genre.value = ''
-  letter.value = ''
-  page.value = 1
-  void fetchPage()
-}
 
 async function doImport() {
   if (!importUrl.value) return
@@ -180,7 +134,6 @@ async function removeSong(id: string) {
     next.delete(id)
     selected.value = next
     showNotice('success', 'Song deleted')
-    if (page.value > totalPages.value) page.value = totalPages.value
     await fetchPage()
   } catch (e: unknown) {
     showNotice('error', e instanceof Error ? e.message : 'Delete failed')
@@ -195,8 +148,7 @@ async function doBulkImport() {
     bulkText.value = ''
     showBulkImport.value = false
     showNotice('success', `Imported ${imported.length} song${imported.length === 1 ? '' : 's'}`)
-    page.value = 1
-    await fetchPage()
+    await showFirstPage()
   } catch (e: unknown) {
     showNotice('error', e instanceof Error ? e.message : 'Bulk import failed')
   } finally {
@@ -258,8 +210,7 @@ async function doBatchImport() {
       `Imported ${count} song${count === 1 ? '' : 's'}` +
         (skipped ? `, skipped ${skipped} unreadable` : ''),
     )
-    page.value = 1
-    await fetchPage()
+    await showFirstPage()
   } catch (e: unknown) {
     showNotice('error', e instanceof Error ? e.message : 'Import failed')
   } finally {
@@ -269,8 +220,7 @@ async function doBatchImport() {
 
 async function onGuitarProImported(message: string) {
   showNotice('success', message)
-  page.value = 1
-  await fetchPage()
+  await showFirstPage()
 }
 
 async function exportSelected() {
@@ -337,29 +287,23 @@ async function importSearchResult(url: string) {
       <input
         v-model="search"
         placeholder="Search songs..."
-        @input="doSearch"
+        @input="applyFilters"
         class="search-input"
       />
       <input
         v-model="artist"
         placeholder="Filter by artist..."
-        @input="doSearch"
+        @input="applyFilters"
         class="search-input"
       />
-      <select v-model="difficulty" @change="doSearch" class="search-input filter-select">
+      <select v-model="difficulty" @change="applyFilters" class="search-input filter-select">
         <option value="">All difficulties</option>
         <option value="easy">Easy</option>
         <option value="medium">Medium</option>
         <option value="hard">Hard</option>
       </select>
-      <input v-model="genre" placeholder="Genre" @input="doSearch" class="search-input" />
-      <button
-        v-if="search || artist || difficulty || genre || letter"
-        @click="clearFilters"
-        class="btn-secondary"
-      >
-        Clear
-      </button>
+      <input v-model="genre" placeholder="Genre" @input="applyFilters" class="search-input" />
+      <button v-if="hasFilters" @click="clearFilters" class="btn-secondary">Clear</button>
       <label class="select-all">
         <input type="checkbox" :checked="allSelected" @change="toggleAll" />
         Select all
@@ -581,7 +525,7 @@ async function importSearchResult(url: string) {
     </div>
 
     <div v-if="store.total" class="pagination">
-      <template v-if="store.total > pageSize">
+      <template v-if="store.total > LIBRARY_PAGE_SIZE">
         <button :disabled="store.loading || page === 1" @click="goToPage(page - 1)">
           Previous
         </button>
