@@ -7,6 +7,7 @@ import { apiDownload, apiGet, downloadFile, openFile } from '../api/client'
 import AppNotice from '../components/AppNotice.vue'
 import GuitarProImport from '../components/GuitarProImport.vue'
 import LibraryFilters from '../components/LibraryFilters.vue'
+import SongCard from '../components/SongCard.vue'
 import { LIBRARY_PAGE_SIZE, useLibraryQuery } from '../composables/useLibraryQuery'
 
 const router = useRouter()
@@ -457,39 +458,14 @@ async function importSearchResult(url: string) {
     </div>
 
     <div v-else class="song-list">
-      <div
+      <SongCard
         v-for="song in store.songs"
         :key="song.id"
-        class="song-card"
-        @click="router.push(`/songs/${song.id}`)"
-      >
-        <div class="song-card-info">
-          <h3>{{ song.title }}</h3>
-          <p>{{ song.artist }}</p>
-          <div v-if="song.tags?.length" class="song-tags">
-            <span
-              v-for="tag in song.tags.filter(
-                (t) => t.startsWith('difficulty:') || t.startsWith('genre:'),
-              )"
-              :key="tag"
-              class="tag"
-            >
-              {{ tag.replace(':', ': ') }}
-            </span>
-          </div>
-        </div>
-        <div class="song-card-meta">
-          <input
-            type="checkbox"
-            class="song-select"
-            :checked="selected.has(song.id)"
-            @click.stop="toggleSelect(song.id)"
-            title="Select song"
-          />
-          <span class="badge">v{{ song.version }}</span>
-          <button @click.stop="removeSong(song.id)" class="btn-danger-sm" title="Delete">×</button>
-        </div>
-      </div>
+        :song="song"
+        :selected="selected.has(song.id)"
+        @toggle-select="toggleSelect(song.id)"
+        @remove="removeSong(song.id)"
+      />
     </div>
 
     <div v-if="store.total" class="pagination">
@@ -533,9 +509,6 @@ async function importSearchResult(url: string) {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.song-select {
-  cursor: pointer;
-}
 .alphabet {
   display: flex;
   flex-wrap: wrap;
@@ -556,20 +529,6 @@ async function importSearchResult(url: string) {
   background: var(--accent);
   border-color: var(--accent);
   color: #000;
-}
-.song-tags {
-  display: flex;
-  gap: 0.25rem;
-  flex-wrap: wrap;
-  margin-top: 0.25rem;
-}
-.tag {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  padding: 0.1rem 0.35rem;
-  border-radius: 3px;
 }
 .search-input {
   flex: 1;
@@ -769,14 +728,6 @@ async function importSearchResult(url: string) {
   cursor: pointer;
   font-size: 0.8rem;
 }
-.btn-danger-sm {
-  background: none;
-  border: none;
-  color: #e74c3c;
-  font-size: 1.2rem;
-  cursor: pointer;
-  padding: 0 0.25rem;
-}
 .pagination {
   display: flex;
   align-items: center;
@@ -821,34 +772,6 @@ async function importSearchResult(url: string) {
 .song-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-}
-.song-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-.song-card:hover {
-  border-color: var(--accent);
-}
-.song-card-info h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.song-card-info p {
-  margin: 0.2rem 0 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-.song-card-meta {
-  display: flex;
-  align-items: center;
   gap: 0.5rem;
 }
 .badge {
