@@ -149,7 +149,12 @@ the exception; see "Commits".
 
 - One planned change per commit. Do not mix a refactor, a fix and a
   formatting change in one commit.
-- The title is imperative, at most 72 characters, and ends with `(#<issue>)`.
+- The title is a conventional commit: `<type>(<scope>): <summary> (#<issue>)`,
+  at most 72 characters, for example
+  `fix(api): handle an unknown sort field (#210)`. The type is one of `feat`,
+  `fix`, `docs`, `test`, `refactor`, `chore` or `ci`; the scope (the area,
+  e.g. `api`, `pdf`, `import`) is optional. The summary is imperative and
+  starts in lower case.
 - The body is one or two short paragraphs, at most 8 sentences, in plain
   words. Give enough context for someone reading `git log` later: the
   problem, the chosen solution, and why it beat the alternatives. It does not
@@ -212,7 +217,10 @@ Dependabot minor and patch PRs merge themselves once `CI passed` succeeds
 
 ## Pull request format
 
-Title: imperative summary with the issue, e.g. `Fix 2-column overlap on narrow screens (#197)`.
+Title: a conventional commit like a commit title (see "Commits"), e.g.
+`fix(songs): stop 2-column overlap on narrow screens (#197)`. The `PR title`
+check fails any other form. PRs are rebase-merged, so the commit titles carry
+the same style into `main`.
 
 ```
 Closes #<issue>

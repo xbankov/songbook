@@ -1,5 +1,5 @@
 <!--
-Title: imperative summary with the issue, e.g. "Fix 2-column overlap on narrow screens (#197)".
+Title: conventional commit with the issue, e.g. "fix(songs): stop 2-column overlap on narrow screens (#197)".
 Every section is bullets: one fact per bullet, plain words.
 See AGENTS.md "Pull request format".
 -->
