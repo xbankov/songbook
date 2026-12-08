@@ -366,7 +366,6 @@ def normalise_name(name: str) -> str:
     text = stem.replace("♭", "b")
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c)).casefold()
-    text = text.replace("ß", "ss")
     # Keep a dot after a digit for German ordinals such as "1. Trompete".
     text = re.sub(r"(?<!\d)\.|[^a-z0-9.]+", " ", text)
     return " ".join(text.split())
