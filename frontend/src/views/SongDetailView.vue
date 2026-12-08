@@ -43,6 +43,8 @@ const keyPanelOpen = ref(false)
 const keyPanel = ref<HTMLElement | null>(null)
 const keyToggle = ref<HTMLButtonElement | null>(null)
 const addVideoButton = ref<HTMLButtonElement | null>(null)
+const youtubeLinkInput = ref<HTMLInputElement | null>(null)
+const youtubeCard = ref<InstanceType<typeof YouTubeCard> | null>(null)
 const applyingKey = ref(false)
 const keyError = ref('')
 const keyNotice = ref('')
@@ -471,10 +473,25 @@ async function toggleFavorite(version: SongVersion) {
   }
 }
 
-function startYoutubeEdit() {
+// The control that opened the link form is unmounted while the form is
+// shown, so focus is moved by hand instead of falling back to the page.
+async function startYoutubeEdit() {
   youtubeInput.value = storedYoutubeUrl.value
   youtubeError.value = ''
   editingYoutube.value = true
+  await nextTick()
+  youtubeLinkInput.value?.focus()
+}
+
+async function focusVideoControl() {
+  await nextTick()
+  if (youtubeId.value) youtubeCard.value?.focus()
+  else addVideoButton.value?.focus()
+}
+
+function cancelYoutubeEdit() {
+  editingYoutube.value = false
+  void focusVideoControl()
 }
 
 function onListeningLinksUpdated(updated: SongResponse) {
@@ -492,12 +509,7 @@ async function saveYoutube(url: string | null) {
     store.current = updated
     editingYoutube.value = false
     videoPlaying.value = false
-    if (url === null) {
-      // The video card that held focus is gone; move focus to the button
-      // that replaces it instead of letting it fall back to the page.
-      await nextTick()
-      addVideoButton.value?.focus()
-    }
+    await focusVideoControl()
   } catch (e: unknown) {
     if (route.params.id !== songId) return
     youtubeError.value = e instanceof Error ? e.message : 'Could not save the YouTube link'
@@ -844,6 +856,7 @@ const chords = computed(() => {
               @submit.prevent="saveYoutube(youtubeInput.trim() || null)"
             >
               <input
+                ref="youtubeLinkInput"
                 v-model="youtubeInput"
                 class="youtube-input"
                 type="text"
@@ -852,9 +865,7 @@ const chords = computed(() => {
                 aria-label="YouTube link"
               />
               <button type="submit" class="btn-secondary">Save</button>
-              <button type="button" class="btn-secondary" @click="editingYoutube = false">
-                Cancel
-              </button>
+              <button type="button" class="btn-secondary" @click="cancelYoutubeEdit">Cancel</button>
             </form>
           </div>
 
@@ -863,6 +874,7 @@ const chords = computed(() => {
         <!-- Beside the song tools rather than a full-width row above the song. -->
         <YouTubeCard
           v-if="youtubeId && !editingYoutube"
+          ref="youtubeCard"
           v-model:playing="videoPlaying"
           :video-id="youtubeId"
           :song-title="song.title"

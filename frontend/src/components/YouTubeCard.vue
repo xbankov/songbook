@@ -105,6 +105,10 @@ watch(
 )
 
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
+
+// Lets the parent put keyboard focus back on the card after a form that
+// replaced it closes.
+defineExpose({ focus: () => menuToggle.value?.focus() })
 </script>
 
 <template>

@@ -855,6 +855,11 @@ test.describe('Songbook UI', () => {
 
     await page.goto(`/songs/${song.id}`)
     await page.getByRole('button', { name: 'Add video' }).click()
+    await expect(page.getByLabel('YouTube link')).toBeFocused()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('button', { name: 'Add video' })).toBeFocused()
+
+    await page.getByRole('button', { name: 'Add video' }).click()
     await page.getByLabel('YouTube link').fill('https://youtu.be/dQw4w9WgXcQ')
     await page.getByRole('button', { name: 'Save' }).click()
 
@@ -934,10 +939,17 @@ test.describe('Songbook UI', () => {
     await page.goto(`/songs/${song.id}`)
     await page.getByRole('button', { name: 'Video options' }).click()
     await page.getByRole('menuitem', { name: 'Change link' }).click()
+    await expect(page.getByLabel('YouTube link')).toBeFocused()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
+
+    await page.getByRole('button', { name: 'Video options' }).click()
+    await page.getByRole('menuitem', { name: 'Change link' }).click()
     await expect(page.getByLabel('YouTube link')).toHaveValue(withVideo.metadata.youtube_url)
     await page.getByLabel('YouTube link').fill('https://youtu.be/aaaaaaaaaaa')
-    await page.getByRole('button', { name: 'Save' }).click()
+    await page.keyboard.press('Enter')
 
+    await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
     expect(saved).toEqual(['https://youtu.be/aaaaaaaaaaa'])
     await page.getByRole('button', { name: 'Video options' }).click()
     await expect(page.getByRole('menuitem', { name: 'Open on YouTube' })).toHaveAttribute(
