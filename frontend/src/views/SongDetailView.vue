@@ -3,11 +3,13 @@ import { computed, nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
 import { usePerformanceMode } from '../composables/usePerformanceMode'
+import { useSongAudio } from '../composables/useSongAudio'
 import { useSongDetail } from '../composables/useSongDetail'
 import { useVersionHistory } from '../composables/useVersionHistory'
 import PerformanceToolbar from '../components/PerformanceToolbar.vue'
 import SuggestedKeyPanel from '../components/SuggestedKeyPanel.vue'
 import VersionHistory from '../components/VersionHistory.vue'
+import SongAudio from '../components/SongAudio.vue'
 import SongSources from '../components/SongSources.vue'
 import SongDisplay from '../components/SongDisplay.vue'
 import SongListeningLinks from '../components/SongListeningLinks.vue'
@@ -27,10 +29,7 @@ const youtubeLinkInput = ref<HTMLInputElement | null>(null)
 const youtubeCard = ref<InstanceType<typeof YouTubeCard> | null>(null)
 const keyNotice = ref('')
 const selectedChord = ref<string | null>(null)
-const hasAudio = ref(false)
-const recording = ref(false)
 const pdfError = ref('')
-const audioError = ref('')
 const exportError = ref('')
 const storedYoutubeUrl = computed(() => {
   const value = store.current?.metadata?.youtube_url
@@ -46,8 +45,6 @@ const videoPlaying = ref(false)
 const editingYoutube = ref(false)
 const youtubeInput = ref('')
 const youtubeError = ref('')
-let mediaRecorder: MediaRecorder | null = null
-let audioChunks: Blob[] = []
 
 const stage = ref<HTMLElement | null>(null)
 const performanceMode = usePerformanceMode(stage, {
@@ -78,12 +75,14 @@ const { song, analysis, sources, chords, refreshAnalysis } = useSongDetail(
     youtubeError.value = ''
     keyNotice.value = ''
     if (!loaded) return
-    hasAudio.value = !!loaded.metadata?.audio_file
+    audio.reset(!!loaded.metadata?.audio_file)
     performanceMode.reset()
   },
 )
 
 // reactive() lets the template read the panel state without .value.
+const audio = reactive(useSongAudio(() => route.params.id as string))
+
 const versionHistory = reactive(
   useVersionHistory(() => route.params.id as string, {
     onRestored: refreshAnalysis,
@@ -182,52 +181,6 @@ async function saveYoutube(url: string | null) {
     youtubeError.value = e instanceof Error ? e.message : 'Could not save the YouTube link'
   }
 }
-
-async function startRecording() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    mediaRecorder = new MediaRecorder(stream)
-    audioChunks = []
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) audioChunks.push(e.data)
-    }
-    mediaRecorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop())
-      const blob = new Blob(audioChunks, { type: 'audio/webm' })
-      const formData = new FormData()
-      formData.append('file', blob, 'recording.webm')
-      audioError.value = ''
-      try {
-        await apiUpload(`/api/songs/${route.params.id}/audio`, formData)
-        hasAudio.value = true
-      } catch (e: unknown) {
-        audioError.value = e instanceof Error ? e.message : 'Upload failed'
-      }
-    }
-    mediaRecorder.start()
-    recording.value = true
-  } catch (e: unknown) {
-    audioError.value = e instanceof Error ? e.message : 'Recording failed'
-  }
-}
-
-function stopRecording() {
-  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-    mediaRecorder.stop()
-    recording.value = false
-  }
-}
-
-async function deleteAudio() {
-  if (!confirm('Delete audio recording?')) return
-  audioError.value = ''
-  try {
-    await apiDelete(`/api/songs/${route.params.id}/audio`)
-    hasAudio.value = false
-  } catch (e: unknown) {
-    audioError.value = e instanceof Error ? e.message : 'Could not delete recording'
-  }
-}
 </script>
 
 <template>
@@ -267,7 +220,7 @@ async function deleteAudio() {
     <template v-else>
       <AppNotice v-if="successNotice" type="success" :message="successNotice" />
       <AppNotice v-if="pdfError" type="error" :message="pdfError" />
-      <AppNotice v-if="audioError" type="error" :message="audioError" />
+      <AppNotice v-if="audio.error" type="error" :message="audio.error" />
       <AppNotice v-if="exportError" type="error" :message="exportError" />
 
       <div class="detail-actions">
@@ -310,22 +263,14 @@ async function deleteAudio() {
 
       <div class="media-row">
         <div class="media-main">
-          <div class="audio-section">
-            <button v-if="!recording && !hasAudio" @click="startRecording" class="btn-secondary">
-              Record Audio
-            </button>
-            <button v-if="recording" @click="stopRecording" class="btn-danger">
-              Stop Recording
-            </button>
-            <template v-if="hasAudio">
-              <audio
-                :src="`/api/songs/${route.params.id}/audio`"
-                controls
-                class="audio-player"
-                preload="none"
-              ></audio>
-              <button @click="deleteAudio" class="btn-danger-sm" title="Delete audio">×</button>
-            </template>
+          <SongAudio
+            :song-id="song.id"
+            :has-audio="audio.hasAudio"
+            :recording="audio.recording"
+            @record="audio.start"
+            @stop="audio.stop"
+            @delete="audio.remove"
+          >
             <button
               v-if="!youtubeId && !editingYoutube"
               ref="addVideoButton"
@@ -334,7 +279,7 @@ async function deleteAudio() {
             >
               <span aria-hidden="true">▶</span> Add video
             </button>
-          </div>
+          </SongAudio>
 
           <div v-if="editingYoutube || youtubeError" class="youtube-section">
             <AppNotice v-if="youtubeError" type="error" :message="youtubeError" />
@@ -475,17 +420,6 @@ async function deleteAudio() {
   flex: 1 1 320px;
   min-width: 0;
 }
-.audio-section {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0.5rem 0.75rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
 .youtube-section {
   display: flex;
   align-items: center;
@@ -513,17 +447,5 @@ async function deleteAudio() {
   .add-video {
     display: none !important;
   }
-}
-.audio-player {
-  flex: 1;
-  max-width: 300px;
-  height: 36px;
-}
-.btn-danger-sm {
-  background: none;
-  border: none;
-  color: var(--danger);
-  font-size: 1.2rem;
-  cursor: pointer;
 }
 </style>
