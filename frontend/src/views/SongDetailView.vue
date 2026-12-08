@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { watch, computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { watch, computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
 import { useSettingsStore } from '../stores/settings'
-import { useAutoScroll } from '../composables/useAutoScroll'
+import { usePerformanceMode } from '../composables/usePerformanceMode'
+import PerformanceToolbar from '../components/PerformanceToolbar.vue'
 import SongDisplay from '../components/SongDisplay.vue'
 import SongListeningLinks from '../components/SongListeningLinks.vue'
 import SongTabs from '../components/SongTabs.vue'
@@ -78,23 +79,25 @@ const youtubeError = ref('')
 let mediaRecorder: MediaRecorder | null = null
 let audioChunks: Blob[] = []
 
-// Performance mode (#140): the song page itself becomes the full-screen,
-// large-text, highlighted-line view. The old /songs/:id/play route redirects
-// here with ?performance=1.
-const performance = ref(false)
-const activeLine = ref(0)
-const fontSize = ref(1.4)
 const stage = ref<HTMLElement | null>(null)
+const performanceMode = usePerformanceMode(stage, {
+  queryOn: () => route.query.performance === '1',
+  setQueryOn: setPerformanceQuery,
+})
 const {
+  performance,
+  activeLine,
+  fontSize,
   autoScroll,
-  speed: scrollSpeed,
-  toggle: toggleScroll,
-  stop: stopScroll,
+  scrollSpeed,
+  toggleScroll,
   changeSpeed,
-} = useAutoScroll(stage)
-const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-let wakeLock: { release: () => Promise<void> } | null = null
-let unmounted = false
+  exit: exitPerformance,
+  toggle: togglePerformance,
+  selectLine,
+  step,
+  changeFont,
+} = performanceMode
 
 let loadRequestId = 0
 
@@ -112,10 +115,9 @@ async function loadSong(id: string) {
   youtubeError.value = ''
   keyNotice.value = ''
   keyPanelOpen.value = false
-  activeLine.value = 0
   if (store.current?.id === id) {
     hasAudio.value = !!store.current.metadata?.audio_file
-    if (performance.value) void requestPerformanceFullscreen()
+    performanceMode.reset()
     try {
       const analysis = await analyzeSong(id)
       if (request !== loadRequestId) return
@@ -234,163 +236,9 @@ function setPerformanceQuery(on: boolean) {
   void router.replace({ query })
 }
 
-async function requestPerformanceFullscreen() {
-  await nextTick()
-  const element = stage.value
-  if (!element || document.fullscreenElement) return
-  try {
-    await element.requestFullscreen()
-  } catch {
-    // Not supported (e.g. iOS Safari): the fixed stage still fills the window.
-  }
-}
-
-async function keepScreenOn() {
-  try {
-    const nav = navigator as Navigator & {
-      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> }
-    }
-    const sentinel = (await nav.wakeLock?.request('screen')) ?? null
-    if (unmounted || !performance.value) {
-      void sentinel?.release().catch(() => {})
-      return
-    }
-    // Overlapping requests (mount + quick toggle): keep only the newest.
-    const previous = wakeLock
-    wakeLock = sentinel
-    if (previous && previous !== sentinel) void previous.release().catch(() => {})
-  } catch {
-    wakeLock = null
-  }
-}
-
-async function enterPerformance(updateQuery = true) {
-  if (performance.value) return
-  performance.value = true
-  activeLine.value = 0
-  if (updateQuery) setPerformanceQuery(true)
-  void keepScreenOn()
-  await requestPerformanceFullscreen()
-}
-
-async function exitPerformance(updateQuery = true) {
-  if (!performance.value) return
-  performance.value = false
-  stopScroll()
-  void wakeLock?.release().catch(() => {})
-  wakeLock = null
-  if (updateQuery) setPerformanceQuery(false)
-  if (document.fullscreenElement) {
-    try {
-      await document.exitFullscreen()
-    } catch {
-      // The browser already left full screen.
-    }
-  }
-}
-
-function togglePerformance() {
-  if (performance.value) void exitPerformance()
-  else void enterPerformance()
-}
-
-function selectLine(index: number) {
-  const total = stage.value?.querySelectorAll('[data-line]').length ?? 0
-  if (total === 0) return
-  activeLine.value = Math.max(0, Math.min(total - 1, index))
-}
-
-function step(delta: number) {
-  selectLine(activeLine.value + delta)
-}
-
-function changeFont(delta: number) {
-  fontSize.value = Math.round(Math.max(0.8, Math.min(3, fontSize.value + delta)) * 10) / 10
-}
-
-watch(activeLine, async (index) => {
-  if (!performance.value) return
-  await nextTick()
-  const line = stage.value?.querySelector(`[data-line="${index}"]`)
-  // Keep the current line mid-screen. Jump rather than animate while
-  // autoscroll runs, so its frames do not fight the line scroll.
-  line?.scrollIntoView?.({
-    block: 'center',
-    behavior: autoScroll.value || reduceMotion ? 'auto' : 'smooth',
-  })
-})
-
-watch(
-  () => route.query.performance,
-  (value) => {
-    const on = value === '1'
-    if (on && !performance.value) void enterPerformance(false)
-    else if (!on && performance.value) void exitPerformance(false)
-  },
-)
-
-function onKey(event: KeyboardEvent) {
-  if (!performance.value) return
-  // Leave browser shortcuts (Alt+Left = back, Shift+Space, ...) alone.
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  const target = event.target
-  // Space/Enter on a focused toolbar button press that button.
-  if (target instanceof HTMLButtonElement && (event.key === ' ' || event.key === 'Enter')) {
-    return
-  }
-  if (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  ) {
-    return
-  }
-  switch (event.key) {
-    case 'ArrowDown':
-    case 'ArrowRight':
-    case 'PageDown':
-    case ' ':
-      event.preventDefault()
-      step(1)
-      break
-    case 'ArrowUp':
-    case 'ArrowLeft':
-    case 'PageUp':
-      event.preventDefault()
-      step(-1)
-      break
-    case 'Home':
-      event.preventDefault()
-      selectLine(0)
-      break
-    case 'Escape':
-      event.preventDefault()
-      void exitPerformance()
-      break
-  }
-}
-
-function onVisibility() {
-  // The browser drops the wake lock when the tab is hidden.
-  if (document.visibilityState === 'visible' && performance.value) void keepScreenOn()
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onKey)
-  document.addEventListener('visibilitychange', onVisibility)
-  if (route.query.performance === '1') void enterPerformance(false)
-})
-
 onBeforeUnmount(() => {
-  unmounted = true
-  window.removeEventListener('keydown', onKey)
-  document.removeEventListener('visibilitychange', onVisibility)
   document.removeEventListener('pointerdown', onKeyPanelPointerDown)
   document.removeEventListener('keydown', onKeyPanelKeydown)
-  stopScroll()
-  void wakeLock?.release().catch(() => {})
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
 })
 
 const successNotice = computed(() => {
@@ -646,56 +494,15 @@ const chords = computed(() => {
       class="play-stage"
       :style="{ '--song-font-size': `${fontSize}rem` }"
     >
-      <div class="play-toolbar" role="group" aria-label="Performance controls">
-        <button
-          class="play-btn"
-          title="Exit performance mode"
-          aria-label="Exit performance mode"
-          @click="exitPerformance()"
-        >
-          ✕
-        </button>
-        <button class="play-btn" title="Previous line" aria-label="Previous line" @click="step(-1)">
-          ▲
-        </button>
-        <button class="play-btn" title="Next line" aria-label="Next line" @click="step(1)">
-          ▼
-        </button>
-        <span class="spacer" />
-        <button
-          class="play-btn"
-          title="Smaller text"
-          aria-label="Smaller text"
-          @click="changeFont(-0.1)"
-        >
-          A−
-        </button>
-        <button
-          class="play-btn"
-          title="Larger text"
-          aria-label="Larger text"
-          @click="changeFont(0.1)"
-        >
-          A+
-        </button>
-        <button
-          :class="['play-btn', { active: autoScroll }]"
-          title="Auto-scroll"
-          :aria-pressed="autoScroll"
-          @click="toggleScroll"
-        >
-          {{ autoScroll ? 'Stop' : 'Scroll' }}
-        </button>
-        <template v-if="autoScroll">
-          <button class="play-btn" title="Slower" aria-label="Slower" @click="changeSpeed(-0.1)">
-            −
-          </button>
-          <span class="speed">{{ scrollSpeed.toFixed(1) }}</span>
-          <button class="play-btn" title="Faster" aria-label="Faster" @click="changeSpeed(0.1)">
-            +
-          </button>
-        </template>
-      </div>
+      <PerformanceToolbar
+        :auto-scroll="autoScroll"
+        :scroll-speed="scrollSpeed"
+        @exit="exitPerformance()"
+        @step="step"
+        @font="changeFont"
+        @toggle-scroll="toggleScroll"
+        @speed="changeSpeed"
+      />
 
       <SongDisplay
         :chordpro="song.body"
@@ -935,43 +742,6 @@ const chords = computed(() => {
   background: var(--bg);
   color: var(--text);
   padding: 0 1rem 50vh;
-}
-.play-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-  padding: 0.5rem 0;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 1rem;
-}
-.spacer {
-  flex: 1;
-}
-.play-btn {
-  min-width: 2.4rem;
-  min-height: 2.4rem;
-  padding: 0.3rem 0.6rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--text);
-  font-size: 1rem;
-  cursor: pointer;
-}
-.play-btn.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #000;
-}
-.speed {
-  min-width: 2rem;
-  text-align: center;
-  color: var(--text-muted);
 }
 .play-song {
   max-width: 1100px;
