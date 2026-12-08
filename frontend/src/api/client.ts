@@ -1,4 +1,4 @@
-const API_BASE = '' // proxied by vite / nginx
+import { apiBase } from './server'
 
 interface RequestOptions {
   method?: string
@@ -8,7 +8,7 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, params?: Record<string, string | number | undefined>): string {
-  const url = new URL(`${API_BASE}${path}`, window.location.origin)
+  const url = new URL(`${apiBase()}${path}`, window.location.origin)
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
       if (v !== undefined && v !== '') url.searchParams.set(k, String(v))
