@@ -207,6 +207,52 @@ test.describe('Score and tab player', () => {
     expect(midiTrackCount(shown)).toBe(1)
   })
 
+  test('reports a failed export', async ({ page }) => {
+    // Make the MIDI file fail to build so the generic export error shows.
+    await page.addInitScript(() => {
+      const NativeBlob = window.Blob
+      window.Blob = class extends NativeBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          if (options?.type === 'audio/midi') throw new Error('Export broke')
+          super(parts, options)
+        }
+      }
+    })
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Score or tab file').setInputFiles('e2e/fixtures/two-track-study.gp')
+    await expect(page.locator('.score-meta strong')).toHaveText('Two Track Study', {
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: 'Export MIDI' }).click()
+    await expect(page.getByRole('alert')).toHaveText(
+      'Could not export this score as MIDI. Try the other format or the original file.',
+    )
+  })
+
+  test('reports a failed download of the original file', async ({ page }) => {
+    const tabId = '99999999-9999-9999-9999-999999999999'
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs/${tabId}/score`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/open-string-study.gp',
+        contentType: 'application/octet-stream',
+      }),
+    )
+    await page.route(`**/api/songs/${song.id}/tabs/${tabId}/file`, (route) =>
+      route.fulfill({ status: 500, json: { detail: 'The tab file is missing.' } }),
+    )
+    await page.goto(`/tools/tab-player?song=${song.id}&tab=${tabId}&name=riff.gp&format=gp`)
+    await expect(page.locator('.score-meta strong')).toHaveText('Open String Study', {
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: 'Download original' }).click()
+    await expect(page.getByRole('alert')).toHaveText('The tab file is missing.')
+    await expect(page.getByRole('button', { name: 'Download original' })).toBeEnabled()
+  })
+
   test('downloads the original file of a stored score', async ({ page }) => {
     const tabId = '99999999-9999-9999-9999-999999999999'
     await mockApi(page)
