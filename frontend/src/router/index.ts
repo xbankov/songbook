@@ -1,11 +1,17 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { getServerUrl, isNativeApp } from '../api/server'
 
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
     component: () => import('../views/LoginView.vue'),
+  },
+  {
+    path: '/server',
+    name: 'Server',
+    component: () => import('../views/ServerView.vue'),
   },
   {
     path: '/',
@@ -79,8 +85,12 @@ const router = createRouter({
 })
 
 router.beforeEach((to, _from) => {
+  // The Android app cannot do anything until it knows which server to use.
+  if (isNativeApp() && !getServerUrl()) {
+    return to.name === 'Server' ? undefined : { name: 'Server' }
+  }
   const auth = useAuthStore()
-  if (to.name !== 'Login' && !auth.isAuthenticated) {
+  if (to.name !== 'Login' && to.name !== 'Server' && !auth.isAuthenticated) {
     return { name: 'Login' }
   }
 })

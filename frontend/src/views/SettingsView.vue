@@ -6,6 +6,7 @@ import { useSettingsStore } from '../stores/settings'
 import { apiDownload, apiGet, apiPost } from '../api/client'
 import type { GlobalSettingsUpdate } from '../api/settings'
 import AppNotice from '../components/AppNotice.vue'
+import { apiBase, getServerUrl, isNativeApp } from '../api/server'
 
 // Baked in at build time from the release tag; "dev" marks a local build.
 const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
@@ -17,6 +18,11 @@ interface EditableSettings {
   display_mode: string
   transpose: number
 }
+
+const nativeApp = isNativeApp()
+const serverUrl = getServerUrl()
+// Links to server pages must name the server in the Android app.
+const serverBase = apiBase()
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -236,6 +242,14 @@ async function restoreBackup(filename: string) {
       </div>
     </section>
 
+    <section v-if="nativeApp" class="section">
+      <h2>Server</h2>
+      <p>
+        Connected to <strong class="server-url">{{ serverUrl }}</strong>
+      </p>
+      <router-link to="/server" class="btn-secondary change-server">Change server</router-link>
+    </section>
+
     <section class="section">
       <h2>Account</h2>
       <p>You are signed in.</p>
@@ -305,8 +319,8 @@ async function restoreBackup(filename: string) {
       <p class="app-version">Version {{ appVersion }}</p>
       <p>Built with FastAPI, PostgreSQL, Vue 3. ChordPro format. Versioned songs. PDF export.</p>
       <p class="links">
-        <a href="/api/docs" target="_blank">API Docs (Swagger)</a>
-        <a href="/api/health" target="_blank">Health Check</a>
+        <a :href="`${serverBase}/api/docs`" target="_blank">API Docs (Swagger)</a>
+        <a :href="`${serverBase}/api/health`" target="_blank">Health Check</a>
       </p>
     </section>
   </div>
@@ -420,6 +434,10 @@ code {
   color: var(--text);
   border-radius: 4px;
   cursor: pointer;
+}
+.change-server {
+  display: inline-block;
+  text-decoration: none;
 }
 .links {
   display: flex;

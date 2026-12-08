@@ -2,9 +2,13 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { getServerUrl, isNativeApp } from '../api/server'
 
 const router = useRouter()
 const auth = useAuthStore()
+
+// The Android app shows its server here, since Settings needs a sign-in.
+const serverUrl = isNativeApp() ? getServerUrl() : null
 
 const username = ref('')
 const password = ref('')
@@ -38,6 +42,10 @@ async function submit() {
         <div v-if="error" class="error">{{ error }}</div>
         <button type="submit" class="btn-primary">Sign In</button>
       </form>
+      <p v-if="serverUrl" class="server">
+        Server: <span class="server-url">{{ serverUrl }}</span>
+        <router-link to="/server">Change</router-link>
+      </p>
     </div>
   </div>
 </template>
@@ -108,5 +116,15 @@ h1 {
 }
 .btn-primary:hover {
   opacity: 0.9;
+}
+.server {
+  margin: 1rem 0 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.server a {
+  margin-left: 0.25rem;
 }
 </style>
