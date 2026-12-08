@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 from app.models.settings import Settings
+from app.schemas.songbook import SongbookPrintSettings
 from app.services.music_theory import SongModel
 from jinja2 import Environment, FileSystemLoader
 
@@ -270,6 +271,26 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
     return io.BytesIO(pdf.output())
 
 
+def _songbook_layout(
+    settings: Settings, print_settings: SongbookPrintSettings
+) -> dict[str, str | int]:
+    """Template values for the page and chord style.
+
+    Values the songbook does not set fall back to the global settings or to
+    the built-in layout.
+    """
+    page_size = print_settings.paper_size or "A4"
+    if print_settings.orientation:
+        page_size = f"{page_size} {print_settings.orientation}"
+    return {
+        "page_size": page_size,
+        "margin_mm": print_settings.margin_mm or 15,
+        "font_size": print_settings.font_size or settings.font_size,
+        "chord_weight": print_settings.chord_weight or "bold",
+        "chord_color": print_settings.chord_color or "#2c5282",
+    }
+
+
 def generate_songbook_pdf(
     songs: list[SongModel],
     settings: Settings,
@@ -277,10 +298,12 @@ def generate_songbook_pdf(
     description: str = "",
     per_song: list[dict] | None = None,
     metadata: list[tuple[str, str]] | None = None,
+    print_settings: SongbookPrintSettings | None = None,
 ) -> io.BytesIO:
     """Render a songbook PDF.
 
     ``metadata`` is a list of (label, value) pairs for the cover.
+    ``print_settings`` is the songbook's own layout, if it has one.
     """
     per_song = per_song or [{} for _ in songs]
     html_class = _load_weasyprint_html()
@@ -308,8 +331,8 @@ def generate_songbook_pdf(
         songbook_metadata=metadata or [],
         songs=songs_data,
         font=settings.font,
-        font_size=settings.font_size,
         display_mode="above",
+        **_songbook_layout(settings, print_settings or SongbookPrintSettings()),
     )
     pdf_bytes = html_class(string=html).write_pdf()
     return io.BytesIO(pdf_bytes)

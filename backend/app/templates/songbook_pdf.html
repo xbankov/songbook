@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <style>
   @page {
-    size: A4;
-    margin: 15mm 15mm;
+    size: {{ page_size }};
+    margin: {{ margin_mm }}mm {{ margin_mm }}mm;
     @bottom-center {
       content: counter(page) " / " counter(pages);
       font-family: 'DejaVu Sans', sans-serif;
@@ -55,10 +55,10 @@
     font-family: 'DejaVu Sans', sans-serif;
   }
   .line-above { margin-bottom: 1pt; }
-  .chord-row { white-space: pre; font-weight: bold; color: #2c5282; min-height: 1.2em; font-family: 'DejaVu Sans Mono', monospace; }
+  .chord-row { white-space: pre; font-weight: {{ chord_weight }}; color: {{ chord_color }}; min-height: 1.2em; font-family: 'DejaVu Sans Mono', monospace; }
   .lyric-row { white-space: pre; font-family: 'DejaVu Sans Mono', monospace; }
   .line-inline { white-space: pre-wrap; }
-  .chord-inline { font-weight: bold; color: #2c5282; }
+  .chord-inline { font-weight: {{ chord_weight }}; color: {{ chord_color }}; }
   .song-body.double-column { column-count: 2; column-gap: 4em; }
   .toc { page-break-after: always; }
   .toc h1 { font-size: 20pt; font-family: 'DejaVu Sans', sans-serif; }

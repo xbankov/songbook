@@ -5,6 +5,7 @@ from app.database import get_db
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.schemas.song import SongIdsRequest
+from app.schemas.songbook import SongbookPrintSettings
 from app.services.converters import (
     ensure_chordpro_metadata,
     song_model_from_row,
@@ -137,6 +138,9 @@ async def export_songbook_pdf(
         description=songbook.description or "",
         per_song=per_song,
         metadata=songbook_metadata(songbook),
+        print_settings=SongbookPrintSettings.model_validate(
+            songbook.print_settings or {}
+        ),
     )
     return Response(
         content=pdf,
