@@ -187,6 +187,12 @@ class TestNames:
     def test_bare_number_before_the_name_is_not_a_part_number(self):
         assert identify_part("Take 5 - Alto Sax.pdf").number is None
 
+    @pytest.mark.parametrize(
+        "name, label", [("Drums v2.pdf", "Drums"), ("Trumpet v3.pdf", "Trumpet")]
+    )
+    def test_version_suffix_is_not_a_roman_part_number(self, name: str, label: str):
+        assert identify_part(name).label == label
+
 
 class TestUnknown:
     @pytest.mark.parametrize(

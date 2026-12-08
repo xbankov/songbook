@@ -316,7 +316,8 @@ _START = r"(?<![a-z])"
 _END = r"(?![a-z])"
 
 _ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5}
-_NUMBER_AFTER = re.compile(r"\s*(\d{1,2})(?!\d)|\s+(iii|ii|iv|i|v)(?![a-z])")
+# A Roman numeral must stand alone, so a version suffix such as "v2" is not 5.
+_NUMBER_AFTER = re.compile(r"\s*(\d{1,2})(?!\d)|\s+(iii|ii|iv|i|v)(?![a-z0-9])")
 # "1st Trumpet", "2nd Alto", German "1. Trompete". A bare number before the
 # name is not taken, since it is often part of the song title.
 _NUMBER_BEFORE = re.compile(r"(?<![\d.])(\d)(?:st|nd|rd|th|\.)\s*$")
