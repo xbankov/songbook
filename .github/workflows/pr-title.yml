@@ -1,0 +1,42 @@
+name: PR title
+
+# PRs are rebase-merged, so the PR title does not end up in the history, but
+# it is what release notes and the PR list show. This check keeps titles in
+# the conventional-commit form that AGENTS.md "Commits" asks for, e.g.
+# "fix(api): handle an unknown sort field (#210)".
+#
+# A plain shell check instead of a third-party action: the rule is one
+# regular expression, and this job then needs no code from outside the
+# repository. It reads the title from the event payload and never checks out
+# PR code.
+
+on:
+  pull_request:
+    branches: ['main']
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  title:
+    name: PR title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check conventional-commit title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          pattern='^(feat|fix|docs|test|refactor|chore|ci)(\([a-z0-9-]+\))?!?: [^ ].*$'
+          if [[ "$TITLE" =~ $pattern ]]; then
+            echo "PR title is a conventional commit: $TITLE"
+            exit 0
+          fi
+          {
+            echo "::error title=PR title::\"$TITLE\" is not a conventional-commit title."
+            echo "Use 'type(scope): summary', where type is one of"
+            echo "feat, fix, docs, test, refactor, chore, ci and the scope is optional,"
+            echo "e.g. 'fix(api): handle an unknown sort field (#210)'. See AGENTS.md \"Commits\"."
+          } >&2
+          exit 1
