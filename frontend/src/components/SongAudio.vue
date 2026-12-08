@@ -1,9 +1,15 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+import { apiBase } from '../api/server'
+
+const props = defineProps<{
   songId: string
   hasAudio: boolean
   recording: boolean
 }>()
+
+// The audio element loads its source itself, so it needs the full server address.
+const audioSrc = computed(() => `${apiBase()}/api/songs/${props.songId}/audio`)
 
 defineEmits<{
   record: []
@@ -19,12 +25,7 @@ defineEmits<{
     </button>
     <button v-if="recording" @click="$emit('stop')" class="btn-danger">Stop Recording</button>
     <template v-if="hasAudio">
-      <audio
-        :src="`/api/songs/${songId}/audio`"
-        controls
-        class="audio-player"
-        preload="none"
-      ></audio>
+      <audio :src="audioSrc" controls class="audio-player" preload="none"></audio>
       <button @click="$emit('delete')" class="btn-danger-sm" title="Delete audio">×</button>
     </template>
     <!-- Other media controls share the row, e.g. adding a video. -->
