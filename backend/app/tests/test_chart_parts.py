@@ -177,6 +177,21 @@ class TestNames:
     def test_score_word_after_the_song_title_is_the_score(self, name: str):
         assert identify_part(name).kind is PartKind.score
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Night Train - Piano Conductor.pdf",
+            "Night Train - Piano-Conductor.pdf",
+            "Night Train - Piano Direktion.pdf",
+            "Night Train - Klavier Dirigent.pdf",
+        ],
+    )
+    def test_conductor_word_right_after_an_instrument_is_its_part(self, name: str):
+        assert identify_part(name).label == "Piano"
+
+    def test_score_word_right_after_an_instrument_is_the_score(self):
+        assert identify_part("Blues for Piano - Score.pdf").kind is PartKind.score
+
     def test_instrument_after_a_score_word_is_a_part(self):
         assert identify_part("Score - Trumpet 1.pdf").label == "Trumpet 1"
 
