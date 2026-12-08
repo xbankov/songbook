@@ -59,6 +59,17 @@ With the override, the backend (`8000`) and frontend (`8081`) ports are **not**
 published on the host. Everything goes through HTTPS on 443. The app calls the
 API on its own origin, so no CORS or `VITE_API_URL` change is needed.
 
+The Android app is the exception: it runs from `https://localhost` on the
+phone and calls the server across origins. To use it, add that origin to
+`CORS_ORIGINS` in `.env` and restart the backend:
+
+```bash
+CORS_ORIGINS=https://songs.example.com,https://localhost
+```
+
+On first start the app asks for the server address (`https://songs.example.com`)
+and checks it with `/api/health`. It accepts only `https://` addresses.
+
 Use the same two `-f` files for every later `docker compose` command
 (`pull`, `up`, `logs`, `exec`). Without them, Compose starts the stack without
 Caddy and with the plain-HTTP ports published.
