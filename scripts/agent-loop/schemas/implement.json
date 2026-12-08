@@ -11,6 +11,11 @@
       "items": { "type": "string" },
       "description": "For done: one line per slice still to build after this PR, in order; empty when this PR finishes the issue"
     },
+    "blocked_by": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "For blocked: open issues that must be done first; the runner links them and skips this issue until they close"
+    },
     "question": {
       "type": "string",
       "description": "For blocked: one concrete question for a maintainer"

@@ -22,7 +22,10 @@ Follow `AGENTS.md`. It is authoritative; this skill only orders the steps.
 or is blocked. Interactive: ask. Unattended: report `blocked` with one
 concrete question a maintainer can answer. Never ask for something only a
 maintainer can do on GitHub that you could avoid; an issue that is too big is
-not a reason to stop (see "Slices").
+not a reason to stop (see "Slices"). When the issue only has to wait for
+other open issues, unattended sessions report `blocked` with their numbers in
+`blocked_by` instead of a question: the runner links them, and the issue
+comes back once they are closed.
 
 ### Slices
 
