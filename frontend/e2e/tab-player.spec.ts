@@ -1,6 +1,30 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Download, type Page } from '@playwright/test'
 
-import { mockApi } from './fixtures'
+import { mockApi, song } from './fixtures'
+
+async function download(page: Page, buttonName: string): Promise<Download> {
+  const started = page.waitForEvent('download')
+  await page.getByRole('button', { name: buttonName }).click()
+  return started
+}
+
+// Exports are saved from blob URLs, so the page can still read them back.
+// This keeps the test free of Node file APIs, which the e2e types lack.
+async function downloadedBytes(page: Page, file: Download): Promise<number[]> {
+  return page.evaluate(async (url) => {
+    const response = await fetch(url)
+    return Array.from(new Uint8Array(await response.arrayBuffer()))
+  }, file.url())
+}
+
+function ascii(bytes: number[], start: number, end: number): string {
+  return String.fromCharCode(...bytes.slice(start, end))
+}
+
+// Bytes 10-11 of a MIDI header hold the number of tracks.
+function midiTrackCount(bytes: number[]): number {
+  return (bytes[10] << 8) | bytes[11]
+}
 
 test.describe('Score and tab player', () => {
   test('opens the tab player from the tools page', async ({ page }) => {
@@ -145,5 +169,68 @@ test.describe('Score and tab player', () => {
 
     await expect(page.getByRole('alert')).toContainText('Choose a Guitar Pro or MusicXML file')
     await expect(page.getByRole('button', { name: 'Play' })).toHaveCount(0)
+  })
+
+  test('exports the score as MIDI and Guitar Pro 7', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Score or tab file').setInputFiles('e2e/fixtures/two-track-study.gp')
+    await expect(page.locator('.score-meta strong')).toHaveText('Two Track Study', {
+      timeout: 20_000,
+    })
+
+    const midi = await download(page, 'Export MIDI')
+    expect(midi.suggestedFilename()).toBe('two-track-study.mid')
+    expect(ascii(await downloadedBytes(page, midi), 0, 4)).toBe('MThd')
+
+    const gp = await download(page, 'Export Guitar Pro 7')
+    expect(gp.suggestedFilename()).toBe('two-track-study.gp')
+    // A Guitar Pro 7 file is a zip archive.
+    expect(ascii(await downloadedBytes(page, gp), 0, 2)).toBe('PK')
+
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('exports only the shown track', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/tools/tab-player')
+    await page.getByLabel('Score or tab file').setInputFiles('e2e/fixtures/two-track-study.gp')
+    await expect(page.locator('.score-meta strong')).toHaveText('Two Track Study', {
+      timeout: 20_000,
+    })
+
+    const full = await downloadedBytes(page, await download(page, 'Export MIDI'))
+    await page.getByLabel('Only the shown track').check()
+    const shown = await downloadedBytes(page, await download(page, 'Export MIDI'))
+
+    expect(midiTrackCount(full)).toBe(2)
+    expect(midiTrackCount(shown)).toBe(1)
+  })
+
+  test('downloads the original file of a stored score', async ({ page }) => {
+    const tabId = '99999999-9999-9999-9999-999999999999'
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs/${tabId}/score`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/open-string-study.gp',
+        contentType: 'application/octet-stream',
+      }),
+    )
+    await page.route(`**/api/songs/${song.id}/tabs/${tabId}/file`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/open-string-study.gp',
+        contentType: 'application/octet-stream',
+      }),
+    )
+    await page.goto(`/tools/tab-player?song=${song.id}&tab=${tabId}&name=riff.gp&format=gp`)
+    await expect(page.locator('.score-meta strong')).toHaveText('Open String Study', {
+      timeout: 20_000,
+    })
+
+    const original = await download(page, 'Download original')
+    expect(original.suggestedFilename()).toBe('riff.gp')
+    const exported = await download(page, 'Export MIDI')
+    expect(exported.suggestedFilename()).toBe('riff.mid')
+    await expect(page.getByLabel('Only the shown track')).toHaveCount(0)
   })
 })

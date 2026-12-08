@@ -3,7 +3,15 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import * as alphaTab from '@coderline/alphatab'
 
-import { apiDownload } from '../api/client'
+import { apiDownload, saveBlob } from '../api/client'
+import { downloadSongTab } from '../api/songs'
+import {
+  exportFileName,
+  exportScore,
+  NoTracksToExportError,
+  SCORE_EXPORT_FORMATS,
+  type ScoreExportFormat,
+} from '../utils/scoreExport'
 import {
   isScoreFileName,
   SCORE_ACCEPT,
@@ -50,6 +58,9 @@ const muteCalls = ref(0)
 const soloCalls = ref(0)
 const lastMute = ref<{ index: number; muted: boolean } | null>(null)
 const lastSolo = ref<{ index: number; solo: boolean } | null>(null)
+const exportVisibleOnly = ref(false)
+const exportError = ref('')
+const downloadingOriginal = ref(false)
 let loadedScore: alphaTab.model.Score | null = null
 
 let api: alphaTab.AlphaTabApi | null = null
@@ -87,6 +98,8 @@ function resetScoreState() {
   soloCalls.value = 0
   lastMute.value = null
   lastSolo.value = null
+  exportVisibleOnly.value = false
+  exportError.value = ''
   loadedScore = null
 }
 
@@ -233,6 +246,42 @@ function toggleSolo(state: TrackState) {
   api.changeTrackSolo([track], state.solo)
   lastSolo.value = { index: state.index, solo: state.solo }
   soloCalls.value += 1
+}
+
+function downloadExport(format: ScoreExportFormat) {
+  if (!api || !loadedScore) return
+  exportError.value = ''
+  const visibleTracks = exportVisibleOnly.value ? api.tracks.map((track) => track.index) : undefined
+  try {
+    const bytes = exportScore(loadedScore, format, visibleTracks)
+    // The copy gives Blob a plain ArrayBuffer, which its types require.
+    const blob = new Blob([new Uint8Array(bytes)], { type: SCORE_EXPORT_FORMATS[format].mimeType })
+    saveBlob(blob, exportFileName(fileName.value, format))
+  } catch (e: unknown) {
+    if (e instanceof NoTracksToExportError) {
+      exportError.value = e.message
+      return
+    }
+    // alphaTab can fail on parts of a score it does not support writing.
+    console.error(`Score export to ${format} failed`, e)
+    const label = SCORE_EXPORT_FORMATS[format].label
+    exportError.value = `Could not export this score as ${label}. Try the other format or the original file.`
+  }
+}
+
+async function downloadOriginal() {
+  const songId = route.query.song
+  const tabId = route.query.tab
+  if (typeof songId !== 'string' || typeof tabId !== 'string') return
+  exportError.value = ''
+  downloadingOriginal.value = true
+  try {
+    await downloadSongTab(songId, tabId, fileName.value)
+  } catch (e: unknown) {
+    exportError.value = e instanceof Error ? e.message : 'Could not download the original file.'
+  } finally {
+    downloadingOriginal.value = false
+  }
 }
 
 function seek() {
@@ -568,6 +617,28 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        <div class="score-export" role="group" aria-label="Download">
+          <button
+            v-if="storedSource"
+            class="btn-secondary"
+            type="button"
+            :disabled="downloadingOriginal"
+            @click="downloadOriginal"
+          >
+            Download original
+          </button>
+          <button class="btn-secondary" type="button" @click="downloadExport('midi')">
+            Export MIDI
+          </button>
+          <button class="btn-secondary" type="button" @click="downloadExport('gp7')">
+            Export Guitar Pro 7
+          </button>
+          <label v-if="tracks.length > 1" class="setting setting-check">
+            <input v-model="exportVisibleOnly" type="checkbox" />
+            Only the shown track
+          </label>
+        </div>
+        <p v-if="exportError" class="tool-error" role="alert">{{ exportError }}</p>
       </div>
 
       <div ref="scoreElement" class="score" :class="{ 'score-empty': !hasScore }" />
@@ -689,6 +760,12 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+.score-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem 0.75rem;
 }
 .player-time {
