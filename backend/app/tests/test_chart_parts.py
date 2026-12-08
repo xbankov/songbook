@@ -184,6 +184,8 @@ class TestNames:
             "Night Train - Piano-Conductor.pdf",
             "Night Train - Piano Direktion.pdf",
             "Night Train - Klavier Dirigent.pdf",
+            "Night Train - Piano/Conductor",
+            "Night Train - Piano/Direktion",
         ],
     )
     def test_conductor_word_right_after_an_instrument_is_its_part(self, name: str):
@@ -238,6 +240,14 @@ class TestUnknown:
 class TestNormaliseName:
     def test_strips_folder_extension_accents_and_punctuation(self):
         assert normalise_name("Set/Flügelhorn_1 (B♭).PDF") == "flugelhorn 1 bb"
+
+    def test_keeps_a_slash_in_a_title_without_an_extension(self):
+        assert normalise_name("Night Train - Piano/Conductor") == (
+            "night train piano conductor"
+        )
+
+    def test_strips_a_windows_folder(self):
+        assert normalise_name(r"C:\Charts\Alto Sax 1.pdf") == "alto sax 1"
 
     def test_keeps_the_dot_of_a_german_ordinal(self):
         assert normalise_name("2. Posaune.pdf") == "2. posaune"

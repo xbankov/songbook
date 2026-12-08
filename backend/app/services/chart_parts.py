@@ -330,6 +330,7 @@ def _compile(alternatives: Iterable[str]) -> re.Pattern[str]:
     return re.compile(_START + "(?:" + "|".join(alternatives) + ")" + _END)
 
 
+_FILE_EXTENSION = re.compile(r"\.(pdf|png|jpe?g|tiff?|musicxml|mxl|xml)$", re.I)
 _INSTRUMENT_PATTERNS = tuple((i, _compile(i.aliases)) for i in INSTRUMENTS)
 _FULL_SCORE_PATTERN = _compile([_FULL_SCORE])
 _SCORE_PATTERN = _compile([_SCORE])
@@ -364,9 +365,15 @@ class ChartPart:
 
 
 def normalise_name(name: str) -> str:
-    """Reduce a file name or title to lower-case words without accents."""
-    stem = PureWindowsPath(PurePosixPath(name).name).name
-    stem = re.sub(r"\.(pdf|png|jpe?g|tiff?|musicxml|mxl|xml)$", "", stem, flags=re.I)
+    """Reduce a file name or title to lower-case words without accents.
+
+    Folders are stripped only from names with a known file extension: a
+    title such as "Piano/Conductor" uses the slash between words, and
+    cutting it there would lose the instrument.
+    """
+    stem = name
+    if _FILE_EXTENSION.search(name):
+        stem = _FILE_EXTENSION.sub("", PureWindowsPath(PurePosixPath(name).name).name)
     text = stem.replace("♭", "b")
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c)).casefold()
