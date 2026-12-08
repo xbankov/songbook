@@ -1,4 +1,4 @@
-"""Upload rules for song scores and tabs: Guitar Pro and MusicXML (#182)."""
+"""Upload rules for song scores and tabs: Guitar Pro, MusicXML and MIDI."""
 
 import hashlib
 import io
@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import IO
 
 from app.models.song import SongTab
+from app.services.midi_score import InvalidMidiFile, check_midi, midi_to_musicxml
 from lxml import etree
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
@@ -18,6 +19,7 @@ MAX_TABS_PER_SONG = 20
 
 MUSICXML_FORMAT = "musicxml"
 COMPRESSED_MUSICXML_FORMAT = "mxl"
+MIDI_FORMAT = "midi"
 # Extension -> stored format. Plain `.xml` is stored as MusicXML because the
 # upload is only accepted after its content was checked.
 TAB_FORMATS = {
@@ -29,10 +31,12 @@ TAB_FORMATS = {
     ".musicxml": MUSICXML_FORMAT,
     ".xml": MUSICXML_FORMAT,
     ".mxl": COMPRESSED_MUSICXML_FORMAT,
+    ".mid": MIDI_FORMAT,
+    ".midi": MIDI_FORMAT,
 }
 UNSUPPORTED_TAB_MESSAGE = (
-    "Choose a Guitar Pro or MusicXML file "
-    "(.gp3, .gp4, .gp5, .gpx, .gp, .musicxml, .xml or .mxl)."
+    "Choose a Guitar Pro, MusicXML or MIDI file "
+    "(.gp3, .gp4, .gp5, .gpx, .gp, .musicxml, .xml, .mxl, .mid or .midi)."
 )
 
 MUSICXML_ROOTS = frozenset({"score-partwise", "score-timewise"})
@@ -63,9 +67,11 @@ def tab_checksum(content: bytes) -> str:
 
 
 def check_tab_content(file_format: str, content: bytes) -> None:
-    """Raise InvalidScoreFile when MusicXML content is not a MusicXML score.
+    """Raise InvalidScoreFile when the content does not match its format.
 
-    Guitar Pro files are binary and are left to the player to read.
+    Guitar Pro files are binary and are left to the player to read. MIDI
+    files are converted once here, so a file that cannot be played later is
+    refused at upload.
     """
     if file_format == MUSICXML_FORMAT:
         if _xml_root(io.BytesIO(content)) not in MUSICXML_ROOTS:
@@ -79,6 +85,25 @@ def check_tab_content(file_format: str, content: bytes) -> None:
                 "This .mxl file is not a compressed MusicXML score. "
                 "Export the score as MusicXML and try again."
             )
+    elif file_format == MIDI_FORMAT:
+        try:
+            check_midi(content)
+        except InvalidMidiFile as error:
+            raise InvalidScoreFile(str(error)) from error
+
+
+def playable_score(tab: SongTab) -> bytes:
+    """Return bytes the score player can open: MusicXML for a MIDI file.
+
+    Raises InvalidScoreFile when a stored MIDI file cannot be converted.
+    """
+    if tab.format != MIDI_FORMAT:
+        return tab.content
+    title = os.path.splitext(tab.filename)[0] or tab.filename
+    try:
+        return midi_to_musicxml(tab.content, title)
+    except InvalidMidiFile as error:
+        raise InvalidScoreFile(str(error)) from error
 
 
 def _parse_events(source: IO[bytes]) -> etree.iterparse:

@@ -21,6 +21,8 @@ redis==8.2.0
 # Scraping
 beautifulsoup4==4.15.0
 lxml==6.2.1
+# MIDI score uploads
+mido==1.3.3
 requests==2.34.2
 
 # PDF
