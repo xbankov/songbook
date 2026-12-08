@@ -21,7 +21,7 @@ test.describe('Song scores and tabs', () => {
       }
       return route.fallback()
     })
-    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/file`, (route) =>
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/score`, (route) =>
       route.fulfill({
         path: 'e2e/fixtures/open-string-study.gp',
         contentType: 'application/octet-stream',
@@ -95,7 +95,7 @@ test.describe('Song scores and tabs', () => {
       }
       return route.fallback()
     })
-    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/file`, (route) =>
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/score`, (route) =>
       route.fulfill({
         path: 'e2e/fixtures/musicxml-study.musicxml',
         contentType: 'application/octet-stream',
@@ -119,6 +119,71 @@ test.describe('Song scores and tabs', () => {
     await expect(play).toBeEnabled({ timeout: 20_000 })
     await play.click()
     await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  })
+
+  test('uploads a MIDI file, plays the conversion and keeps the original', async ({ page }) => {
+    const midi = { ...tab, filename: 'midi-study.mid', format: 'midi', size: 140 }
+    let tabs: (typeof tab)[] = []
+    let uploadedName = ''
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/tabs`, (route) => {
+      if (route.request().method() === 'GET') {
+        return route.fulfill({ json: tabs })
+      }
+      if (route.request().method() === 'POST') {
+        uploadedName =
+          route
+            .request()
+            .postData()
+            ?.match(/filename="([^"]+)"/)?.[1] ?? ''
+        tabs = [midi]
+        return route.fulfill({ status: 201, json: midi })
+      }
+      return route.fallback()
+    })
+    // The player asks for the server's MusicXML conversion; the download
+    // returns the stored MIDI file unchanged.
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/score`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/midi-study.musicxml',
+        contentType: 'application/vnd.recordare.musicxml+xml',
+      }),
+    )
+    await page.route(`**/api/songs/${song.id}/tabs/${tab.id}/file`, (route) =>
+      route.fulfill({
+        path: 'e2e/fixtures/midi-study.mid',
+        contentType: 'application/octet-stream',
+      }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/midi-study.mid')
+
+    await expect(page.getByText('Added midi-study.mid')).toBeVisible()
+    expect(uploadedName).toBe('midi-study.mid')
+    await expect(page.locator('.tab-meta')).toContainText('MIDI')
+
+    const downloadEvent = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download' }).click()
+    expect((await downloadEvent).suggestedFilename()).toBe('midi-study.mid')
+
+    await page.getByRole('link', { name: 'Play' }).click()
+
+    await expect(page.locator('.score-meta strong')).toHaveText('MIDI Study', {
+      timeout: 20_000,
+    })
+    await expect(page.getByRole('note')).toContainText('Converted from MIDI')
+    await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled({ timeout: 20_000 })
+
+    const mixer = page.getByRole('group', { name: 'Track mixer' })
+    const muteMelody = page.getByRole('button', { name: 'Mute Melody' })
+    await muteMelody.click()
+    await expect(muteMelody).toHaveAttribute('aria-pressed', 'true')
+    await expect(mixer).toHaveAttribute('data-mutes', '0')
+    const soloBass = page.getByRole('button', { name: 'Solo Bass' })
+    await soloBass.click()
+    await expect(soloBass).toHaveAttribute('aria-pressed', 'true')
+    await expect(mixer).toHaveAttribute('data-solos', '1')
   })
 
   test('shows why the server rejected an upload', async ({ page }) => {
@@ -157,7 +222,7 @@ test.describe('Song scores and tabs', () => {
     await page.goto(`/songs/${song.id}`)
     await page.getByLabel('Add score or tab').setInputFiles('e2e/fixtures/not-a-tab.txt')
 
-    await expect(page.getByText('Choose a Guitar Pro or MusicXML file')).toBeVisible()
+    await expect(page.getByText('Choose a Guitar Pro, MusicXML or MIDI file')).toBeVisible()
     expect(posted).toBe(false)
   })
 

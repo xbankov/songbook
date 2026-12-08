@@ -56,6 +56,10 @@ let api: alphaTab.AlphaTabApi | null = null
 let playerTimer: number | null = null
 let loadRequest = 0
 
+// The server converts a stored MIDI file to MusicXML for the player, and
+// that notation is only an approximation of the original.
+const convertedFromMidi = computed(() => storedSource.value && route.query.format === 'midi')
+
 const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
 const positionLabel = computed(
   () => `${formatTime(position.value)} / ${formatTime(duration.value)}`,
@@ -154,7 +158,7 @@ async function loadStoredTab() {
   resetScoreState()
 
   try {
-    const blob = await apiDownload(`/api/songs/${songId}/tabs/${tabId}/file`)
+    const blob = await apiDownload(`/api/songs/${songId}/tabs/${tabId}/score`)
     const data = await blob.arrayBuffer()
     if (requestId !== loadRequest || !api) return
     const started = api.load(data, [0])
@@ -442,6 +446,10 @@ onBeforeUnmount(() => {
           <span v-if="scoreArtist">{{ scoreArtist }}</span>
           <span v-if="trackLabel">{{ trackLabel }}</span>
         </div>
+        <p v-if="convertedFromMidi" class="tool-status converted-note" role="note">
+          Converted from MIDI: the notation is approximate. Download the song's file for the
+          original MIDI.
+        </p>
         <div class="player-controls">
           <button class="btn-primary" type="button" :disabled="!playerReady" @click="togglePlay">
             {{ playLabel }}
@@ -659,6 +667,9 @@ onBeforeUnmount(() => {
 .player-hint {
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+.converted-note {
+  margin: 0;
 }
 .player {
   display: flex;
