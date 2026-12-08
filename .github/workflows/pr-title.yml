@@ -28,7 +28,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -euo pipefail
-          pattern='^(feat|fix|docs|test|refactor|chore|ci)(\([a-z0-9-]+\))?!?: [^ ].*$'
+          pattern='^(feat|fix|docs|test|refactor|chore|ci)(\([a-z0-9-]+\))?!?: [[:lower:][:digit:]].*$'
           if [[ "$TITLE" =~ $pattern ]]; then
             echo "PR title is a conventional commit: $TITLE"
             exit 0
@@ -36,7 +36,8 @@ jobs:
           {
             echo "::error title=PR title::\"$TITLE\" is not a conventional-commit title."
             echo "Use 'type(scope): summary', where type is one of"
-            echo "feat, fix, docs, test, refactor, chore, ci and the scope is optional,"
+            echo "feat, fix, docs, test, refactor, chore, ci, the scope is optional and"
+            echo "the summary starts with a lower-case letter or a digit,"
             echo "e.g. 'fix(api): handle an unknown sort field (#210)'. See AGENTS.md \"Commits\"."
           } >&2
           exit 1
