@@ -351,7 +351,7 @@ expand_epics() {
 # in checklist order, with epics replaced by their sub-issues. Nothing else is
 # picked.
 next_issues() {
-  local count="${1:-1}" open_issues epics order taken eligible
+  local count="${1:-1}" open_issues epics order taken eligible sliced
   open_issues="$(gh issue list --state open --limit 500 --json number,title,labels)"
   epics="$(jq -r '.[] | select((.title | test("^epic:"; "i")) or any(.labels[]; .name == "epic")) | .number' <<<"$open_issues")"
   order="$( {
@@ -359,13 +359,18 @@ next_issues() {
     gh issue list --state open --search 'in:title "work order"' --limit 50 --json number,body \
       -q 'sort_by(.number) | .[].body' | grep -oE '^[[:space:]]*[-*] \[ \] #[0-9]+' | grep -oE '[0-9]+$'
   } | expand_epics "$epics" 0 | awk '!seen[$0]++')"
+  # Branches of merged slice PRs ("Part of #n") do not hold their issue: it
+  # stays open on purpose, so the next slice can start.
+  sliced="$(gh pr list --state merged --search '"Part of" in:body' --limit 200 --json body,headRefName \
+    -q '.[] | select((.body // "") | test("^Part of #[0-9]+"; "m")) | .headRefName')"
   # Issues already in progress: referenced by an open PR or with a branch.
   taken="$( {
     gh pr list --state open --limit 200 --json body,headRefName \
       -q '.[] | (.body // ""), .headRefName' |
       grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+|^(fix|feat)/[0-9]+' | grep -oE '[0-9]+$'
     git -C "$REPO" for-each-ref --format='%(refname)' refs/heads/fix refs/heads/feat refs/remotes/origin/fix refs/remotes/origin/feat |
-      grep -oE '/(fix|feat)/[0-9]+' | grep -oE '[0-9]+$'
+      sed -E 's#^refs/(heads|remotes/origin)/##' | grep -vxF -f <(printf '%s\n' "$sliced") |
+      grep -oE '^(fix|feat)/[0-9]+' | grep -oE '[0-9]+$'
     cat "$STATE/skip-issues"
   } | sort -u)"
   eligible="$(jq -r --arg skip "^($SKIP_LABELS)$" --arg taken "$taken" '
@@ -657,7 +662,7 @@ job_review() { # job_review <pr-json>
 # returned. Sessions may not edit PRs themselves, so without this a finding
 # about an outdated description could never be fixed.
 apply_pr_body() {
-  local n="$1" body old closes
+  local n="$1" body old closes slices
   body="$(jq -r '.pr_body // empty' <<<"$2")"
   [[ -n "$body" ]] || return 0
   if has_secret "$body"; then
@@ -665,8 +670,20 @@ apply_pr_body() {
     return 0
   fi
   old="$(gh pr view "$n" --json body -q .body)" || return 1
-  # The issue link closes the issue on merge; keep it even if the session dropped it.
-  closes="$(grep -oiE '^(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' <<<"$old" | head -n1)"
+  # A slice PR keeps its issue open and its list of remaining slices, even if
+  # the session dropped the list or added a closing link.
+  if grep -qiE '^Part of #[0-9]+' <<<"$old"; then
+    body="$(grep -viE '^(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' <<<"$body" | sed '/./,$!d')"
+    slices="$(sed -n '/^## Remaining slices/,/^## /{/^## [^R]/!p}' <<<"$old")"
+    if [[ -n "$slices" ]] && ! grep -qx '## Remaining slices' <<<"$body"; then
+      body="$body
+
+$slices"
+    fi
+  fi
+  # The issue link closes the issue on merge (or, for a slice, names it); keep
+  # it even if the session dropped it.
+  closes="$(grep -oiE '^((close[sd]?|fix(e[sd])?|resolve[sd]?)|part of) #[0-9]+' <<<"$old" | head -n1)"
   if [[ -n "$closes" ]] && ! grep -qiF "$closes" <<<"$body"; then
     body="$closes
 
@@ -818,9 +835,26 @@ Reply here, then remove the \`agent:blocked\` label.")"
     event error "#$n: local validation failed; branch $branch kept locally, issue skipped"
     return 1
   fi
-  local title body url
+  local title body url slices
   title="$(jq -r '.pr_title // empty' <<<"$out")"
   body="$(jq -r '.pr_body // empty' <<<"$out")"
+  slices="$(jq -r '.remaining_slices[]? | select(test("\\S")) | "- [ ] \(.)"' <<<"$out")"
+  if [[ -n "$slices" ]]; then
+    # A slice must not close the issue: it stays open and in the queue, and
+    # the next session builds the next slice once this PR is merged.
+    body="$(grep -viE "^(close[sd]?|fix(e[sd])?|resolve[sd]?) #$n([^0-9]|$)" <<<"$body" | sed '/./,$!d')"
+    grep -qx "Part of #$n" <<<"$body" || body="Part of #$n
+
+$body"
+    body="$body
+
+## Remaining slices
+$slices"
+  else
+    grep -q "Closes #$n" <<<"$body" || body="Closes #$n
+
+$body"
+  fi
   if branch_has_secret || has_secret "$title$body"; then
     echo "$n" >> "$STATE/skip-issues"
     event security "#$n: not pushed, the change or PR text looked like it contained a secret; branch $branch kept locally"
@@ -828,13 +862,14 @@ Reply here, then remove the \`agent:blocked\` label.")"
   fi
   git -C "$WT" push --quiet -u origin "$branch" || { event error "Push of $branch failed"; return 1; }
   [[ -n "$title" ]] || title="$(git -C "$WT" log -1 --format=%s)"
-  grep -q "Closes #$n" <<<"$body" || body="Closes #$n
-
-$body"
   url="$(cd "$WT" && gh pr create --base main --head "$branch" --title "$title" --body "$body" --label agent)" || {
     event error "Could not open a PR for $branch"; return 1; }
   pr_set "$(grep -oE '[0-9]+$' <<<"$url")" handled_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  event pr "Opened PR for #$n: $title" "$url"
+  if [[ -n "$slices" ]]; then
+    event pr "Opened a slice PR for #$n ($(grep -c . <<<"$slices") slices left): $title" "$url"
+  else
+    event pr "Opened PR for #$n: $title" "$url"
+  fi
 }
 
 # ------------------------------------------------------------------ planner

@@ -6,6 +6,11 @@
     "branch": { "type": "string" },
     "pr_title": { "type": "string" },
     "pr_body": { "type": "string", "description": "AGENTS.md PR format; every section is bullets" },
+    "remaining_slices": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "For done: one line per slice still to build after this PR, in order; empty when this PR finishes the issue"
+    },
     "question": {
       "type": "string",
       "description": "For blocked: one concrete question for a maintainer"

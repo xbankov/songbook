@@ -56,9 +56,14 @@ the Compose smoke test.
 
 ## Rules
 
-- **One issue per branch and PR.** Branch from current `origin/main` as
-  `fix/<issue>-<topic>` or `feat/<issue>-<topic>`. Keep the diff to what the
-  issue needs; no drive-by refactors, reformatting or dependency upgrades.
+- **One issue, or one slice of an issue, per branch and PR.** Branch from
+  current `origin/main` as `fix/<issue>-<topic>` or `feat/<issue>-<topic>`,
+  with a new topic for each slice. Keep the diff to what the issue needs; no
+  drive-by refactors, reformatting or dependency upgrades.
+- **Big issues ship in slices.** When the plan does not fit one PR, build the
+  first slice only. Its PR starts with `Part of #<issue>` and lists the
+  remaining slices; the PR of the last slice says `Closes #<issue>`. Slices
+  are PRs, not new issues.
 - **Single-user first.** No `users`, `owner_id`, roles or ownership checks
   until Phase 6 of the roadmap starts.
 - **Schema changes need an Alembic migration.** Change the model, run
@@ -190,7 +195,7 @@ pushes to `main`.
 
 Stop and ask (interactive) or report `blocked` (unattended) when the issue is
 unclear or has no acceptance criteria, needs a product decision (roadmap §8),
-is larger than one PR (an epic: split it first), touches data safety or auth
+touches data safety or auth
 in a way the issue does not cover, or validation fails for reasons unrelated
 to the change.
 

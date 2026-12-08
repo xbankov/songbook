@@ -12,7 +12,11 @@ change as it is.
 
 - PR: `gh pr view <pr> --json number,title,body,headRefName,headRefOid,baseRefName`
   and `gh pr diff <pr>`. Branch: `git diff origin/main...<branch>`.
-- The linked issue (`Closes #n`): `gh issue view <n> --comments`.
+- The linked issue (`Closes #n`, or `Part of #n` for a slice):
+  `gh issue view <n> --comments`. A slice PR is judged against its share of
+  the acceptance criteria; criteria listed under "Remaining slices" are not
+  missing. Check that the slice works on its own and does not need a later
+  one.
 - Earlier review comments on the PR (`gh pr view <pr> --comments`), so you do
   not repeat findings that were answered.
 - Open the changed files for context around each hunk; read the tests.
