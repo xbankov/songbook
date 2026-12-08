@@ -2,9 +2,10 @@
 import { watch, computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
-import { useSettingsStore } from '../stores/settings'
 import { usePerformanceMode } from '../composables/usePerformanceMode'
+import { useSongDetail } from '../composables/useSongDetail'
 import PerformanceToolbar from '../components/PerformanceToolbar.vue'
+import SongSources from '../components/SongSources.vue'
 import SongDisplay from '../components/SongDisplay.vue'
 import SongListeningLinks from '../components/SongListeningLinks.vue'
 import SongTabs from '../components/SongTabs.vue'
@@ -12,18 +13,13 @@ import ChordDiagram from '../components/ChordDiagram.vue'
 import AppNotice from '../components/AppNotice.vue'
 import YouTubeCard from '../components/YouTubeCard.vue'
 import {
-  analyzeSong,
   favoriteVersion,
   forkVersion,
-  listSongSources,
   listVersions,
   restoreVersion,
   setYoutubeLink,
   unfavoriteVersion,
-  type KeyChord,
-  type SongAnalysis,
   type SongResponse,
-  type SongSource,
   type SongVersion,
 } from '../api/songs'
 import { apiDelete, apiUpload, downloadFile, openFile } from '../api/client'
@@ -31,15 +27,7 @@ import { apiDelete, apiUpload, downloadFile, openFile } from '../api/client'
 const route = useRoute()
 const router = useRouter()
 const store = useSongStore()
-const settingsStore = useSettingsStore()
 
-const suggestedKey = ref<string | null>(null)
-const keyConfidence = ref<number | null>(null)
-const keyMethod = ref<string | null>(null)
-const keyType = ref<'major' | 'minor' | null>(null)
-const keyChordCount = ref(0)
-const keyChords = ref<string[]>([])
-const keyEvidence = ref<KeyChord[]>([])
 const keyPanelOpen = ref(false)
 const keyPanel = ref<HTMLElement | null>(null)
 const keyToggle = ref<HTMLButtonElement | null>(null)
@@ -56,7 +44,6 @@ const pdfError = ref('')
 const audioError = ref('')
 const exportError = ref('')
 const versions = ref<SongVersion[]>([])
-const sources = ref<SongSource[]>([])
 const showHistory = ref(false)
 const loadingVersions = ref(false)
 const restoringVersion = ref<number | null>(null)
@@ -99,72 +86,29 @@ const {
   changeFont,
 } = performanceMode
 
-let loadRequestId = 0
-
-async function loadSong(id: string) {
-  const request = ++loadRequestId
-  // Never show the previous song's key evidence while the next one loads.
-  setAnalysis(null)
-  sources.value = []
-  await Promise.all([store.fetchSong(id), settingsStore.fetchSettings().catch(() => {})])
-  if (request !== loadRequestId) return
-  versions.value = []
-  showHistory.value = false
-  videoPlaying.value = false
-  editingYoutube.value = false
-  youtubeError.value = ''
-  keyNotice.value = ''
-  keyPanelOpen.value = false
-  if (store.current?.id === id) {
-    hasAudio.value = !!store.current.metadata?.audio_file
-    performanceMode.reset()
-    try {
-      const analysis = await analyzeSong(id)
-      if (request !== loadRequestId) return
-      setAnalysis(analysis)
-    } catch {}
-    try {
-      const sourceList = await listSongSources(id)
-      if (request !== loadRequestId) return
-      sources.value = sourceList
-    } catch {
-      if (request === loadRequestId) sources.value = []
-    }
-  }
-}
-
-function sourceLabel(source: SongSource): string {
-  if (!source.source_url) return source.source_type
-  try {
-    return new URL(source.source_url).hostname
-  } catch {
-    return source.source_type
-  }
-}
-
-function sourceHref(source: SongSource): string | null {
-  return source.source_url && /^https?:\/\//i.test(source.source_url) ? source.source_url : null
-}
-
-watch(
+const { song, analysis, sources, chords, refreshAnalysis } = useSongDetail(
   () => route.params.id as string,
-  (id) => {
-    void loadSong(id)
+  (loaded) => {
+    versions.value = []
+    showHistory.value = false
+    videoPlaying.value = false
+    editingYoutube.value = false
+    youtubeError.value = ''
+    keyNotice.value = ''
+    keyPanelOpen.value = false
+    if (!loaded) return
+    hasAudio.value = !!loaded.metadata?.audio_file
+    performanceMode.reset()
   },
-  { immediate: true },
 )
 
-const song = computed(() => store.current)
-
-function setAnalysis(analysis: SongAnalysis | null) {
-  suggestedKey.value = analysis?.suggested_key ?? null
-  keyConfidence.value = analysis?.confidence ?? null
-  keyMethod.value = analysis?.method ?? null
-  keyType.value = analysis?.key_type ?? null
-  keyChordCount.value = analysis?.chord_count ?? 0
-  keyChords.value = analysis?.key_chords ?? []
-  keyEvidence.value = analysis?.chords ?? []
-}
+const suggestedKey = computed(() => analysis.value?.suggested_key ?? null)
+const keyConfidence = computed(() => analysis.value?.confidence ?? null)
+const keyMethod = computed(() => analysis.value?.method ?? null)
+const keyType = computed(() => analysis.value?.key_type ?? null)
+const keyChordCount = computed(() => analysis.value?.chord_count ?? 0)
+const keyChords = computed(() => analysis.value?.key_chords ?? [])
+const keyEvidence = computed(() => analysis.value?.chords ?? [])
 
 const keyInKeyCount = computed(() =>
   keyEvidence.value
@@ -406,10 +350,7 @@ async function restore(version: SongVersion) {
   const isNewest = !store.current || restored.version >= store.current.version
   if (isCurrentSong && isNewest) {
     store.current = restored
-    try {
-      const analysis = await analyzeSong(songId)
-      setAnalysis(analysis)
-    } catch {}
+    await refreshAnalysis()
   }
 
   try {
@@ -468,20 +409,6 @@ async function deleteAudio() {
     audioError.value = e instanceof Error ? e.message : 'Could not delete recording'
   }
 }
-
-const chords = computed(() => {
-  if (!song.value) return []
-  const set = new Set<string>()
-  const re = /\[([^\]]+)\]/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(song.value.body)) !== null) {
-    const c = m[1].trim()
-    if (c && /^[A-G][#b]?(m|min|maj|dim|aug|sus|add|[0-9])*/i.test(c)) {
-      set.add(c)
-    }
-  }
-  return [...set].sort()
-})
 </script>
 
 <template>
@@ -711,22 +638,7 @@ const chords = computed(() => {
         :suggested-key="suggestedKey"
       />
 
-      <div class="version-info">
-        <span>Version {{ song.version }}</span>
-        <span>Updated {{ new Date(song.updated_at).toLocaleDateString() }}</span>
-        <span v-if="sources.length" class="song-source">
-          Imported from
-          <a
-            v-if="sourceHref(sources[0])"
-            :href="sourceHref(sources[0]) ?? undefined"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ sourceLabel(sources[0]) }}</a
-          >
-          <template v-else>{{ sources[0].source_type }}</template>
-          · {{ new Date(sources[0].fetched_at).toLocaleDateString() }}
-        </span>
-      </div>
+      <SongSources :song="song" :sources="sources" />
     </template>
   </div>
 </template>
@@ -840,19 +752,6 @@ const chords = computed(() => {
 .error {
   text-align: center;
   padding: 2rem;
-}
-.version-info {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-.song-source a {
-  color: inherit;
-  text-decoration: underline;
 }
 .key-suggestion {
   margin-bottom: 0.75rem;
@@ -1028,11 +927,5 @@ const chords = computed(() => {
   color: var(--danger);
   font-size: 1.2rem;
   cursor: pointer;
-}
-
-@media print {
-  .version-info {
-    display: none !important;
-  }
 }
 </style>
