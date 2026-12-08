@@ -327,3 +327,43 @@ def test_a_note_far_in_the_future_is_rejected_as_too_long():
 
     with pytest.raises(InvalidMidiFile, match="too long"):
         midi_to_musicxml(midi_bytes(midi), "Study")
+
+
+def test_many_overlapping_notes_are_rejected_before_writing_the_score():
+    # Thousands of notes that start together and end one sixteenth apart
+    # would each need their own voice in every measure.
+    midi, track = _single_track()
+    count = 5_000
+    for index in range(count):
+        track.append(mido.Message("note_on", note=index % 128, velocity=90, time=0))
+    for index in range(count):
+        track.append(
+            mido.Message("note_off", note=index % 128, time=TICKS_PER_BEAT // 4)
+        )
+
+    with pytest.raises(InvalidMidiFile, match="too many overlapping notes"):
+        midi_to_musicxml(midi_bytes(midi), "Study")
+
+
+def test_voices_up_to_the_limit_are_written():
+    midi, track = _single_track()
+    limit = midi_score.MAX_VOICES_PER_PART
+    for index in range(limit):
+        track.append(mido.Message("note_on", note=60 + index, velocity=90, time=0))
+    for index in range(limit):
+        track.append(
+            mido.Message("note_off", note=60 + index, time=TICKS_PER_BEAT // 4)
+        )
+
+    score = _convert(midi_bytes(midi))
+
+    assert set(_texts(score, ".//note/voice")) == {
+        str(number) for number in range(1, limit + 1)
+    }
+
+
+def test_too_many_parts_for_the_length_are_rejected(monkeypatch):
+    monkeypatch.setattr(midi_score, "MAX_SCORE_MEASURES", 3)
+
+    with pytest.raises(InvalidMidiFile, match="too many parts or voices"):
+        midi_to_musicxml(two_track_midi(), "Study")

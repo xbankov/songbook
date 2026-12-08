@@ -24,6 +24,12 @@ MAX_MIDI_BYTES = 1024 * 1024
 MAX_MIDI_LABEL = "1 MB"
 MAX_MIDI_NOTES = 20_000
 MAX_MIDI_MEASURES = 2_000
+# Each voice is written out in every measure, so voices and parts multiply
+# the work. A hostile file can stack thousands of overlapping notes into
+# thousands of voices; real songs use a handful per part.
+MAX_VOICES_PER_PART = 16
+# Measures written over all voices of all parts.
+MAX_SCORE_MEASURES = 100_000
 MAX_PART_NAME = 100
 # MIDI channel 10 (index 9) is reserved for drums in General MIDI.
 DRUM_CHANNEL = 9
@@ -131,7 +137,15 @@ def midi_to_musicxml(content: bytes, title: str) -> bytes:
     song = _collect(midi)
     end = max(note.end for part in song.parts for note in part.notes)
     measures = _measures(song, end)
-    return _write_score(title, song.parts, measures)
+    voices = [_voices(part.notes) for part in song.parts]
+    written = sum(max(len(part_voices), 1) for part_voices in voices) * len(measures)
+    if written > MAX_SCORE_MEASURES:
+        raise InvalidMidiFile(
+            "This MIDI file has too many parts or voices for its length to "
+            f"convert (the limit is {MAX_SCORE_MEASURES:,} measures over all "
+            "parts and voices)."
+        )
+    return _write_score(title, song.parts, voices, measures)
 
 
 def _read_midi(content: bytes) -> mido.MidiFile:
@@ -313,6 +327,13 @@ def _voices(notes: list[_Note]) -> list[list[_Chord]]:
                 voice.append(chord)
                 break
         else:
+            # Checked while grouping, because the search above grows with
+            # the number of voices.
+            if len(voices) >= MAX_VOICES_PER_PART:
+                raise InvalidMidiFile(
+                    "This MIDI file has too many overlapping notes to convert "
+                    f"(the limit is {MAX_VOICES_PER_PART} voices per part)."
+                )
             voices.append([chord])
     return voices
 
@@ -357,7 +378,12 @@ def _note_values(duration: int) -> list[tuple[int, str, bool]]:
     return values
 
 
-def _write_score(title: str, parts: list[_Part], measures: list[_Measure]) -> bytes:
+def _write_score(
+    title: str,
+    parts: list[_Part],
+    voices: list[list[list[_Chord]]],
+    measures: list[_Measure],
+) -> bytes:
     score = etree.Element("score-partwise", version="4.0")
     work = etree.SubElement(score, "work")
     etree.SubElement(work, "work-title").text = title
@@ -388,8 +414,15 @@ def _write_score(title: str, parts: list[_Part], measures: list[_Measure]) -> by
         etree.SubElement(midi_instrument, "midi-channel").text = str(channel + 1)
         etree.SubElement(midi_instrument, "midi-program").text = str(part.program + 1)
 
-    for number, part in enumerate(parts, start=1):
-        _write_part(score, f"P{number}", part, measures, with_tempo=number == 1)
+    for number, (part, part_voices) in enumerate(zip(parts, voices), start=1):
+        _write_part(
+            score,
+            f"P{number}",
+            part,
+            part_voices,
+            measures,
+            with_tempo=number == 1,
+        )
 
     return etree.tostring(
         score, xml_declaration=True, encoding="UTF-8", pretty_print=False
@@ -407,12 +440,12 @@ def _write_part(
     score: etree._Element,
     part_id: str,
     part: _Part,
+    voices: list[list[_Chord]],
     measures: list[_Measure],
     *,
     with_tempo: bool,
 ) -> None:
     part_element = etree.SubElement(score, "part", id=part_id)
-    voices = _voices(part.notes)
     for number, measure in enumerate(measures, start=1):
         measure_element = etree.SubElement(part_element, "measure", number=str(number))
         if number == 1 or measure.show_time:
