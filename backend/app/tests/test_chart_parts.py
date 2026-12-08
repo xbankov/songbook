@@ -191,6 +191,11 @@ class TestNames:
     def test_conductor_word_right_after_an_instrument_is_its_part(self, name: str):
         assert identify_part(name).label == "Piano"
 
+    def test_conductor_word_after_a_part_number_is_that_part(self):
+        part = identify_part("Night Train - Trumpet 1 Conductor.pdf")
+
+        assert part.label == "Trumpet 1"
+
     def test_score_word_right_after_an_instrument_is_the_score(self):
         assert identify_part("Blues for Piano - Score.pdf").kind is PartKind.score
 

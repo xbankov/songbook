@@ -417,8 +417,8 @@ def _names_score_last(
 
     The part name usually ends a file name, so an instrument word in the
     song title must not turn "Drum Boogie - Score" into a drum part. A
-    conductor word right after the instrument ("Piano Conductor") names that
-    instrument's part, not the score.
+    conductor word right after the instrument and its part number ("Piano
+    Conductor", "Trumpet 1 Conductor") names that part, not the score.
     """
     scores = list(_SCORE_PATTERN.finditer(text))
     if not scores:
@@ -428,7 +428,11 @@ def _names_score_last(
     last = scores[-1]
     if last.start() < found[1].end():
         return False
-    directly_after = not text[found[1].end() : last.start()].strip()
+    end = found[1].end()
+    number = _NUMBER_AFTER.match(text, end)
+    if number:
+        end = number.end()
+    directly_after = not text[end : last.start()].strip()
     return not (directly_after and _CONDUCTOR_PATTERN.fullmatch(last.group()))
 
 
