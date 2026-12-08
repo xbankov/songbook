@@ -104,6 +104,7 @@ class TestNames:
             ("Alto 1.pdf", "Alto Sax 1"),
             ("TENOR_2.PDF", "Tenor Sax 2"),
             ("bari.pdf", "Baritone Sax"),
+            ("Baritone.pdf", "Baritone Sax"),
             ("Tpt1.pdf", "Trumpet 1"),
             ("Tbn 3.pdf", "Trombone 3"),
             ("B-Tbn.pdf", "Bass Trombone"),

@@ -117,7 +117,7 @@ INSTRUMENTS: tuple[Instrument, ...] = (
         "Eb",
         -21,
         Clef.treble,
-        (r"bari(tone?)? ?sax(ophone?)?", r"bari"),
+        (r"bari(tone?)? ?sax(ophone?)?", r"bari(tone?)?"),
     ),
     Instrument(
         "Trumpet",
