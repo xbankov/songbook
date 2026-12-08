@@ -9,6 +9,7 @@ import { useVersionHistory } from '../composables/useVersionHistory'
 import PerformanceToolbar from '../components/PerformanceToolbar.vue'
 import SuggestedKeyPanel from '../components/SuggestedKeyPanel.vue'
 import VersionHistory from '../components/VersionHistory.vue'
+import SongActions from '../components/SongActions.vue'
 import SongAudio from '../components/SongAudio.vue'
 import SongSources from '../components/SongSources.vue'
 import SongDisplay from '../components/SongDisplay.vue'
@@ -18,7 +19,6 @@ import ChordDiagram from '../components/ChordDiagram.vue'
 import AppNotice from '../components/AppNotice.vue'
 import YouTubeCard from '../components/YouTubeCard.vue'
 import { setYoutubeLink, type SongResponse } from '../api/songs'
-import { apiDelete, apiUpload, downloadFile, openFile } from '../api/client'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,8 +29,6 @@ const youtubeLinkInput = ref<HTMLInputElement | null>(null)
 const youtubeCard = ref<InstanceType<typeof YouTubeCard> | null>(null)
 const keyNotice = ref('')
 const selectedChord = ref<string | null>(null)
-const pdfError = ref('')
-const exportError = ref('')
 const storedYoutubeUrl = computed(() => {
   const value = store.current?.metadata?.youtube_url
   return typeof value === 'string' ? value : ''
@@ -60,7 +58,6 @@ const {
   toggleScroll,
   changeSpeed,
   exit: exitPerformance,
-  toggle: togglePerformance,
   selectLine,
   step,
   changeFont,
@@ -102,42 +99,6 @@ const successNotice = computed(() => {
   if (route.query.imported) return 'Song imported'
   return ''
 })
-
-async function removeSong() {
-  if (confirm('Delete this song? All versions will be lost.')) {
-    await store.deleteSong(route.params.id as string)
-    router.push('/songs')
-  }
-}
-
-async function printSong() {
-  pdfError.value = ''
-  try {
-    await openFile(`/api/export/song/${route.params.id}/pdf`)
-  } catch (e: unknown) {
-    pdfError.value = e instanceof Error ? e.message : 'Could not open PDF'
-  }
-}
-
-function printBrowser() {
-  router.push({
-    name: 'SongPrint',
-    params: { id: route.params.id },
-  })
-}
-
-async function downloadChordPro() {
-  if (!song.value || song.value.id !== route.params.id) return
-  exportError.value = ''
-  try {
-    await downloadFile(
-      `/api/songs/${song.value.id}/export?format=chordpro`,
-      `${song.value.title}.cho`,
-    )
-  } catch (e: unknown) {
-    exportError.value = e instanceof Error ? e.message : 'Could not download ChordPro'
-  }
-}
 
 // The control that opened the link form is unmounted while the form is
 // shown, so focus is moved by hand instead of falling back to the page.
@@ -219,24 +180,15 @@ async function saveYoutube(url: string | null) {
     </div>
     <template v-else>
       <AppNotice v-if="successNotice" type="success" :message="successNotice" />
-      <AppNotice v-if="pdfError" type="error" :message="pdfError" />
       <AppNotice v-if="audio.error" type="error" :message="audio.error" />
-      <AppNotice v-if="exportError" type="error" :message="exportError" />
 
-      <div class="detail-actions">
-        <button @click="togglePerformance" class="btn-secondary" :aria-pressed="performance">
-          Performance
-        </button>
-        <router-link :to="`/songs/${song.id}/edit`" class="btn-secondary">Edit</router-link>
-        <button @click="printSong" class="btn-secondary">PDF</button>
-        <button @click="downloadChordPro" class="btn-secondary">ChordPro</button>
-        <button @click="printBrowser" class="btn-secondary">Print</button>
-        <button @click="versionHistory.toggle" class="btn-secondary">
-          {{ versionHistory.open ? 'Hide History' : 'History' }}
-        </button>
-        <button @click="removeSong" class="btn-danger">Delete</button>
-        <router-link to="/songs" class="btn-secondary">Back</router-link>
-      </div>
+      <SongActions
+        :song="song"
+        :performance="performance"
+        :history-open="versionHistory.open"
+        @toggle-performance="performanceMode.toggle"
+        @toggle-history="versionHistory.toggle"
+      />
 
       <AppNotice v-if="versionHistory.error" type="error" :message="versionHistory.error" />
       <AppNotice v-if="versionHistory.notice" type="success" :message="versionHistory.notice" />
@@ -359,12 +311,6 @@ async function saveYoutube(url: string | null) {
   margin: 0 auto;
   cursor: pointer;
 }
-.detail-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
 .btn-secondary {
   padding: 0.4rem 0.8rem;
   background: var(--surface);
@@ -377,19 +323,6 @@ async function saveYoutube(url: string | null) {
 }
 .btn-secondary:hover {
   border-color: var(--accent);
-}
-.btn-danger {
-  padding: 0.4rem 0.8rem;
-  background: transparent;
-  border: 1px solid #e74c3c;
-  color: #e74c3c;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-.btn-danger:hover {
-  background: #e74c3c;
-  color: #fff;
 }
 .loading,
 .error {
