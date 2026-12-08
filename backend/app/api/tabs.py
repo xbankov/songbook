@@ -1,4 +1,4 @@
-"""Per-song scores and tabs: Guitar Pro and MusicXML files (#182)."""
+"""Per-song scores and tabs: Guitar Pro, MusicXML and MIDI files."""
 
 import os
 import uuid
@@ -11,10 +11,12 @@ from app.services.song_tabs import (
     MAX_TAB_BYTES,
     MAX_TAB_LABEL,
     MAX_TABS_PER_SONG,
+    MIDI_FORMAT,
     UNSUPPORTED_TAB_MESSAGE,
     InvalidScoreFile,
     build_tab,
     check_tab_content,
+    playable_score,
     tab_checksum,
     tab_format,
 )
@@ -31,6 +33,8 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
+
+MUSICXML_MEDIA_TYPE = "application/vnd.recordare.musicxml+xml"
 
 router = APIRouter(prefix="/api/songs/{song_id}/tabs", tags=["tabs"])
 
@@ -225,3 +229,25 @@ async def download_tab(
         media_type="application/octet-stream",
         headers={"Content-Disposition": content_disposition(tab.filename)},
     )
+
+
+@router.get("/{tab_id}/score")
+async def play_tab(
+    song_id: uuid.UUID,
+    tab_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """The file in a form the score player reads; MIDI comes back as MusicXML."""
+    tab = await _get_tab(db, song_id, tab_id, include_content=True)
+    try:
+        # Converting MIDI is CPU work; keep it off the event loop.
+        content = await run_in_threadpool(playable_score, tab)
+    except InvalidScoreFile as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"This file cannot be played: {error}",
+        ) from error
+    media_type = (
+        MUSICXML_MEDIA_TYPE if tab.format == MIDI_FORMAT else "application/octet-stream"
+    )
+    return Response(content=content, media_type=media_type)

@@ -12,8 +12,9 @@ from app.api.tabs import upload_tab
 from app.database import get_db
 from app.main import MAX_TAB_BYTES, app, upload_is_too_large
 from app.models.song import Song, SongTab
-from app.services import song_tabs
+from app.services import midi_score, song_tabs
 from app.services.auth import create_access_token
+from app.tests.midi_files import two_track_midi
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.datastructures import UploadFile
@@ -190,7 +191,7 @@ def test_upload_rejects_an_unsupported_extension():
     )
 
     assert response.status_code == 400
-    assert "Choose a Guitar Pro or MusicXML file" in response.json()["detail"]
+    assert "Choose a Guitar Pro, MusicXML or MIDI file" in response.json()["detail"]
     assert db.added == []
 
 
@@ -479,6 +480,91 @@ def test_download_returns_the_original_file():
     assert "Riff in G.gp5" in response.headers["content-disposition"]
 
 
+@pytest.mark.parametrize("filename", ["song.mid", "Song.MIDI"])
+def test_upload_accepts_a_midi_file(filename):
+    content = two_track_midi()
+
+    db, response = _upload(filename, content)
+
+    assert response.status_code == 201
+    assert response.json()["format"] == "midi"
+    # The original MIDI bytes are stored, not the converted score.
+    assert db.added[0].content == content
+
+
+def test_upload_rejects_a_mid_file_that_is_not_midi():
+    db, response = _upload("song.mid", b"GP5data")
+
+    assert response.status_code == 400
+    assert "not a readable MIDI file" in response.json()["detail"]
+    assert db.added == []
+
+
+def test_upload_rejects_a_midi_file_over_the_conversion_limit(monkeypatch):
+    content = two_track_midi()
+    monkeypatch.setattr(midi_score, "MAX_MIDI_BYTES", len(content) - 1)
+
+    db, response = _upload("song.mid", content)
+
+    assert response.status_code == 400
+    assert "too large to convert" in response.json()["detail"]
+    assert db.added == []
+
+
+def test_score_of_a_midi_tab_is_converted_musicxml():
+    content = two_track_midi()
+    tab = _tab(filename="Waltz.mid", format="midi", content=content)
+    db = _Session([_ScalarResult(tab)])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/score")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "application/vnd.recordare.musicxml+xml"
+    )
+    assert b"<score-partwise" in response.content
+    assert b"<work-title>Waltz</work-title>" in response.content
+
+
+def test_download_of_a_midi_tab_returns_the_original_file():
+    content = two_track_midi()
+    tab = _tab(filename="Waltz.mid", format="midi", content=content)
+    db = _Session([_ScalarResult(tab)])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/file")
+
+    assert response.status_code == 200
+    assert response.content == content
+
+
+def test_score_of_other_formats_is_the_original_file():
+    tab = _tab()
+    db = _Session([_ScalarResult(tab)])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/score")
+
+    assert response.status_code == 200
+    assert response.content == b"GP5data"
+
+
+def test_score_of_a_stored_midi_that_cannot_be_converted_is_422():
+    tab = _tab(filename="broken.mid", format="midi", content=b"not midi")
+    db = _Session([_ScalarResult(tab)])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{tab.id}/score")
+
+    assert response.status_code == 422
+    assert "cannot be played" in response.json()["detail"]
+
+
+def test_score_of_a_missing_tab_is_404():
+    db = _Session([_ScalarResult(None)])
+
+    response = _call(db, "GET", f"/api/songs/{SONG_ID}/tabs/{uuid4()}/score")
+
+    assert response.status_code == 404
+
+
 def test_tab_from_another_song_is_404():
     db = _Session([_ScalarResult(SONG_ID), _ScalarResult(None)])
 
@@ -531,6 +617,12 @@ def test_list_tabs_defers_file_bytes():
 
 def test_tabs_require_auth():
     response = TestClient(app).get(f"/api/songs/{SONG_ID}/tabs")
+
+    assert response.status_code == 401
+
+
+def test_tab_score_requires_auth():
+    response = TestClient(app).get(f"/api/songs/{SONG_ID}/tabs/{uuid4()}/score")
 
     assert response.status_code == 401
 
