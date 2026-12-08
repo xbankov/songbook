@@ -85,7 +85,11 @@ export async function downloadFile(
   filename: string,
   init: RequestInit = {},
 ): Promise<void> {
-  const blob = await apiDownload(path, init)
+  saveBlob(await apiDownload(path, init), filename)
+}
+
+/** Save data the app already holds, such as an exported score, as a file. */
+export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
