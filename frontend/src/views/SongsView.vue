@@ -6,27 +6,14 @@ import { importFiles, previewImportFiles, type BatchEntry } from '../api/songs'
 import { apiDownload, apiGet, downloadFile, openFile } from '../api/client'
 import AppNotice from '../components/AppNotice.vue'
 import GuitarProImport from '../components/GuitarProImport.vue'
+import LibraryFilters from '../components/LibraryFilters.vue'
 import { LIBRARY_PAGE_SIZE, useLibraryQuery } from '../composables/useLibraryQuery'
 
 const router = useRouter()
 const store = useSongStore()
-const {
-  search,
-  artist,
-  difficulty,
-  genre,
-  letter,
-  page,
-  totalPages,
-  pageNumbers,
-  hasFilters,
-  fetchPage,
-  showFirstPage,
-  applyFilters,
-  goToPage,
-  setLetter,
-  clearFilters,
-} = useLibraryQuery()
+const query = useLibraryQuery()
+const { letter, page, totalPages, pageNumbers, fetchPage, showFirstPage, goToPage, setLetter } =
+  query
 
 const notice = ref<{ type: 'info' | 'success' | 'error'; message: string } | null>(null)
 
@@ -284,26 +271,7 @@ async function importSearchResult(url: string) {
 <template>
   <div class="songs-page">
     <div class="toolbar">
-      <input
-        v-model="search"
-        placeholder="Search songs..."
-        @input="applyFilters"
-        class="search-input"
-      />
-      <input
-        v-model="artist"
-        placeholder="Filter by artist..."
-        @input="applyFilters"
-        class="search-input"
-      />
-      <select v-model="difficulty" @change="applyFilters" class="search-input filter-select">
-        <option value="">All difficulties</option>
-        <option value="easy">Easy</option>
-        <option value="medium">Medium</option>
-        <option value="hard">Hard</option>
-      </select>
-      <input v-model="genre" placeholder="Genre" @input="applyFilters" class="search-input" />
-      <button v-if="hasFilters" @click="clearFilters" class="btn-secondary">Clear</button>
+      <LibraryFilters :query="query" />
       <label class="select-all">
         <input type="checkbox" :checked="allSelected" @change="toggleAll" />
         Select all
@@ -553,10 +521,6 @@ async function importSearchResult(url: string) {
   gap: 0.5rem;
   margin-bottom: 1rem;
   flex-wrap: wrap;
-}
-.filter-select {
-  flex: 0 0 auto;
-  min-width: 140px;
 }
 .select-all {
   display: flex;
