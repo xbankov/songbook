@@ -72,6 +72,7 @@ anything.
 | Situation                                                | What the loop does                                     | What you do                                      |
 | -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
 | Issue unclear or needs a decision                        | Comments the question, labels `agent:blocked`          | Answer on the issue, then comment `/agent retry` |
+| Issue must wait for other open issues                    | Adds "blocked by" links to them and comments           | Nothing; it is picked again once they close      |
 | PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds         | Labels `agent:stuck`                                   | Take over, or comment `/agent retry`             |
 | Usage limit reached                                      | Sleeps until the reset, then resumes the same session  | Nothing                                          |
 | Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`)            | Comment `/agent retry` on the issue              |

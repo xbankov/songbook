@@ -796,6 +796,30 @@ The agent loop did not push its fix: the change looked like it contained a secre
   event fix "PR #$n: pushed fixes" "$url"
 }
 
+# add_blocked_by <issue> <numbers…>: marks the issue as blocked by each given
+# issue, so next_issues skips it until they close. The numbers come from a
+# session, so all are checked before any link is added: at most 5, each an
+# open issue of this repository and not a pull request or the issue itself.
+# On failure, prints the reason and returns 1.
+add_blocked_by() {
+  local n="$1" b info id state is_pr ids=()
+  shift
+  (( $# >= 1 && $# <= 5 )) || { echo "expected 1 to 5 issues, got $#"; return 1; }
+  for b in "$@"; do
+    [[ "$b" =~ ^[0-9]+$ && "$b" != "$n" ]] || { echo "#$b is not another issue's number"; return 1; }
+    info="$(gh api "repos/{owner}/{repo}/issues/$b" -q '"\(.id) \(.state) \(.pull_request != null)"')" ||
+      { echo "could not read #$b"; return 1; }
+    read -r id state is_pr <<<"$info"
+    [[ "$is_pr" == false ]] || { echo "#$b is a pull request"; return 1; }
+    [[ "$state" == open ]] || { echo "#$b is closed"; return 1; }
+    ids+=("$id")
+  done
+  for id in "${ids[@]}"; do
+    gh api -X POST "repos/{owner}/{repo}/issues/$n/dependencies/blocked_by" -F issue_id="$id" >/dev/null ||
+      { echo "GitHub refused one of the links"; return 1; }
+  done
+}
+
 job_implement() { # job_implement <issue>
   local n="$1" logf out branch
   logf="$STATE/logs/$(date +%Y%m%d-%H%M%S)-implement-$n.jsonl"
@@ -815,13 +839,31 @@ job_implement() { # job_implement <issue>
     return 1
   }
   if [[ "$(jq -r .status <<<"$out")" == "blocked" ]]; then
+    local url deps why question
+    question="$(jq -r '.question // .summary' <<<"$out")"
+    mapfile -t deps < <(jq -r '.blocked_by[]? | tostring' <<<"$out")
+    if (( ${#deps[@]} )); then
+      # A dependency needs no maintainer: the loop links it and the issue
+      # comes back into the queue by itself once the blockers close.
+      if why="$(add_blocked_by "$n" "${deps[@]}")"; then
+        url="$(post_comment "$n" "$MARK:blocked-by -->
+**The agent loop marked this issue as blocked by $(printf '#%s ' "${deps[@]}")**and will pick it up again when they are closed.
+
+$(jq -r .summary <<<"$out")")"
+        event blocked "#$n: waits for $(printf '#%s ' "${deps[@]}")" "$url"
+        return 0
+      fi
+      event error "#$n: could not add blocked-by links: $why"
+      question="$question
+
+(The loop wanted to mark this issue as blocked by $(printf '#%s ' "${deps[@]}")but could not: $why.)"
+    fi
     gh issue edit "$n" --add-label agent:blocked >/dev/null
-    local url
     url="$(post_comment "$n" "$MARK:blocked -->
-**The agent loop needs an answer before it can implement this:** $(jq -r '.question // .summary' <<<"$out")
+**The agent loop needs an answer before it can implement this:** $question
 
 Reply here, then remove the \`agent:blocked\` label.")"
-    event blocked "#$n: $(jq -r '.question // .summary' <<<"$out")" "$url"
+    event blocked "#$n: $question" "$url"
     return 0
   fi
   branch="$(git -C "$WT" branch --show-current)"
