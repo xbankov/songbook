@@ -310,6 +310,9 @@ _FULL_SCORE = r"full score|partitur|gesamtpartitur"
 # Names that mean the score only when no instrument is named after them, so
 # "Trumpet Blues - Score" is the score but "Score - Trumpet" is a part.
 _SCORE = r"score|conductor|dirigent|direktion"
+# Right after an instrument name these mean a part with cues for leading the
+# band, such as "Piano Conductor", which sets often ship instead of a score.
+_CONDUCTOR = r"conductor|dirigent|direktion"
 
 # A word may touch a part number ("Tpt1") but not other letters.
 _START = r"(?<![a-z])"
@@ -330,6 +333,7 @@ def _compile(alternatives: Iterable[str]) -> re.Pattern[str]:
 _INSTRUMENT_PATTERNS = tuple((i, _compile(i.aliases)) for i in INSTRUMENTS)
 _FULL_SCORE_PATTERN = _compile([_FULL_SCORE])
 _SCORE_PATTERN = _compile([_SCORE])
+_CONDUCTOR_PATTERN = _compile([_CONDUCTOR])
 
 
 @dataclass(frozen=True)
@@ -405,12 +409,20 @@ def _names_score_last(
     """Tell if a score word comes after every instrument name.
 
     The part name usually ends a file name, so an instrument word in the
-    song title must not turn "Drum Boogie - Score" into a drum part.
+    song title must not turn "Drum Boogie - Score" into a drum part. A
+    conductor word right after the instrument ("Piano Conductor") names that
+    instrument's part, not the score.
     """
     scores = list(_SCORE_PATTERN.finditer(text))
     if not scores:
         return False
-    return found is None or scores[-1].start() >= found[1].end()
+    if found is None:
+        return True
+    last = scores[-1]
+    if last.start() < found[1].end():
+        return False
+    directly_after = not text[found[1].end() : last.start()].strip()
+    return not (directly_after and _CONDUCTOR_PATTERN.fullmatch(last.group()))
 
 
 def identify_part(name: str) -> ChartPart:
