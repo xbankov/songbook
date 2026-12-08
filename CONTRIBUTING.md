@@ -24,7 +24,10 @@ they are written down only once.
 - Branch names, one issue per PR, small diffs, migrations and tests:
   AGENTS.md ["Rules"](AGENTS.md#rules).
 - Code quality, commit messages and comments: AGENTS.md
-  ["Engineering standards"](AGENTS.md#engineering-standards).
+  ["Engineering standards"](AGENTS.md#engineering-standards). Commit and PR
+  titles are conventional commits, e.g.
+  `fix(api): handle an unknown sort field (#210)`; see AGENTS.md
+  ["Commits"](AGENTS.md#commits).
 - Run `scripts/validate.sh` before you open a PR. It runs what CI runs; see
   AGENTS.md ["Validation"](AGENTS.md#validation).
 
