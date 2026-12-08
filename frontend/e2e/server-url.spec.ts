@@ -102,6 +102,21 @@ test.describe('Server address in the Android app', () => {
     expect(await page.evaluate(() => localStorage.getItem('auth'))).toBeNull()
   })
 
+  test('plays a song recording from the configured server', async ({ page }) => {
+    await mockApi(page)
+    await asNativeApp(page, server)
+    await page.route(`${server}/api/songs/${song.id}`, (route) =>
+      route.fulfill({ json: { ...song, metadata: { audio_file: `${song.id}.webm` } } }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+
+    await expect(page.locator('audio')).toHaveAttribute(
+      'src',
+      `${server}/api/songs/${song.id}/audio`,
+    )
+  })
+
   test('the web app keeps calling its own origin and has no server screen', async ({ page }) => {
     await mockApi(page)
     const songRequests: string[] = []
