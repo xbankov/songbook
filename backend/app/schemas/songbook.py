@@ -1,9 +1,10 @@
 from datetime import date as Date
 from datetime import datetime
+from typing import Any, Literal
 from uuid import UUID
 
 from app.schemas.song import SongOut
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SongbookMetadata(BaseModel):
@@ -20,6 +21,23 @@ class SongbookMetadata(BaseModel):
         return value.strip() or None
 
 
+class SongbookPrintSettings(BaseModel):
+    """A songbook's own print layout; a null value follows the global settings.
+
+    The values end up in the PDF stylesheet, so each one is limited to a fixed
+    set or a strict pattern.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    paper_size: Literal["A4", "A5", "Letter"] | None = None
+    orientation: Literal["portrait", "landscape"] | None = None
+    margin_mm: int | None = Field(None, ge=5, le=40)
+    font_size: int | None = Field(None, ge=6, le=24)
+    chord_weight: Literal["normal", "bold"] | None = None
+    chord_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
+
+
 class SongbookCreate(SongbookMetadata):
     name: str
     description: str = ""
@@ -28,6 +46,8 @@ class SongbookCreate(SongbookMetadata):
 class SongbookUpdate(SongbookMetadata):
     name: str | None = None
     description: str | None = None
+    # Replaces the stored settings; null clears them all.
+    print_settings: SongbookPrintSettings | None = None
 
 
 class SongbookOut(BaseModel):
@@ -38,10 +58,16 @@ class SongbookOut(BaseModel):
     date: Date | None = None
     genre: str | None = None
     difficulty: str | None = None
+    print_settings: SongbookPrintSettings = Field(default_factory=SongbookPrintSettings)
     created_at: datetime
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+    @field_validator("print_settings", mode="before")
+    @classmethod
+    def _null_print_settings_to_empty(cls, value: Any) -> Any:
+        return {} if value is None else value
 
 
 class SongbookEntryOut(BaseModel):

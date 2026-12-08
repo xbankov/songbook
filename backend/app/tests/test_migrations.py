@@ -267,3 +267,41 @@ def test_entry_capo_migration_keeps_entries_and_downgrades(clean_db):
     downgraded = _run(read_entry)
     assert "capo" not in downgraded
     assert (downgraded["transpose"], downgraded["double_column"]) == (2, 1)
+
+
+@needs_postgres
+def test_print_settings_migration_keeps_songbooks_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0005")
+    ids = {"book_id": uuid4()}
+
+    def insert_songbook(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, description, author, "
+                "created_at, updated_at) VALUES (:book_id, 'Book', 'About', "
+                "'Jane', now(), now())"
+            ),
+            ids,
+        )
+
+    def read_songbook(connection):
+        return (
+            connection.execute(text("SELECT * FROM songbooks WHERE id = :book_id"), ids)
+            .one()
+            ._asdict()
+        )
+
+    _run(insert_songbook)
+    command.upgrade(config, "head")
+
+    upgraded = _run(read_songbook)
+    # Existing songbooks follow the global settings, so they print as before.
+    assert upgraded["print_settings"] is None
+    assert (upgraded["name"], upgraded["author"]) == ("Book", "Jane")
+
+    command.downgrade(config, "0005")
+
+    downgraded = _run(read_songbook)
+    assert "print_settings" not in downgraded
+    assert (downgraded["name"], downgraded["author"]) == ("Book", "Jane")
