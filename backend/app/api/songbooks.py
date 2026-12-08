@@ -76,6 +76,15 @@ async def update_songbook(
     # Required column: an explicit null means "leave unchanged".
     if changes.get("name", "") is None:
         changes.pop("name")
+    if "print_settings" in changes:
+        # Store only the values that were set, so the others keep following
+        # the global settings; nothing set means no settings of its own.
+        stored = (
+            body.print_settings.model_dump(exclude_none=True)
+            if body.print_settings
+            else {}
+        )
+        changes["print_settings"] = stored or None
     for field, value in changes.items():
         setattr(songbook, field, value)
     songbook.updated_at = datetime.now(timezone.utc)

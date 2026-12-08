@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from app.database import Base
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
 
@@ -22,6 +22,9 @@ class Songbook(Base):
     chord_diagrams = Column(
         String(16), nullable=False, default="none", server_default="none"
     )
+    # The songbook's own print layout. Missing keys, or NULL, follow the
+    # global settings, so a songbook prints as before until someone sets them.
+    print_settings = Column(JSONB, nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
