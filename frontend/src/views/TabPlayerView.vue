@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import * as alphaTab from '@coderline/alphatab'
 
 import { apiDownload, saveBlob } from '../api/client'
 import { downloadSongTab } from '../api/songs'
+import { UNREADABLE_SCORE_MESSAGE, useAlphaTab } from '../composables/useAlphaTab'
 import {
   exportFileName,
-  exportScore,
   NoTracksToExportError,
   SCORE_EXPORT_FORMATS,
   type ScoreExportFormat,
@@ -24,93 +23,62 @@ const route = useRoute()
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
 const scoreElement = ref<HTMLDivElement | null>(null)
-const fileName = ref('')
-const scoreTitle = ref('')
-const scoreArtist = ref('')
-const trackLabel = ref('')
-const error = ref('')
-const loading = ref(false)
-const hasScore = ref(false)
-const playerReady = ref(false)
-const playerTimedOut = ref(false)
-const playing = ref(false)
-const position = ref(0)
-const duration = ref(0)
+const player = useAlphaTab(scoreElement)
+const {
+  fileName,
+  scoreTitle,
+  scoreArtist,
+  trackLabel,
+  error,
+  loading,
+  hasScore,
+  playerReady,
+  playerTimedOut,
+  playing,
+  position,
+  duration,
+  positionLabel,
+  playbackSpeed,
+  masterVolume,
+  looping,
+  tracks,
+  selectedTrack,
+  appliedSpeed,
+  appliedVolume,
+  appliedLooping,
+  appliedTrack,
+  appliedPosition,
+  muteCalls,
+  soloCalls,
+  lastMute,
+  lastSolo,
+  setError,
+  togglePlay,
+  stop,
+  selectTrack,
+  toggleMute,
+  toggleSolo,
+  seek,
+} = player
 const storedSource = ref(false)
-const playbackSpeed = ref(1)
-const masterVolume = ref(0.8)
-const looping = ref(false)
-const appliedSpeed = ref(1)
-const appliedVolume = ref(0.8)
-const appliedLooping = ref(false)
-type TrackState = {
-  index: number
-  name: string
-  muted: boolean
-  solo: boolean
-}
-
-const tracks = ref<TrackState[]>([])
-const selectedTrack = ref(0)
-const appliedTrack = ref(0)
-const appliedPosition = ref(0)
-const muteCalls = ref(0)
-const soloCalls = ref(0)
-const lastMute = ref<{ index: number; muted: boolean } | null>(null)
-const lastSolo = ref<{ index: number; solo: boolean } | null>(null)
 const exportVisibleOnly = ref(false)
 const exportError = ref('')
 const downloadingOriginal = ref(false)
-let loadedScore: alphaTab.model.Score | null = null
 
-let api: alphaTab.AlphaTabApi | null = null
-let playerTimer: number | null = null
-let loadRequest = 0
+const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
+
+// The stored tab named in the URL, if any.
+const storedTab = computed(() => {
+  const { song, tab } = route.query
+  return typeof song === 'string' && typeof tab === 'string' ? { songId: song, tabId: tab } : null
+})
 
 // The server converts a stored MIDI file to MusicXML for the player, and
 // that notation is only an approximation of the original.
 const convertedFromMidi = computed(() => storedSource.value && route.query.format === 'midi')
 
-const playLabel = computed(() => (playing.value ? 'Pause' : 'Play'))
-const positionLabel = computed(
-  () => `${formatTime(position.value)} / ${formatTime(duration.value)}`,
-)
-
-function formatTime(milliseconds: number): string {
-  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '0:00'
-  const totalSeconds = Math.floor(milliseconds / 1000)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`
-}
-
-function resetScoreState() {
-  hasScore.value = false
-  playing.value = false
-  position.value = 0
-  duration.value = 0
-  scoreTitle.value = ''
-  scoreArtist.value = ''
-  trackLabel.value = ''
-  tracks.value = []
-  selectedTrack.value = 0
-  muteCalls.value = 0
-  soloCalls.value = 0
-  lastMute.value = null
-  lastSolo.value = null
-  exportVisibleOnly.value = false
-  exportError.value = ''
-  loadedScore = null
-}
-
-function setError(message: string) {
-  error.value = message
-  loading.value = false
-}
-
 async function handleFile(file: File) {
   if (loading.value) return
-  const requestId = ++loadRequest
   storedSource.value = false
   if (!isScoreFileName(file.name)) {
     setError(UNSUPPORTED_SCORE_MESSAGE)
@@ -120,29 +88,10 @@ async function handleFile(file: File) {
     setError('That file is too large. The limit is 10 MB.')
     return
   }
-  if (!api) {
-    setError('The player is still starting. Try again in a moment.')
-    return
-  }
-
-  error.value = ''
-  loading.value = true
-  fileName.value = file.name
-  api.stop()
-  resetScoreState()
-
-  try {
-    const data = await file.arrayBuffer()
-    if (requestId !== loadRequest || !api) return
-    const started = api.load(data, [0])
-    if (started === false) {
-      setError('This file could not be read as a score or tab.')
-    }
-  } catch {
-    if (requestId === loadRequest) {
-      setError('This file could not be read as a score or tab.')
-    }
-  }
+  await player.load(file.name, () => file.arrayBuffer(), {
+    notReady: 'The player is still starting. Try again in a moment.',
+    failed: () => UNREADABLE_SCORE_MESSAGE,
+  })
 }
 
 async function onFileChange(event: Event) {
@@ -153,107 +102,28 @@ async function onFileChange(event: Event) {
 }
 
 async function loadStoredTab() {
-  if (loading.value) return
-  const songId = route.query.song
-  const tabId = route.query.tab
-  if (typeof songId !== 'string' || typeof tabId !== 'string') return
+  const stored = storedTab.value
+  if (loading.value || !stored) return
   storedSource.value = true
-  if (!api) {
-    setError('The player could not start.')
-    return
-  }
-
-  const requestId = ++loadRequest
-  error.value = ''
-  loading.value = true
-  fileName.value = typeof route.query.name === 'string' ? route.query.name : 'Score'
-  api?.stop()
-  resetScoreState()
-
-  try {
-    const blob = await apiDownload(`/api/songs/${songId}/tabs/${tabId}/score`)
-    const data = await blob.arrayBuffer()
-    if (requestId !== loadRequest || !api) return
-    const started = api.load(data, [0])
-    if (started === false) {
-      setError('This file could not be read as a score or tab.')
-    }
-  } catch (e: unknown) {
-    if (requestId === loadRequest) {
-      setError(e instanceof Error ? e.message : 'Could not load the stored file.')
-    }
-  }
-}
-
-function togglePlay() {
-  if (!api || !hasScore.value || !playerReady.value) return
-  api.playPause()
-}
-
-function stop() {
-  api?.stop()
-  playing.value = false
-  position.value = 0
-}
-
-function updateTrackLabel(index: number) {
-  if (!loadedScore) return
-  const selected = loadedScore.tracks[index]
-  if (!selected) return
-  const name = selected.name || `Track ${index + 1}`
-  trackLabel.value =
-    loadedScore.tracks.length > 1
-      ? `${name} (track ${index + 1} of ${loadedScore.tracks.length})`
-      : name
-  appliedTrack.value = api?.tracks[0]?.index ?? index
-}
-
-function applyTrackAudioState() {
-  if (!api || !loadedScore) return
-  tracks.value.forEach((state) => {
-    const track = loadedScore?.tracks[state.index]
-    if (!track) return
-    api?.changeTrackMute([track], state.muted)
-    api?.changeTrackSolo([track], state.solo)
-  })
-}
-
-function selectTrack(index: number) {
-  if (!api || !loadedScore) return
-  const track = loadedScore.tracks[index]
-  if (!track) return
-  selectedTrack.value = index
-  api.renderTracks([track])
-  updateTrackLabel(index)
-  applyTrackAudioState()
-}
-
-function toggleMute(state: TrackState) {
-  if (!api || !loadedScore) return
-  const track = loadedScore.tracks[state.index]
-  if (!track) return
-  state.muted = !state.muted
-  api.changeTrackMute([track], state.muted)
-  lastMute.value = { index: state.index, muted: state.muted }
-  muteCalls.value += 1
-}
-
-function toggleSolo(state: TrackState) {
-  if (!api || !loadedScore) return
-  const track = loadedScore.tracks[state.index]
-  if (!track) return
-  state.solo = !state.solo
-  api.changeTrackSolo([track], state.solo)
-  lastSolo.value = { index: state.index, solo: state.solo }
-  soloCalls.value += 1
+  const name = typeof route.query.name === 'string' ? route.query.name : 'Score'
+  await player.load(
+    name,
+    async () => {
+      const blob = await apiDownload(`/api/songs/${stored.songId}/tabs/${stored.tabId}/score`)
+      return blob.arrayBuffer()
+    },
+    {
+      notReady: 'The player could not start.',
+      failed: (e) => (e instanceof Error ? e.message : 'Could not load the stored file.'),
+    },
+  )
 }
 
 function downloadExport(format: ScoreExportFormat) {
-  if (!api || !loadedScore) return
   exportError.value = ''
-  const visibleTracks = exportVisibleOnly.value ? api.tracks.map((track) => track.index) : undefined
   try {
-    const bytes = exportScore(loadedScore, format, visibleTracks)
+    const bytes = player.exportLoaded(format, exportVisibleOnly.value)
+    if (!bytes) return
     // The copy gives Blob a plain ArrayBuffer, which its types require.
     const blob = new Blob([new Uint8Array(bytes)], { type: SCORE_EXPORT_FORMATS[format].mimeType })
     saveBlob(blob, exportFileName(fileName.value, format))
@@ -270,13 +140,12 @@ function downloadExport(format: ScoreExportFormat) {
 }
 
 async function downloadOriginal() {
-  const songId = route.query.song
-  const tabId = route.query.tab
-  if (typeof songId !== 'string' || typeof tabId !== 'string') return
+  const stored = storedTab.value
+  if (!stored) return
   exportError.value = ''
   downloadingOriginal.value = true
   try {
-    await downloadSongTab(songId, tabId, fileName.value)
+    await downloadSongTab(stored.songId, stored.tabId, fileName.value)
   } catch (e: unknown) {
     exportError.value = e instanceof Error ? e.message : 'Could not download the original file.'
   } finally {
@@ -284,158 +153,31 @@ async function downloadOriginal() {
   }
 }
 
-function seek() {
-  if (!api || !duration.value) return
-  api.timePosition = position.value
-  appliedPosition.value = api.timePosition
-}
-
-function applyPlaybackSettings() {
-  if (!api) return
-  api.playbackSpeed = playbackSpeed.value
-  api.masterVolume = masterVolume.value
-  api.isLooping = looping.value
-  // Read back what alphaTab accepted; the e2e test checks these values.
-  appliedSpeed.value = api.playbackSpeed
-  appliedVolume.value = api.masterVolume
-  appliedLooping.value = api.isLooping
-}
-
-function clearPlayerTimer() {
-  if (playerTimer !== null) {
-    window.clearTimeout(playerTimer)
-    playerTimer = null
-  }
-}
-
-function startPlayerTimer() {
-  clearPlayerTimer()
-  playerTimer = window.setTimeout(() => {
-    if (playerReady.value) return
-    playerTimedOut.value = true
-    setError('The soundfont is taking too long to load. Check your connection and retry.')
-  }, 15_000)
-}
-
-function createPlayer() {
-  if (!scoreElement.value) return
-
-  loadRequest += 1
-  clearPlayerTimer()
-  api?.destroy()
-  api = null
-  scoreElement.value.replaceChildren()
-  playerReady.value = false
-  playerTimedOut.value = false
-
-  try {
-    api = new alphaTab.AlphaTabApi(scoreElement.value, {
-      core: {
-        fontDirectory: `${import.meta.env.BASE_URL}font/`,
-      },
-      display: {
-        layoutMode: alphaTab.LayoutMode.Page,
-        scale: 0.9,
-      },
-      player: {
-        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-        soundFont: `${import.meta.env.BASE_URL}soundfont/sonivox.sf2`,
-        enableCursor: true,
-        scrollElement: scoreElement.value,
-      },
-    })
-
-    applyPlaybackSettings()
-    startPlayerTimer()
-
-    api.playerReady.on(() => {
-      playerReady.value = true
-      clearPlayerTimer()
-      if (playerTimedOut.value) {
-        playerTimedOut.value = false
-        error.value = ''
-      }
-    })
-    api.player?.soundFontLoadFailed.on((soundFontError: Error) => {
-      playerTimedOut.value = true
-      clearPlayerTimer()
-      setError(`Could not load the soundfont: ${soundFontError.message}`)
-    })
-    api.scoreLoaded.on((score) => {
-      loading.value = false
-      hasScore.value = true
-      scoreTitle.value = score.title || ''
-      scoreArtist.value = score.artist || ''
-      loadedScore = score
-      tracks.value = score.tracks.map((track, index) => ({
-        index,
-        name: track.name || `Track ${index + 1}`,
-        muted: false,
-        solo: false,
-      }))
-      selectedTrack.value = 0
-      updateTrackLabel(0)
-      applyTrackAudioState()
-    })
-    api.playerStateChanged.on((args) => {
-      playing.value = args.state === alphaTab.synth.PlayerState.Playing
-      if (args.stopped) position.value = 0
-    })
-    api.playerPositionChanged.on((args) => {
-      position.value = args.currentTime
-      duration.value = args.endTime
-      appliedPosition.value = args.currentTime
-    })
-    api.playerFinished.on(() => {
-      playing.value = false
-      position.value = 0
-    })
-    api.error.on((tabError) => {
-      setError(`Could not load that file: ${tabError.message}`)
-    })
-  } catch {
-    setError('This browser could not start the player.')
-  }
-}
-
 function retryPlayer() {
-  playerTimedOut.value = false
-  playerReady.value = false
-  error.value = ''
-  resetScoreState()
-  fileName.value = ''
-  createPlayer()
-  if (
-    storedSource.value &&
-    typeof route.query.song === 'string' &&
-    typeof route.query.tab === 'string'
-  ) {
-    void loadStoredTab()
-  }
+  player.restart()
+  if (storedSource.value && storedTab.value) void loadStoredTab()
 }
 
-watch([playbackSpeed, masterVolume, looping], applyPlaybackSettings)
+// The export options belong to one score, so they start over with each load.
+watch(hasScore, (loaded) => {
+  if (loaded) return
+  exportVisibleOnly.value = false
+  exportError.value = ''
+})
 
 watch(
   () => [route.query.song, route.query.tab],
   () => {
-    if (typeof route.query.song === 'string' && typeof route.query.tab === 'string') {
-      void loadStoredTab()
-    }
+    if (storedTab.value) void loadStoredTab()
   },
 )
 
 onMounted(() => {
-  createPlayer()
+  player.start()
   void loadStoredTab()
 })
 
-onBeforeUnmount(() => {
-  loadRequest += 1
-  clearPlayerTimer()
-  api?.destroy()
-  api = null
-})
+onBeforeUnmount(player.destroy)
 </script>
 
 <template>
