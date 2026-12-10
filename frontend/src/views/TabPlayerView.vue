@@ -2,17 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { apiDownload, saveBlob } from '../api/client'
-import { downloadSongTab } from '../api/songs'
+import { apiDownload } from '../api/client'
+import ScoreExport from '../components/ScoreExport.vue'
 import TrackMixer from '../components/TrackMixer.vue'
 import TransportBar from '../components/TransportBar.vue'
 import { UNREADABLE_SCORE_MESSAGE, useAlphaTab } from '../composables/useAlphaTab'
-import {
-  exportFileName,
-  NoTracksToExportError,
-  SCORE_EXPORT_FORMATS,
-  type ScoreExportFormat,
-} from '../utils/scoreExport'
 import {
   isScoreFileName,
   SCORE_ACCEPT,
@@ -39,9 +33,6 @@ const {
   setError,
 } = player
 const storedSource = ref(false)
-const exportVisibleOnly = ref(false)
-const exportError = ref('')
-const downloadingOriginal = ref(false)
 
 // The stored tab named in the URL, if any.
 const storedTab = computed(() => {
@@ -95,51 +86,10 @@ async function loadStoredTab() {
   )
 }
 
-function downloadExport(format: ScoreExportFormat) {
-  exportError.value = ''
-  try {
-    const bytes = player.exportLoaded(format, exportVisibleOnly.value)
-    if (!bytes) return
-    // The copy gives Blob a plain ArrayBuffer, which its types require.
-    const blob = new Blob([new Uint8Array(bytes)], { type: SCORE_EXPORT_FORMATS[format].mimeType })
-    saveBlob(blob, exportFileName(fileName.value, format))
-  } catch (e: unknown) {
-    if (e instanceof NoTracksToExportError) {
-      exportError.value = e.message
-      return
-    }
-    // alphaTab can fail on parts of a score it does not support writing.
-    console.error(`Score export to ${format} failed`, e)
-    const label = SCORE_EXPORT_FORMATS[format].label
-    exportError.value = `Could not export this score as ${label}. Try the other format or the original file.`
-  }
-}
-
-async function downloadOriginal() {
-  const stored = storedTab.value
-  if (!stored) return
-  exportError.value = ''
-  downloadingOriginal.value = true
-  try {
-    await downloadSongTab(stored.songId, stored.tabId, fileName.value)
-  } catch (e: unknown) {
-    exportError.value = e instanceof Error ? e.message : 'Could not download the original file.'
-  } finally {
-    downloadingOriginal.value = false
-  }
-}
-
 function retryPlayer() {
   player.restart()
   if (storedSource.value && storedTab.value) void loadStoredTab()
 }
-
-// The export options belong to one score, so they start over with each load.
-watch(hasScore, (loaded) => {
-  if (loaded) return
-  exportVisibleOnly.value = false
-  exportError.value = ''
-})
 
 watch(
   () => [route.query.song, route.query.tab],
@@ -219,28 +169,7 @@ onBeforeUnmount(player.destroy)
         </p>
         <TransportBar :player="player" />
         <TrackMixer v-if="tracks.length > 1" :player="player" />
-        <div class="score-export" role="group" aria-label="Download">
-          <button
-            v-if="storedSource"
-            class="btn-secondary"
-            type="button"
-            :disabled="downloadingOriginal"
-            @click="downloadOriginal"
-          >
-            Download original
-          </button>
-          <button class="btn-secondary" type="button" @click="downloadExport('midi')">
-            Export MIDI
-          </button>
-          <button class="btn-secondary" type="button" @click="downloadExport('gp7')">
-            Export Guitar Pro 7
-          </button>
-          <label v-if="tracks.length > 1" class="setting setting-check">
-            <input v-model="exportVisibleOnly" type="checkbox" />
-            Only the shown track
-          </label>
-        </div>
-        <p v-if="exportError" class="tool-error" role="alert">{{ exportError }}</p>
+        <ScoreExport :player="player" :original="storedSource ? storedTab : null" />
       </div>
 
       <div ref="scoreElement" class="score" :class="{ 'score-empty': !hasScore }" />
@@ -357,33 +286,12 @@ onBeforeUnmount(player.destroy)
 .score-meta span {
   color: var(--text-muted);
 }
-.score-export {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-}
-.setting {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-.setting-check {
-  gap: 0.3rem;
-}
-.setting-check input {
-  accent-color: var(--accent);
-}
 .btn-secondary {
   border-radius: 4px;
   cursor: pointer;
   font-family: inherit;
   font-size: 0.9rem;
   padding: 0.45rem 0.9rem;
-}
-.btn-secondary {
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text);
