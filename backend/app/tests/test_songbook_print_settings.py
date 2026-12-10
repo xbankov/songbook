@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from app.api import export as export_api
@@ -9,7 +10,7 @@ from app.database import get_db
 from app.main import app
 from app.schemas.songbook import SongbookOut, SongbookPrintSettings
 from app.services.auth import create_access_token
-from app.tests.test_songbook_metadata import _put, _Session, _songbook
+from app.tests.test_songbook_metadata import _put, _Result, _Session, _songbook
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -98,6 +99,8 @@ def test_update_songbook_without_print_settings_keeps_them():
         {"table_of_contents": [1]},
         {"page_breaks": "never"},
         {"section_labels": "boxed"},
+        {"default_columns": 3},
+        {"default_columns": "two"},
         {"unknown": 1},
     ],
 )
@@ -165,3 +168,68 @@ def test_songbook_pdf_export_without_print_settings_passes_empty_settings(
     captured = _export_kwargs(monkeypatch, _songbook(print_settings=None))
 
     assert captured["print_settings"] == SongbookPrintSettings()
+
+
+class _AddSongSession:
+    """Answers the songbook, song and last-entry lookups of adding a song."""
+
+    def __init__(self, songbook):
+        self.results = [songbook, SimpleNamespace(id=uuid4()), None]
+        self.added: list = []
+
+    async def execute(self, *args, **kwargs):
+        return _Result(self.results.pop(0))
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def flush(self):
+        pass
+
+    async def refresh(self, obj):
+        obj.id = uuid4()
+        obj.transpose = 0
+
+
+def _add_song(songbook):
+    session = _AddSongSession(songbook)
+
+    async def override_get_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).post(
+            f"/api/songbooks/{songbook.id}/songs",
+            params={"song_id": str(uuid4())},
+            headers={"Authorization": f"Bearer {create_access_token()}"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 201
+    return response.json()
+
+
+@pytest.mark.parametrize(
+    "print_settings, expected",
+    [
+        (None, 0),
+        ({"paper_size": "A5"}, 0),
+        ({"default_columns": 1}, 0),
+        ({"default_columns": 2}, 1),
+    ],
+)
+def test_added_song_starts_with_the_songbook_default_columns(print_settings, expected):
+    entry = _add_song(_songbook(print_settings=print_settings))
+
+    assert entry["double_column"] == expected
+
+
+def test_update_songbook_stores_default_columns():
+    songbook = _songbook()
+
+    response = _put(songbook, {"print_settings": {"default_columns": 2}})
+
+    assert response.status_code == 200
+    assert songbook.print_settings == {"default_columns": 2}
+    assert response.json()["print_settings"]["default_columns"] == 2

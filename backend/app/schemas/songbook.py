@@ -42,6 +42,9 @@ class SongbookPrintSettings(BaseModel):
     # split onto the next page.
     page_breaks: Literal["new_page", "keep_together"] | None = None
     section_labels: Literal["underlined", "plain", "hidden"] | None = None
+    # Each entry stores its own column layout, so this is only the layout a
+    # song starts with when it is added to the songbook.
+    default_columns: Literal[1, 2] | None = None
 
 
 class SongbookCreate(SongbookMetadata):

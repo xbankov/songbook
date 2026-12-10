@@ -11,6 +11,7 @@ from app.schemas.songbook import (
     SongbookEntryUpdate,
     SongbookOrderUpdate,
     SongbookOut,
+    SongbookPrintSettings,
     SongbookUpdate,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -139,8 +140,14 @@ async def add_song_to_songbook(
         )
         last_entry = result.scalar_one_or_none()
         sort_order = (last_entry.sort_order + 1) if last_entry else 0
+    default_columns = SongbookPrintSettings.model_validate(
+        songbook.print_settings or {}
+    ).default_columns
     entry = SongbookEntry(
-        songbook_id=songbook_id, song_id=song_id, sort_order=sort_order
+        songbook_id=songbook_id,
+        song_id=song_id,
+        sort_order=sort_order,
+        double_column=1 if default_columns == 2 else 0,
     )
     songbook.updated_at = datetime.now(timezone.utc)
     db.add(entry)
