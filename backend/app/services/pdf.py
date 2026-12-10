@@ -273,8 +273,8 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
 
 def _songbook_layout(
     settings: Settings, print_settings: SongbookPrintSettings
-) -> dict[str, str | int]:
-    """Template values for the page and chord style.
+) -> dict[str, str | int | bool]:
+    """Template values for the page, chord and song layout.
 
     Values the songbook does not set fall back to the global settings or to
     the built-in layout.
@@ -288,6 +288,10 @@ def _songbook_layout(
         "font_size": print_settings.font_size or settings.font_size,
         "chord_weight": print_settings.chord_weight or "bold",
         "chord_color": print_settings.chord_color or "#2c5282",
+        "page_numbers": print_settings.page_numbers is not False,
+        "table_of_contents": print_settings.table_of_contents is not False,
+        "page_breaks": print_settings.page_breaks or "new_page",
+        "section_labels": print_settings.section_labels or "underlined",
     }
 
 

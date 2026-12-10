@@ -27,6 +27,10 @@ def render_songbook(songs: list[dict]) -> str:
         margin_mm=15,
         chord_weight="bold",
         chord_color="#2c5282",
+        page_numbers=True,
+        table_of_contents=True,
+        page_breaks="new_page",
+        section_labels="underlined",
     )
 
 
@@ -105,13 +109,19 @@ def _songbook_html(
 
     _CapturingHtml.rendered = []
     monkeypatch.setattr(pdf, "_load_weasyprint_html", lambda: _CapturingHtml)
-    song = SongModel.from_chordpro("{title: Song}\n{artist: A}\n[A]Hello [E]world")
+    song = SongModel.from_chordpro(
+        "{title: Song}\n{artist: A}\n{start_of_chorus}\n[A]Hello [E]world\n"
+        "{end_of_chorus}"
+    )
     song = song.model_copy(update={"key": "A"})
     settings = SimpleNamespace(
         double_column=0, transpose=0, font="DejaVu Sans Mono", font_size=10
     )
     pdf.generate_songbook_pdf(
-        [song], settings=settings, per_song=per_song, print_settings=print_settings
+        [song] * len(per_song),
+        settings=settings,
+        per_song=per_song,
+        print_settings=print_settings,
     )
     return _CapturingHtml.rendered[0]
 
@@ -143,6 +153,11 @@ def test_songbook_pdf_without_print_settings_keeps_the_old_layout(monkeypatch):
     # The global font size still applies.
     assert "font-size: 10pt;" in html
     assert "font-weight: bold; color: #2c5282;" in html
+    assert "counter(page)" in html
+    assert '<div class="toc">' in html
+    assert ".song-entry { page-break-before: always; }" in html
+    assert "border-bottom: 1px solid #e0d0b0;" in html
+    assert '<div class="section-label">Chorus</div>' in html
 
 
 def test_songbook_pdf_uses_the_songbook_print_settings(monkeypatch):
@@ -198,3 +213,62 @@ def test_songbook_print_settings_change_the_rendered_page_size(monkeypatch):
 
     assert (mm(default_page.width), mm(default_page.height)) == (210, 297)
     assert (mm(a5_page.width), mm(a5_page.height)) == (210, 148)
+
+
+def test_songbook_pdf_can_drop_page_numbers_and_contents(monkeypatch):
+    settings = SongbookPrintSettings(page_numbers=False, table_of_contents=False)
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert "counter(page)" not in _page_rule(html)
+    assert '<div class="toc">' not in html
+    assert "Contents" not in html
+
+
+def test_songbook_pdf_keeps_songs_together_instead_of_a_page_each(monkeypatch):
+    settings = SongbookPrintSettings(page_breaks="keep_together")
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert ".song-entry { page-break-inside: avoid;" in html
+    assert ".song-entry { page-break-before: always; }" not in html
+
+
+def test_songbook_pdf_plain_section_labels_have_no_underline(monkeypatch):
+    settings = SongbookPrintSettings(section_labels="plain")
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert '<div class="section-label">Chorus</div>' in html
+    assert "border-bottom: 1px solid #e0d0b0;" not in html
+    assert "text-transform: uppercase;" not in html
+
+
+def test_songbook_pdf_can_hide_section_labels(monkeypatch):
+    settings = SongbookPrintSettings(section_labels="hidden")
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert 'class="section-label"' not in html
+    assert "Hello" in html
+
+
+def test_songbook_keep_together_puts_short_songs_on_one_page(monkeypatch):
+    from app.services import pdf
+
+    html_class = pdf._load_weasyprint_html()
+    if html_class is None:
+        pytest.skip("WeasyPrint cannot load on this machine")
+    base = {"table_of_contents": False}
+    one_per_page = _songbook_html(
+        monkeypatch, [{}, {}], print_settings=SongbookPrintSettings(**base)
+    )
+    together = _songbook_html(
+        monkeypatch,
+        [{}, {}],
+        print_settings=SongbookPrintSettings(page_breaks="keep_together", **base),
+    )
+
+    # Cover page, then the songs.
+    assert len(html_class(string=one_per_page).render().pages) == 3
+    assert len(html_class(string=together).render().pages) == 2
