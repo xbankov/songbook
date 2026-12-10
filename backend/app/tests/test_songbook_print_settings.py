@@ -29,6 +29,31 @@ def test_update_songbook_stores_only_the_set_print_settings():
     assert body["font_size"] is None
 
 
+def test_update_songbook_stores_switched_off_page_options():
+    songbook = _songbook()
+
+    response = _put(
+        songbook,
+        {
+            "print_settings": {
+                "page_numbers": False,
+                "table_of_contents": False,
+                "page_breaks": "keep_together",
+                "section_labels": "hidden",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    # False is a choice, not "unset", so it must be stored.
+    assert songbook.print_settings == {
+        "page_numbers": False,
+        "table_of_contents": False,
+        "page_breaks": "keep_together",
+        "section_labels": "hidden",
+    }
+
+
 def test_update_songbook_replaces_the_print_settings():
     songbook = _songbook(print_settings={"paper_size": "A5", "font_size": 12})
 
@@ -69,6 +94,10 @@ def test_update_songbook_without_print_settings_keeps_them():
         {"chord_weight": "heavy"},
         {"chord_color": "red"},
         {"chord_color": "#123456; background: url(x)"},
+        {"page_numbers": "maybe"},
+        {"table_of_contents": [1]},
+        {"page_breaks": "never"},
+        {"section_labels": "boxed"},
         {"unknown": 1},
     ],
 )
