@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import { apiDownload, saveBlob } from '../api/client'
 import { downloadSongTab } from '../api/songs'
+import TrackMixer from '../components/TrackMixer.vue'
 import TransportBar from '../components/TransportBar.vue'
 import { UNREADABLE_SCORE_MESSAGE, useAlphaTab } from '../composables/useAlphaTab'
 import {
@@ -35,13 +36,7 @@ const {
   hasScore,
   playerTimedOut,
   tracks,
-  muteCalls,
-  soloCalls,
-  lastMute,
-  lastSolo,
   setError,
-  toggleMute,
-  toggleSolo,
 } = player
 const storedSource = ref(false)
 const exportVisibleOnly = ref(false)
@@ -223,52 +218,7 @@ onBeforeUnmount(player.destroy)
           original MIDI.
         </p>
         <TransportBar :player="player" />
-        <div
-          v-if="tracks.length > 1"
-          class="track-mixer"
-          role="group"
-          aria-label="Track mixer"
-          :data-mute-calls="muteCalls"
-          :data-solo-calls="soloCalls"
-          :data-mutes="
-            tracks
-              .filter((track) => track.muted)
-              .map((track) => track.index)
-              .join(',')
-          "
-          :data-solos="
-            tracks
-              .filter((track) => track.solo)
-              .map((track) => track.index)
-              .join(',')
-          "
-          :data-last-mute="lastMute ? `${lastMute.index}:${lastMute.muted}` : ''"
-          :data-last-solo="lastSolo ? `${lastSolo.index}:${lastSolo.solo}` : ''"
-        >
-          <div v-for="track in tracks" :key="track.index" class="track-mixer-row">
-            <span class="track-mixer-name">{{ track.name }}</span>
-            <button
-              class="mixer-btn"
-              :class="{ active: track.muted }"
-              type="button"
-              :aria-pressed="track.muted"
-              :aria-label="`Mute ${track.name}`"
-              @click="toggleMute(track)"
-            >
-              Mute
-            </button>
-            <button
-              class="mixer-btn"
-              :class="{ active: track.solo }"
-              type="button"
-              :aria-pressed="track.solo"
-              :aria-label="`Solo ${track.name}`"
-              @click="toggleSolo(track)"
-            >
-              Solo
-            </button>
-          </div>
-        </div>
+        <TrackMixer v-if="tracks.length > 1" :player="player" />
         <div class="score-export" role="group" aria-label="Download">
           <button
             v-if="storedSource"
@@ -425,39 +375,6 @@ onBeforeUnmount(player.destroy)
 }
 .setting-check input {
   accent-color: var(--accent);
-}
-.track-mixer {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-.track-mixer-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8rem;
-}
-.track-mixer-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mixer-btn {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: 4px;
-  padding: 0.15rem 0.45rem;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-.mixer-btn.active {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #1a1a1a;
-  font-weight: 700;
 }
 .btn-secondary {
   border-radius: 4px;
