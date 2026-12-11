@@ -45,6 +45,8 @@ async def test_restore_migrates_and_handles_pre_alembic_dumps(
     assert migrated == [True]
     assert ("DROP TABLE IF EXISTS alembic_version" in commands[0]) is drops_version
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" in commands[0]
+    assert "DROP TABLE IF EXISTS sync_changes, sync_state" in commands[0]
+    assert "DROP SEQUENCE IF EXISTS sync_changes_seq" in commands[0]
     assert commands[0][-2:] == ["-f", str(tmp_path / "old.sql")]
     assert "ON_ERROR_STOP=1" in commands[0]
     assert "--single-transaction" in commands[0]
@@ -79,11 +81,10 @@ async def test_download_returns_a_backup_inside_the_dir(tmp_path, monkeypatch):
     assert response.body == b"dump"
 
 
-async def test_restore_keeps_song_tabs_when_the_dump_contains_them(
-    tmp_path, monkeypatch
-):
+async def test_restore_keeps_tables_the_dump_contains(tmp_path, monkeypatch):
     (tmp_path / "current.sql").write_text(
         "CREATE TABLE public.song_tabs (id uuid);\n"
+        "CREATE TABLE public.sync_changes (seq bigint);\n"
         "CREATE TABLE public.alembic_version (version_num varchar);\n"
     )
     monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
@@ -102,6 +103,7 @@ async def test_restore_keeps_song_tabs_when_the_dump_contains_them(
     await backup_api.restore_backup("current.sql")
 
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" not in commands[0]
+    assert "DROP TABLE IF EXISTS sync_changes, sync_state" not in commands[0]
     assert "DROP TABLE IF EXISTS alembic_version" not in commands[0]
 
 

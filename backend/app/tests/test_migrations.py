@@ -305,3 +305,64 @@ def test_print_settings_migration_keeps_songbooks_and_downgrades(clean_db):
     downgraded = _run(read_songbook)
     assert "print_settings" not in downgraded
     assert (downgraded["name"], downgraded["author"]) == ("Book", "Jane")
+
+
+@needs_postgres
+def test_sync_migration_backfills_the_feed_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0006")
+    ids = {"song_id": uuid4(), "book_id": uuid4()}
+
+    def insert_records(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                "version, created_at, updated_at) VALUES (:song_id, 'Song', "
+                "'Artist', 0, '[G]la', '{}'::jsonb, 1, now(), now())"
+            ),
+            ids,
+        )
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, description, created_at, "
+                "updated_at) VALUES (:book_id, 'Book', '', now(), now())"
+            ),
+            ids,
+        )
+
+    def read_feed(connection):
+        changes = connection.execute(
+            text(
+                "SELECT entity_type, entity_id, seq, deleted FROM sync_changes "
+                "ORDER BY seq"
+            )
+        ).all()
+        epochs = connection.execute(text("SELECT epoch FROM sync_state")).all()
+        return changes, epochs
+
+    def count_records(connection):
+        return connection.execute(
+            text(
+                "SELECT (SELECT count(*) FROM songs), (SELECT count(*) FROM songbooks)"
+            )
+        ).one()
+
+    _run(insert_records)
+    command.upgrade(config, "head")
+
+    changes, epochs = _run(read_feed)
+    # The first pull after the upgrade returns the whole library, songs first.
+    assert [(row.entity_type, row.entity_id) for row in changes] == [
+        ("song", ids["song_id"]),
+        ("songbook", ids["book_id"]),
+    ]
+    assert [row.seq for row in changes] == [1, 2]
+    assert not any(row.deleted for row in changes)
+    assert len(epochs) == 1
+
+    command.downgrade(config, "0006")
+
+    assert {"sync_changes", "sync_state"}.isdisjoint(_run(_tables))
+    assert tuple(_run(count_records)) == (1, 1)
+    # Upgrading again works, so the downgrade also removed the sequence.
+    command.upgrade(config, "head")
