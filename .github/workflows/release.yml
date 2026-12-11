@@ -4,7 +4,7 @@ name: Release
 # release tag this workflow publishes the backend and frontend images to GHCR
 # for amd64 and arm64, then creates a GitHub Release whose notes are grouped
 # by PR label (.github/release.yml). The signed Android APK and its SHA-256
-# checksum (android.yml) are attached to the release.
+# checksum (android.yml) are built first and attached to the release.
 #
 # Images are tagged `vX.Y.Z`, `vX.Y` and `latest`, with the leading "v" so the
 # tag a user sets in SONGBOOK_VERSION is the release tag itself. Pre-releases
@@ -65,9 +65,12 @@ jobs:
             echo "image_prefix=ghcr.io/${OWNER,,}/songbook"
           } >> "$GITHUB_OUTPUT"
 
+  # Images wait for the APK so a failed Android build (for example, missing
+  # signing secrets) publishes nothing: pushed images, and a moved `latest`,
+  # cannot be taken back without a release to go with them.
   images:
     name: Publish ${{ matrix.component }} image
-    needs: prepare
+    needs: [prepare, android]
     runs-on: ubuntu-latest
     # arm64 is built under QEMU emulation, which is several times slower.
     timeout-minutes: 60
