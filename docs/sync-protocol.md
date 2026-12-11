@@ -198,7 +198,6 @@ Table `sync_changes`, one row per record:
 
 ```json
 {
-  "cursor": "opaque",
   "results": [
     {
       "mutation_id": "…",
@@ -218,6 +217,9 @@ One result per mutation, in the same order:
 | ---------- | ---------------------------------------------------------------------------------------- |
 | `applied`  | The change is stored. `seq` is the record's new `seq`                                    |
 | `rejected` | Not stored, and retrying will not help. `error` is `{code, detail}`; the client shows it |
+
+The response has no cursor: a client changes its cursor only from pulls, so
+it cannot skip changes other writers made while it pushed.
 
 The client removes every mutation that has a result from its outbox. After a
 push, it pulls from its stored cursor to get the server's copy of the records
