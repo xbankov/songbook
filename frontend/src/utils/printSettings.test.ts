@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fromPrintSettingsForm, toPrintSettingsForm } from './printSettings'
+import { fromPrintSettingsForm, samePrintSettingsForm, toPrintSettingsForm } from './printSettings'
 
 describe('print settings form', () => {
   it('shows unset values as defaults', () => {
@@ -45,5 +45,14 @@ describe('print settings form', () => {
     const form = toPrintSettingsForm({})
     form[key] = value
     expect(() => fromPrintSettingsForm(form)).toThrow(error)
+  })
+
+  it('compares forms by their values', () => {
+    const saved = toPrintSettingsForm({ margin_mm: 12, paper_size: 'A5' })
+    // A number input gives a number, and text may carry spaces.
+    const edited = { ...saved, margin_mm: 12 as unknown as string, paper_size: ' A5 ' }
+    expect(samePrintSettingsForm(saved, edited)).toBe(true)
+    expect(samePrintSettingsForm(saved, { ...saved, margin_mm: '13' })).toBe(false)
+    expect(samePrintSettingsForm(saved, { ...saved, chord_color: '#ff0000' })).toBe(false)
   })
 })

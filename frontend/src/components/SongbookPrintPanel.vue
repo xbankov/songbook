@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { apiDownload, downloadFile } from '../api/client'
 import {
@@ -8,7 +8,11 @@ import {
   type SongbookPrintSettings,
 } from '../api/songbooks'
 import { useSongbookStore } from '../stores/songbooks'
-import { fromPrintSettingsForm, toPrintSettingsForm } from '../utils/printSettings'
+import {
+  fromPrintSettingsForm,
+  samePrintSettingsForm,
+  toPrintSettingsForm,
+} from '../utils/printSettings'
 
 const props = defineProps<{
   songbookId: string
@@ -21,6 +25,10 @@ const DEFAULT_CHORD_COLOR = '#2c5282'
 
 const store = useSongbookStore()
 const form = ref(toPrintSettingsForm(props.settings))
+// The stored settings. Download and the preview render these, so edits must
+// be saved before they show up in the PDF.
+const savedForm = ref(toPrintSettingsForm(props.settings))
+const unsaved = computed(() => !samePrintSettingsForm(form.value, savedForm.value))
 const presets = ref<SongbookPrintPreset[]>([])
 const presetId = ref('')
 const error = ref('')
@@ -98,6 +106,7 @@ async function save() {
   try {
     const book = await store.updateSongbook(props.songbookId, { print_settings: settings })
     form.value = toPrintSettingsForm(book.print_settings)
+    savedForm.value = toPrintSettingsForm(book.print_settings)
     saved.value = true
   } catch (e: unknown) {
     error.value = message(e, 'Could not save print settings')
@@ -264,8 +273,11 @@ onBeforeUnmount(() => {
         <button type="button" class="btn-primary" :disabled="saving" @click="save">
           {{ saving ? 'Saving...' : 'Save print settings' }}
         </button>
-        <button type="button" class="btn-secondary" @click="downloadPdf">Download PDF</button>
-        <span v-if="saved" class="hint" role="status">Saved</span>
+        <button type="button" class="btn-secondary" :disabled="unsaved" @click="downloadPdf">
+          Download PDF
+        </button>
+        <span v-if="unsaved" class="hint">Unsaved changes: save them to download the PDF.</span>
+        <span v-else-if="saved" class="hint" role="status">Saved</span>
       </div>
     </div>
 
@@ -382,6 +394,10 @@ input[type='color'].field {
   cursor: pointer;
 }
 .btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.btn-secondary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
