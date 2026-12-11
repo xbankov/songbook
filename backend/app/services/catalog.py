@@ -154,7 +154,7 @@ def read_rows(path: Path) -> Iterator[dict[str, Any]]:
                         f"{MAX_UNPACKED_BYTES} bytes."
                     )
                 try:
-                    row = _parse_row(fields)
+                    row = parse_row(fields)
                 except ValueError as e:
                     raise CatalogError(
                         f"Line {reader.line_num} of the catalog file: {e}"
@@ -168,7 +168,8 @@ def read_rows(path: Path) -> Iterator[dict[str, Any]]:
         raise CatalogError(f"The catalog file is not a complete gzip file: {e}") from e
 
 
-def _parse_row(fields: list[str]) -> dict[str, Any]:
+def parse_row(fields: list[str]) -> dict[str, Any]:
+    """One CSV row checked and converted for the table; ValueError if invalid."""
     if len(fields) != len(COLUMNS):
         raise ValueError(f"expected {len(COLUMNS)} fields, found {len(fields)}")
     if any("\x00" in value for value in fields):
