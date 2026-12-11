@@ -133,6 +133,30 @@ test.describe('songbook print settings', () => {
     await expect(panel.getByRole('status')).toHaveCount(0)
   })
 
+  test('asks to save changes before downloading the PDF', async ({ page }) => {
+    await mockPrintApi(page)
+    await openPanel(page)
+    const panel = page.getByRole('region', { name: 'Print settings' })
+    const download = panel.getByRole('button', { name: 'Download PDF' })
+    const hint = panel.getByText('Unsaved changes: save them to download the PDF.')
+    await expect(download).toBeEnabled()
+    await expect(hint).toHaveCount(0)
+
+    await panel.getByLabel('Paper size').selectOption('A5')
+    await expect(download).toBeDisabled()
+    await expect(hint).toBeVisible()
+    // Going back to the stored value is not an unsaved change.
+    await panel.getByLabel('Paper size').selectOption('')
+    await expect(download).toBeEnabled()
+
+    await panel.getByLabel('Margin (mm)').fill('20')
+    await expect(download).toBeDisabled()
+    await panel.getByRole('button', { name: 'Save print settings' }).click()
+    await expect(panel.getByRole('status')).toHaveText('Saved')
+    await expect(download).toBeEnabled()
+    await expect(hint).toHaveCount(0)
+  })
+
   test('keeps the newest preview when an older render finishes last', async ({ page }) => {
     await mockPrintApi(page)
     // Hold the first render back until the render after saving has finished.

@@ -40,6 +40,14 @@ export function toPrintSettingsForm(settings: SongbookPrintSettings): PrintSetti
   return form
 }
 
+/** Whether two forms hold the same settings, ignoring number/string types and spaces. */
+export function samePrintSettingsForm(a: PrintSettingsForm, b: PrintSettingsForm): boolean {
+  // Vue's v-model gives a number for number inputs, despite the type.
+  const value = (form: PrintSettingsForm, key: keyof PrintSettingsForm) =>
+    String(form[key] ?? '').trim()
+  return PRINT_SETTING_KEYS.every((key) => value(a, key) === value(b, key))
+}
+
 /**
  * Settings to store: only the fields the user set, so the rest keep
  * following the defaults. Throws an Error with a message for the user when
