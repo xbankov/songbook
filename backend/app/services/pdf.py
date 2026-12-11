@@ -289,6 +289,7 @@ def _songbook_layout(
         "chord_weight": print_settings.chord_weight or "bold",
         "chord_color": print_settings.chord_color or "#2c5282",
         "page_numbers": print_settings.page_numbers is not False,
+        "cover_page": print_settings.cover_page is not False,
         "table_of_contents": print_settings.table_of_contents is not False,
         "page_breaks": print_settings.page_breaks or "new_page",
         "section_labels": print_settings.section_labels or "underlined",

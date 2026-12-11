@@ -37,6 +37,8 @@ class SongbookPrintSettings(BaseModel):
     chord_weight: Literal["normal", "bold"] | None = None
     chord_color: str | None = Field(None, pattern=r"^#[0-9a-fA-F]{6}$")
     page_numbers: bool | None = None
+    # The first page: title, description and the songbook metadata.
+    cover_page: bool | None = None
     table_of_contents: bool | None = None
     # "keep_together" lets songs share a page but moves a song that would be
     # split onto the next page.

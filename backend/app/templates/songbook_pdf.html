@@ -84,6 +84,7 @@
 </style>
 </head>
 <body>
+  {%- if cover_page %}
   <div class="songbook-cover">
     <h1>{{ songbook_title }}</h1>
     {% if songbook_description %}
@@ -97,6 +98,7 @@
     </div>
     {% endif %}
   </div>
+  {%- endif %}
   {%- if table_of_contents %}
   <div class="toc">
     <h1>Contents</h1>

@@ -28,6 +28,7 @@ def render_songbook(songs: list[dict]) -> str:
         chord_weight="bold",
         chord_color="#2c5282",
         page_numbers=True,
+        cover_page=True,
         table_of_contents=True,
         page_breaks="new_page",
         section_labels="underlined",
@@ -154,6 +155,7 @@ def test_songbook_pdf_without_print_settings_keeps_the_old_layout(monkeypatch):
     assert "font-size: 10pt;" in html
     assert "font-weight: bold; color: #2c5282;" in html
     assert "counter(page)" in html
+    assert '<div class="songbook-cover">' in html
     assert '<div class="toc">' in html
     assert ".song-entry { page-break-before: always; }" in html
     assert "border-bottom: 1px solid #e0d0b0;" in html
@@ -223,6 +225,45 @@ def test_songbook_pdf_can_drop_page_numbers_and_contents(monkeypatch):
     assert "counter(page)" not in _page_rule(html)
     assert '<div class="toc">' not in html
     assert "Contents" not in html
+
+
+def test_songbook_pdf_can_leave_out_the_cover_page(monkeypatch):
+    settings = SongbookPrintSettings(cover_page=False)
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert '<div class="songbook-cover">' not in html
+    assert '<div class="toc">' in html
+    assert "Hello" in html
+
+
+def test_songbook_pdf_shows_the_cover_page_when_enabled(monkeypatch):
+    settings = SongbookPrintSettings(cover_page=True)
+
+    html = _songbook_html(monkeypatch, [{}], print_settings=settings)
+
+    assert '<div class="songbook-cover">' in html
+    assert "<h1>Songbook</h1>" in html
+
+
+def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
+    from app.services import pdf
+
+    html_class = pdf._load_weasyprint_html()
+    if html_class is None:
+        pytest.skip("WeasyPrint cannot load on this machine")
+    base = {"table_of_contents": False}
+    with_cover = _songbook_html(
+        monkeypatch, [{}], print_settings=SongbookPrintSettings(**base)
+    )
+    without_cover = _songbook_html(
+        monkeypatch,
+        [{}],
+        print_settings=SongbookPrintSettings(cover_page=False, **base),
+    )
+
+    assert len(html_class(string=with_cover).render().pages) == 2
+    assert len(html_class(string=without_cover).render().pages) == 1
 
 
 def test_songbook_pdf_keeps_songs_together_instead_of_a_page_each(monkeypatch):
