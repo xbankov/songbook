@@ -153,7 +153,9 @@ onBeforeUnmount(() => {
         <button type="button" class="btn-secondary" @click="resetToDefaults">Use defaults</button>
       </div>
 
-      <p class="hint">Settings left on "Default" follow the global settings.</p>
+      <p class="hint">
+        Settings left on "Default" follow the global settings or the built-in layout.
+      </p>
 
       <div class="grid">
         <label>
