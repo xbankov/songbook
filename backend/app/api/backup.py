@@ -135,6 +135,16 @@ async def restore_backup(filename: str):
             # A pre-tab dump drops `songs`, which the current `song_tabs` FK
             # depends on. Drop it first; the migration recreates it empty.
             command += ["-c", "DROP TABLE IF EXISTS song_tabs CASCADE"]
+        if not _dump_has_table(filepath, "sync_changes"):
+            # A dump from before sync leaves the current feed in place, and
+            # the migration below could not create it again. Drop it; the
+            # migration recreates it with a row for every restored record.
+            command += [
+                "-c",
+                "DROP TABLE IF EXISTS sync_changes, sync_state",
+                "-c",
+                "DROP SEQUENCE IF EXISTS sync_changes_seq",
+            ]
         if not _dump_has_alembic_version(filepath):
             # A pre-Alembic dump does not replace alembic_version; drop it so
             # the migration below re-adopts the restored schema (#69).
