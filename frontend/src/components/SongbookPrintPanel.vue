@@ -142,8 +142,8 @@ onBeforeUnmount(() => {
     <div class="print-form">
       <div class="preset-row">
         <label>
-          Start from
-          <select v-model="presetId" class="field" aria-label="Preset" @change="applyPreset">
+          Preset
+          <select v-model="presetId" class="field" @change="applyPreset">
             <option value="" disabled>Choose a preset...</option>
             <option v-for="preset in presets" :key="preset.id" :value="preset.id">
               {{ preset.name }}
