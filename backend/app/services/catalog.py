@@ -1,0 +1,295 @@
+"""Song metadata catalog: an open list of songs with their listening links.
+
+The catalog is an export of Wikidata (CC0) songs that have a Spotify track
+or YouTube video ID. Maintainers publish each export as a release file, and
+this module pins its URL, size and SHA-256. Every instance downloads the
+pinned file on request and replaces its catalog with it; the file is never
+part of the repository or the images.
+
+The file is a gzip-compressed UTF-8 CSV whose header is exactly `COLUMNS`:
+
+- ``wikidata_id``: the Wikidata item, for example ``Q123``; required, unique.
+- ``title``: required. ``artist``: performers joined by ``"; "``.
+- ``release_year``: a year from 1 to 2100.
+- ``genres``: genre names joined by ``"|"``.
+- ``spotify_track_id``, ``youtube_video_id``, ``isrc``,
+  ``musicbrainz_recording_id``: identifiers in their usual formats.
+- ``popularity``: the number of Wikipedia articles about the song.
+
+Empty fields mean unknown. A file that breaks any of these rules is refused
+as a whole, so a broken export never replaces a working catalog.
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import logging
+import re
+import uuid
+import zlib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import requests
+from app.config import settings
+from app.models.catalog import CatalogSong
+from app.services.downloads import DownloadError, download_cached
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import delete, insert, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
+
+# Next to the uploaded audio, so a download survives a restart and resumes.
+CACHE_DIR = Path(settings.upload_dir) / "catalog"
+# The catalog may use at most 1 GB: the download, and the CSV inside it,
+# which is about the size the rows take in the database.
+MAX_DATASET_BYTES = 1024**3
+MAX_UNPACKED_BYTES = 1024**3
+INSERT_BATCH = 1000
+# Any fixed number works; it only has to differ from other advisory locks.
+IMPORT_LOCK_KEY = 345_001
+
+COLUMNS = (
+    "wikidata_id",
+    "title",
+    "artist",
+    "release_year",
+    "genres",
+    "spotify_track_id",
+    "youtube_video_id",
+    "isrc",
+    "musicbrainz_recording_id",
+    "popularity",
+)
+MAX_TEXT = 500
+MAX_GENRE = 100
+MAX_GENRES = 20
+MAX_POPULARITY = 2**31 - 1
+WIKIDATA_ID = re.compile(r"Q[1-9][0-9]{0,14}")
+SPOTIFY_TRACK_ID = re.compile(r"[0-9A-Za-z]{22}")
+YOUTUBE_VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
+ISRC = re.compile(r"[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
+
+
+class CatalogError(Exception):
+    """The catalog cannot be downloaded or imported; shown to the user."""
+
+
+class CatalogDataset(BaseModel):
+    """One published catalog export, pinned by its size and checksum."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # Part of the cached file name, so a new release is downloaded again.
+    version: str = Field(pattern=r"^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$")
+    url: str = Field(max_length=2048)
+    size_bytes: int = Field(gt=0, le=MAX_DATASET_BYTES)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @field_validator("url")
+    @classmethod
+    def _https_url(cls, value: str) -> str:
+        if not value.startswith("https://") or any(char.isspace() for char in value):
+            raise ValueError("must be an https URL without spaces")
+        return value
+
+
+# The export this version of Songbook imports. None until the maintainers
+# publish the first one; a refresh is a new release pinned here.
+PINNED_DATASET: CatalogDataset | None = None
+
+
+def pinned_dataset() -> CatalogDataset:
+    if PINNED_DATASET is None:
+        raise CatalogError(
+            "This version of Songbook has no song catalog pinned yet, so "
+            "there is nothing to import; a later release will add one."
+        )
+    return PINNED_DATASET
+
+
+def download_dataset(
+    dataset: CatalogDataset,
+    cache_dir: Path | None = None,
+    session: requests.Session | None = None,
+) -> Path:
+    """The dataset's file, downloaded once into `cache_dir`."""
+    target = (cache_dir or CACHE_DIR) / f"catalog-{dataset.version}.csv.gz"
+    try:
+        return download_cached(
+            dataset.url,
+            target,
+            label=f"song catalog {dataset.version}",
+            max_bytes=dataset.size_bytes,
+            sha256=dataset.sha256,
+            session=session,
+        )
+    except DownloadError as e:
+        raise CatalogError(str(e)) from e
+
+
+def read_rows(path: Path) -> Iterator[dict[str, Any]]:
+    """Every row of the catalog file, checked and converted for the table.
+
+    Raises `CatalogError` naming the line of the first problem.
+    """
+    try:
+        with gzip.open(path, "rb") as raw:
+            lines = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+            reader = csv.reader(lines, strict=True)
+            header = next(reader, None)
+            if header is None or tuple(header) != COLUMNS:
+                raise CatalogError(
+                    "The catalog file does not start with the expected header "
+                    f"({','.join(COLUMNS)})."
+                )
+            for fields in reader:
+                if raw.tell() > MAX_UNPACKED_BYTES:
+                    raise CatalogError(
+                        f"The catalog file unpacks to more than "
+                        f"{MAX_UNPACKED_BYTES} bytes."
+                    )
+                try:
+                    row = _parse_row(fields)
+                except ValueError as e:
+                    raise CatalogError(
+                        f"Line {reader.line_num} of the catalog file: {e}"
+                    ) from e
+                yield row
+    except csv.Error as e:
+        raise CatalogError(f"The catalog file is not valid CSV: {e}") from e
+    except UnicodeDecodeError as e:
+        raise CatalogError(f"The catalog file is not valid UTF-8: {e}") from e
+    except (OSError, EOFError, zlib.error) as e:
+        raise CatalogError(f"The catalog file is not a complete gzip file: {e}") from e
+
+
+def _parse_row(fields: list[str]) -> dict[str, Any]:
+    if len(fields) != len(COLUMNS):
+        raise ValueError(f"expected {len(COLUMNS)} fields, found {len(fields)}")
+    if any("\x00" in value for value in fields):
+        raise ValueError("a field contains a NUL character")
+    values = dict(zip(COLUMNS, (value.strip() for value in fields)))
+    title = _text(values, "title")
+    if title is None:
+        raise ValueError("title is empty")
+    return {
+        "wikidata_id": _identifier(values, "wikidata_id", WIKIDATA_ID, required=True),
+        "title": title,
+        "artist": _text(values, "artist"),
+        "release_year": _number(values, "release_year", 1, 2100),
+        "genres": _genres(values["genres"]),
+        "spotify_track_id": _identifier(values, "spotify_track_id", SPOTIFY_TRACK_ID),
+        "youtube_video_id": _identifier(values, "youtube_video_id", YOUTUBE_VIDEO_ID),
+        "isrc": _isrc(values["isrc"]),
+        "musicbrainz_recording_id": _uuid(values["musicbrainz_recording_id"]),
+        "popularity": _number(values, "popularity", 0, MAX_POPULARITY),
+    }
+
+
+def _text(values: dict[str, str], column: str) -> str | None:
+    value = values[column]
+    if len(value) > MAX_TEXT:
+        raise ValueError(f"{column} is longer than {MAX_TEXT} characters")
+    return value or None
+
+
+def _identifier(
+    values: dict[str, str],
+    column: str,
+    pattern: re.Pattern[str],
+    required: bool = False,
+) -> str | None:
+    value = values[column]
+    if not value:
+        if required:
+            raise ValueError(f"{column} is empty")
+        return None
+    if not pattern.fullmatch(value):
+        raise ValueError(f"{column} {value[:40]!r} is not valid")
+    return value
+
+
+def _number(
+    values: dict[str, str], column: str, minimum: int, maximum: int
+) -> int | None:
+    value = values[column]
+    if not value:
+        return None
+    if not value.isascii() or not value.isdigit():
+        raise ValueError(f"{column} {value[:40]!r} is not a whole number")
+    number = int(value)
+    if not minimum <= number <= maximum:
+        raise ValueError(f"{column} {number} is not between {minimum} and {maximum}")
+    return number
+
+
+def _genres(value: str) -> list[str]:
+    genres = list(dict.fromkeys(g.strip() for g in value.split("|") if g.strip()))
+    if len(genres) > MAX_GENRES:
+        raise ValueError(f"more than {MAX_GENRES} genres")
+    for genre in genres:
+        if len(genre) > MAX_GENRE:
+            raise ValueError(f"a genre is longer than {MAX_GENRE} characters")
+    return genres
+
+
+def _isrc(value: str) -> str | None:
+    # ISRCs are often written with hyphens (CZ-ABC-26-00001).
+    code = value.replace("-", "").upper()
+    if not code:
+        return None
+    if not ISRC.fullmatch(code):
+        raise ValueError(f"isrc {value[:40]!r} is not valid")
+    return code
+
+
+def _uuid(value: str) -> uuid.UUID | None:
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise ValueError(
+            f"musicbrainz_recording_id {value[:40]!r} is not valid"
+        ) from None
+
+
+async def import_catalog(db: AsyncSession, path: Path) -> int:
+    """Replace the whole catalog with the songs in `path`; returns the count.
+
+    Runs in the caller's transaction: when the file turns out to be broken
+    halfway, rolling back keeps the previous catalog. Readers keep seeing
+    the previous rows until the transaction commits.
+    """
+    locked = await db.scalar(
+        text("SELECT pg_try_advisory_xact_lock(:key)"),
+        {"key": IMPORT_LOCK_KEY},
+    )
+    if not locked:
+        raise CatalogError("Another catalog import is running; wait for it to finish.")
+    await db.execute(delete(CatalogSong))
+    seen: set[str] = set()
+    batch: list[dict[str, Any]] = []
+    # Reading the file blocks the event loop between batches; the import
+    # runs only from the command line, where nothing else is waiting.
+    for row in read_rows(path):
+        if row["wikidata_id"] in seen:
+            raise CatalogError(
+                f"The catalog file lists {row['wikidata_id']} more than once."
+            )
+        seen.add(row["wikidata_id"])
+        batch.append(row)
+        if len(batch) == INSERT_BATCH:
+            await db.execute(insert(CatalogSong), batch)
+            batch = []
+    if batch:
+        await db.execute(insert(CatalogSong), batch)
+    if not seen:
+        raise CatalogError("The catalog file contains no songs.")
+    logger.info("Imported %d catalog songs from %s", len(seen), path)
+    return len(seen)
