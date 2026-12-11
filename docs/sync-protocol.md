@@ -215,7 +215,7 @@ One result per mutation, in the same order:
 
 | `status`   | Meaning                                                                                  |
 | ---------- | ---------------------------------------------------------------------------------------- |
-| `applied`  | The change is stored. `seq` is the record's new `seq`                                    |
+| `applied`  | The change is stored. `seq` is the record's current `seq`, or null if no record exists   |
 | `rejected` | Not stored, and retrying will not help. `error` is `{code, detail}`; the client shows it |
 
 The response has no cursor: a client changes its cursor only from pulls, so
