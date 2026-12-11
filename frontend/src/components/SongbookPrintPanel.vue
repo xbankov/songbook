@@ -30,6 +30,10 @@ const previewUrl = ref('')
 const previewLoading = ref(false)
 const previewError = ref('')
 
+// Counts preview renders, so a slow render that finishes after a newer one,
+// or after the panel closes, is dropped instead of shown or leaked.
+let previewRequest = 0
+
 const pdfPath = () => `/api/export/songbook/${props.songbookId}/pdf`
 
 function message(e: unknown, fallback: string): string {
@@ -51,16 +55,19 @@ function setPreview(url: string) {
 
 /** Render the stored settings, so the preview matches what Download gives. */
 async function refreshPreview() {
+  const request = ++previewRequest
+  const isLatest = () => request === previewRequest
   previewLoading.value = true
   previewError.value = ''
   try {
     const blob = await apiDownload(pdfPath())
-    setPreview(URL.createObjectURL(blob))
+    if (isLatest()) setPreview(URL.createObjectURL(blob))
   } catch (e: unknown) {
+    if (!isLatest()) return
     setPreview('')
     previewError.value = message(e, 'Could not render the preview')
   } finally {
-    previewLoading.value = false
+    if (isLatest()) previewLoading.value = false
   }
 }
 
@@ -115,7 +122,10 @@ onMounted(() => {
   refreshPreview()
 })
 
-onBeforeUnmount(() => setPreview(''))
+onBeforeUnmount(() => {
+  previewRequest += 1
+  setPreview('')
+})
 </script>
 
 <template>
