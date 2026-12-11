@@ -133,6 +133,37 @@ test.describe('songbook print settings', () => {
     await expect(panel.getByRole('status')).toHaveCount(0)
   })
 
+  test('keeps the newest preview when an older render finishes last', async ({ page }) => {
+    await mockPrintApi(page)
+    // Hold the first render back until the render after saving has finished.
+    let releaseFirst = () => {}
+    const firstReleased = new Promise<void>((resolve) => (releaseFirst = resolve))
+    let renders = 0
+    await page.route(`**${pdfPath}`, async (route) => {
+      renders += 1
+      const body = renders === 1 ? '%PDF-1.4\n% old\n' : '%PDF-1.4\n% new\n'
+      if (renders === 1) await firstReleased
+      return route.fulfill({ contentType: 'application/pdf', body })
+    })
+    await openPanel(page)
+    const panel = page.getByRole('region', { name: 'Print settings' })
+    await panel.getByLabel('Paper size').selectOption('A5')
+    await panel.getByRole('button', { name: 'Save print settings' }).click()
+    const preview = page.getByTitle('Songbook PDF preview')
+    await expect(preview).toBeVisible()
+    const newest = await preview.getAttribute('src')
+
+    const oldResponse = page.waitForResponse((res) => res.url().endsWith(pdfPath))
+    releaseFirst()
+    await oldResponse
+    await expect(panel.getByText('Rendering...')).toHaveCount(0)
+    await expect(preview).toHaveAttribute('src', newest ?? '')
+    const shown = await preview.evaluate((frame: HTMLIFrameElement) =>
+      fetch(frame.src).then((res) => res.text()),
+    )
+    expect(shown).toContain('% new')
+  })
+
   test('reports a preview that cannot be rendered', async ({ page }) => {
     await mockPrintApi(page)
     await page.route(`**${pdfPath}`, (route) =>
