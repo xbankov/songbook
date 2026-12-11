@@ -101,9 +101,17 @@ Table `sync_changes`, one row per record:
 
 - The cursor is an opaque string. Clients store it and send it back unchanged.
 - It encodes the library epoch and the last `seq` the client has seen.
-- The epoch is a UUID stored on the server. It changes when a backup is
-  restored, because a restore can move the library back in time, behind
-  every client's cursor.
+- The epoch is a UUID in a one-row `sync_state` table. It must change after
+  every restore, because a restore moves the library and the `seq` sequence
+  back in time, behind every client's cursor. Without a new epoch, those
+  clients would silently miss the changes that reuse the old `seq` values.
+- The restored dump brings back its own old epoch, so every restore path
+  writes a new one after the dump is loaded, through one shared function
+  that also has a command-line entry point:
+  - `POST /api/backup/restore`, right after it brings the schema up to date;
+  - the deploy script's rollback, after it restores the pre-deploy dump;
+  - a manual restore: the code that adds the epoch also adds the command to
+    the restore steps in `docs/deployment.md`.
 - A cursor from another epoch, or one the server cannot read, answers
   `410 Gone` with `{"detail": "...", "code": "cursor_reset"}`. The client
   then drops its cursor, pulls from the start and pushes its outbox again.
@@ -271,4 +279,6 @@ a machine-readable `code`.
 - Idempotency: replaying a mutation returns the stored result and changes
   nothing.
 - Cursor reset: a cursor from an old epoch answers `410`.
+- Restore: after `POST /api/backup/restore`, the epoch is new and a cursor
+  from before the restore answers `410`.
 - REST changes from the web app show up in the feed.
