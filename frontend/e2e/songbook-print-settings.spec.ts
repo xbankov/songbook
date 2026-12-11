@@ -54,6 +54,7 @@ test.describe('songbook print settings', () => {
     await expect(panel.getByLabel('Font size (pt)')).toHaveValue('10')
     await panel.getByLabel('Font size (pt)').fill('14')
     await panel.getByLabel('Page numbers').selectOption('false')
+    await panel.getByLabel('Cover page').selectOption('false')
 
     const put = page.waitForRequest(
       (req) => req.url().endsWith(`/api/songbooks/${songbook.id}`) && req.method() === 'PUT',
@@ -65,6 +66,7 @@ test.describe('songbook print settings', () => {
         font_size: 14,
         page_breaks: 'new_page',
         page_numbers: false,
+        cover_page: false,
       },
     })
     await expect(panel.getByRole('status')).toHaveText('Saved')

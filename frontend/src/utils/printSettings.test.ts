@@ -18,6 +18,7 @@ describe('print settings form', () => {
       chord_weight: 'normal',
       chord_color: '#000000',
       page_numbers: false,
+      cover_page: false,
       table_of_contents: true,
       page_breaks: 'keep_together',
       section_labels: 'hidden',
@@ -25,6 +26,7 @@ describe('print settings form', () => {
     } as const
     const form = toPrintSettingsForm(settings)
     expect(form.page_numbers).toBe('false')
+    expect(form.cover_page).toBe('false')
     expect(form.margin_mm).toBe('12')
     expect(fromPrintSettingsForm(form)).toEqual(settings)
   })

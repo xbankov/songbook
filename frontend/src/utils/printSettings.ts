@@ -14,6 +14,7 @@ export const PRINT_SETTING_KEYS = [
   'chord_weight',
   'chord_color',
   'page_numbers',
+  'cover_page',
   'table_of_contents',
   'page_breaks',
   'section_labels',
@@ -29,7 +30,7 @@ const NUMBER_FIELDS: Partial<
   font_size: { label: 'Font size', min: 6, max: 24 },
   default_columns: { label: 'Columns', min: 1, max: 2 },
 }
-const BOOLEAN_KEYS = new Set(['page_numbers', 'table_of_contents'])
+const BOOLEAN_KEYS = new Set(['page_numbers', 'cover_page', 'table_of_contents'])
 
 export function toPrintSettingsForm(settings: SongbookPrintSettings): PrintSettingsForm {
   const form = {} as PrintSettingsForm
