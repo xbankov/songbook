@@ -20,6 +20,10 @@ frontend/public/soundfont/
 frontend/e2e/fixtures/
 backend/app/tests/fixtures/
 
+# Native Android project from `cap add android`, and the web app copied
+# into it by `cap sync`
+frontend/android/
+
 # Jinja templates for the PDFs
 backend/app/templates/
 
