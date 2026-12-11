@@ -245,10 +245,13 @@ plays with the bundled Sonivox soundfont.
 **SQLite**, and a delta sync protocol. The repo already has a PWA plugin;
 Capacitor is added with the Android project.
 
-**Single-user assumption:** v1 sync must use a scoped, revocable per-device API
-key. Implement a minimal single-user key list (create/list/revoke, hashed at
-rest) with the mobile work; #75 later scopes keys per user. Do not add `owner_id`
-or roles just for mobile, and do not use a shared or non-revocable token.
+**Sync protocol:** [`docs/sync-protocol.md`](sync-protocol.md) is the v1
+contract (#71).
+
+**Single-user assumption:** sync starts on the existing login. Scoped, revocable
+per-device API keys (hashed at rest) come with #75 and replace it for the mobile
+app. Do not add `owner_id` or roles just for mobile, and do not use a shared or
+non-revocable token.
 
 **Exit criteria:** airplane-mode read of downloaded songs; offline edits sync
 once; deletions propagate; a revoked device stops syncing; storage use is visible.
@@ -315,8 +318,8 @@ Do these before tagging 1.0.0:
 
 - **Client:** Capacitor wrapper around the existing Vue app + PWA fallback.
 - **Local data:** SQLite (songs, songbooks, tags, settings, sync metadata).
-- **Auth:** v1 (single-user) uses a scoped, revocable per-device API key, stored
-  hashed. The key list is single-user now; #75 scopes keys per user later.
+- **Auth:** sync starts on the existing login; scoped, revocable per-device API
+  keys, stored hashed, come with #75.
 - **Sync:** server-authoritative, delta-based, idempotent.
 - **Offline packs:** explicit download of a songbook or the whole library;
   attachments/audio are optional and size-aware.
@@ -324,15 +327,19 @@ Do these before tagging 1.0.0:
 > Mobile v1 assumes **one user**. Do not add `owner_id`, roles, or ownership
 > scoping just for sync; that belongs to Phase 6.
 
-### Sync model (v1 proposal)
+### Sync model (v1)
 
-- Every syncable row has `updated_at`; deletes are soft deletes/tombstones.
-- Server exposes a cursor-based change feed.
-- The client stores a cursor plus an **outbox** of local mutations.
-- Push includes the client’s base version; the server returns a conflict if stale.
-- Conflict policy v1: last-write-wins per record, with a visible warning; no silent
-  data loss. Section-level merge can come later.
-- Retries are idempotent via client-generated ids.
+The full contract is [`docs/sync-protocol.md`](sync-protocol.md).
+
+- A `sync_changes` table gives every change a server sequence id; clients pull
+  from a cursor on it.
+- Deletes are soft deletes (`deleted_at` on songs and songbooks).
+- Clients may create, edit and delete offline; they keep a cursor plus an
+  **outbox** of local mutations.
+- Push includes the client’s base `seq`. A stale push still wins (last write
+  wins per record) and returns the overwritten server copy, so the app shows a
+  warning; no silent data loss. Section-level merge can come later.
+- Retries are idempotent via client-generated mutation ids.
 
 ### What “pre-downloaded everything” means
 
@@ -451,8 +458,9 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
    invite-only.
 3. **Login identifier (later).** Email vs username. Recommendation: email +
    optional display name.
-4. **Sync conflicts.** Last-write-wins vs manual resolution. Recommendation: LWW
-   per record for v1, with a warning.
+4. **Sync conflicts (resolved).** Last write wins per record for v1, with a
+   visible warning that carries the overwritten copy (#71,
+   [`docs/sync-protocol.md`](sync-protocol.md)).
 5. **Attachments (tabs resolved).** Guitar Pro tabs are stored as `bytea` in
    Postgres so database backups include them; audio remains in the upload
    directory. Generic attachment types and storage are still open (#43).
@@ -526,6 +534,7 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-04 | Sourcery is disabled. Claude reviews every PR (`/review-pr`, `Claude review` status); the review gate is CI green plus a passing Claude review of the latest commit. Dependabot minor/patch PRs auto-merge on `CI passed` alone                                                                                                        | @xbankov                                               |
 | 2026-12-04 | Work order lives in GitHub tracking issues ("… work order", ordered checklist, sub-issues, blocked-by), not in this file. An unattended agent loop (#241) implements them, opens PRs, addresses CI/review/comments on its own PRs, and never merges                                                                                    | @xbankov                                               |
 | 2026-12-05 | #229: release images (backend and frontend, amd64 and arm64) go to GHCR on `v*` tags, tagged `vX.Y.Z`, `vX.Y`, `latest`; the existing Docker Hub push of the backend on every `main` commit stays unchanged                                                                                                                            | agent (the issue left the Docker Hub choice to the PR) |
+| 2026-12-11 | #71: sync v1 uses a `sync_changes` sequence cursor, soft deletes, offline create/edit/delete, last write wins with a warning, and the existing login until #75                                                                                                                                                                         | @xbankov                                               |
 
 ---
 
@@ -586,3 +595,4 @@ format) and [`agent-loop.md`](agent-loop.md) (the unattended runner).
 | 2026-12-04 | #277: `backend/crawler.py` bulk import retired (imports stay user-initiated)                                                                                                                                                                                                                                                        |
 | 2026-12-04 | #277: unused Capacitor scaffold removed; the Android project adds Capacitor back with a real `android/` project                                                                                                                                                                                                                     |
 | 2026-12-04 | #216 docs: README quick start, features and current dev setup (no MongoDB/Cloud Run); §2 duplicate rows removed and the open backup breakage noted (#208)                                                                                                                                                                           |
+| 2026-12-11 | #71: sync protocol v1 written in `docs/sync-protocol.md`; §5 sync model and §8.4 updated to the decisions                                                                                                                                                                                                                           |
