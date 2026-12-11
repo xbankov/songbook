@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { asNativeApp, mockApi, mockNoRelease } from './fixtures'
+
+const server = 'https://songbook.example.test'
+const latestRelease = 'https://api.github.com/repos/xbankov/songbook/releases/latest'
+const download = 'https://github.com/xbankov/songbook/releases/download/v2.1.0'
+const apkUrl = `${download}/songbook-v2.1.0.apk`
+
+const release = {
+  tag_name: 'v2.1.0',
+  html_url: 'https://github.com/xbankov/songbook/releases/tag/v2.1.0',
+  assets: [
+    { name: 'songbook-v2.1.0.apk', size: 12_582_912, browser_download_url: apkUrl },
+    {
+      name: 'songbook-v2.1.0.apk.sha256',
+      size: 85,
+      browser_download_url: `${apkUrl}.sha256`,
+    },
+  ],
+}
+
+/** Serve `release` as GitHub's latest release and count the requests. */
+async function mockLatestRelease(page: Page): Promise<string[]> {
+  const requests: string[] = []
+  await page.route(latestRelease, (route) => {
+    requests.push(route.request().url())
+    return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: release })
+  })
+  return requests
+}
+
+test.describe('Update banner in the Android app', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockApi(page)
+  })
+
+  test('offers a newer release once per launch and can be dismissed', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.0.0' })
+    const requests = await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    const banner = page.locator('.update-banner')
+    await expect(banner).toContainText('Version 2.1.0 is available.')
+    await expect(banner.getByRole('link', { name: 'Download (12.0 MB)' })).toHaveAttribute(
+      'href',
+      apkUrl,
+    )
+
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await expect(page).toHaveURL(/\/settings$/)
+    await expect(banner).toBeVisible()
+
+    await banner.getByRole('button', { name: 'Later' }).click()
+    await expect(banner).toHaveCount(0)
+    expect(requests).toHaveLength(1)
+
+    // A new launch soon after reuses GitHub's last answer.
+    await page.reload()
+    await expect(banner).toContainText('Version 2.1.0 is available.')
+    expect(requests).toHaveLength(1)
+  })
+
+  test('shows nothing when the installed version is current', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.1.0' })
+    const requests = await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    await expect.poll(() => requests.length).toBe(1)
+    await expect(page.locator('.song-card').first()).toBeVisible()
+    await expect(page.locator('.update-banner')).toHaveCount(0)
+  })
+
+  test('skips silently when GitHub has no release or cannot be reached', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.0.0' })
+    await mockNoRelease(page)
+
+    await page.goto('/songs')
+    await expect(page.locator('.song-card').first()).toBeVisible()
+    await expect(page.locator('.update-banner')).toHaveCount(0)
+    await expect(page.locator('.notice.error')).toHaveCount(0)
+
+    await page.unroute('https://api.github.com/**')
+    await page.route(latestRelease, (route) => route.abort('internetdisconnected'))
+    await page.evaluate(() => localStorage.removeItem('update_check'))
+    await page.reload()
+    await expect(page.locator('.song-card').first()).toBeVisible()
+    await expect(page.locator('.update-banner')).toHaveCount(0)
+    await expect(page.locator('.notice.error')).toHaveCount(0)
+  })
+
+  test('does not check for updates in the web app', async ({ page }) => {
+    const requests = await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    await expect(page.locator('.song-card').first()).toBeVisible()
+    await expect(page.locator('.update-banner')).toHaveCount(0)
+    expect(requests).toHaveLength(0)
+  })
+})

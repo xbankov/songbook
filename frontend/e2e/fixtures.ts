@@ -276,3 +276,43 @@ export async function mockApi(
     })
   })
 }
+
+/**
+ * Make the page look like the Capacitor app. Capacitor treats the page as
+ * Android when its native bridge is present, and calls native plugins through
+ * `nativePromise`. The Updater plugin reports `versionName`.
+ */
+export async function asNativeApp(
+  page: Page,
+  { serverUrl, versionName = '1.0.0' }: { serverUrl?: string; versionName?: string } = {},
+) {
+  await page.addInitScript(
+    ({ url, name }) => {
+      const win = window as unknown as Record<string, unknown>
+      win.androidBridge = { postMessage: () => {} }
+      win.Capacitor = {
+        isNativePlatform: () => true,
+        PluginHeaders: [{ name: 'Updater', methods: [{ name: 'getVersion', rtype: 'promise' }] }],
+        nativePromise: async (plugin: string, method: string) => {
+          if (plugin === 'Updater' && method === 'getVersion') {
+            return { versionName: name, versionCode: 1 }
+          }
+          throw new Error(`${plugin}.${method} is not faked`)
+        },
+      }
+      if (url && !localStorage.getItem('server_url')) localStorage.setItem('server_url', url)
+    },
+    { url: serverUrl, name: versionName },
+  )
+}
+
+/** Answer the app's update check as GitHub does when no release exists yet. */
+export async function mockNoRelease(page: Page) {
+  await page.route('https://api.github.com/**', (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      json: { message: 'Not Found' },
+    }),
+  )
+}
