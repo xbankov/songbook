@@ -278,32 +278,111 @@ export async function mockApi(
 }
 
 /**
+ * How the faked Updater plugin answers `installRelease`: `confirm` reports
+ * download progress and then waits, as the app does while Android's install
+ * dialog is open; the others reject with the plugin's error codes.
+ */
+export type FakeInstall = 'confirm' | 'checksumMismatch' | 'notAllowed'
+
+/** Calls the faked Updater plugin received, read with `updaterCalls`. */
+export interface UpdaterCalls {
+  installRelease: { url: string; checksumUrl: string }[]
+  openInstallSettings: number
+}
+
+/**
  * Make the page look like the Capacitor app. Capacitor treats the page as
  * Android when its native bridge is present, and calls native plugins through
- * `nativePromise`. The Updater plugin reports `versionName`.
+ * `nativePromise` and `nativeCallback`. The Updater plugin reports
+ * `versionName` and answers installs as `install` says.
  */
 export async function asNativeApp(
   page: Page,
-  { serverUrl, versionName = '1.0.0' }: { serverUrl?: string; versionName?: string } = {},
+  {
+    serverUrl,
+    versionName = '1.0.0',
+    install = 'confirm',
+  }: { serverUrl?: string; versionName?: string; install?: FakeInstall } = {},
 ) {
   await page.addInitScript(
-    ({ url, name }) => {
+    ({ url, name, installMode }) => {
       const win = window as unknown as Record<string, unknown>
+      const calls: UpdaterCalls = { installRelease: [], openInstallSettings: 0 }
+      const listeners: ((event: unknown) => void)[] = []
+      const emit = (event: unknown) => listeners.forEach((listener) => listener(event))
+      const pluginError = (message: string, code: string) =>
+        Object.assign(new Error(message), { code })
+      win.__updaterCalls = calls
       win.androidBridge = { postMessage: () => {} }
       win.Capacitor = {
         isNativePlatform: () => true,
-        PluginHeaders: [{ name: 'Updater', methods: [{ name: 'getVersion', rtype: 'promise' }] }],
-        nativePromise: async (plugin: string, method: string) => {
-          if (plugin === 'Updater' && method === 'getVersion') {
-            return { versionName: name, versionCode: 1 }
+        PluginHeaders: [
+          {
+            name: 'Updater',
+            methods: [
+              { name: 'getVersion', rtype: 'promise' },
+              { name: 'installRelease', rtype: 'promise' },
+              { name: 'openInstallSettings', rtype: 'promise' },
+              { name: 'addListener', rtype: 'callback' },
+              { name: 'removeListener', rtype: 'promise' },
+            ],
+          },
+        ],
+        nativeCallback: (
+          plugin: string,
+          method: string,
+          _options: unknown,
+          callback: (event: unknown) => void,
+        ) => {
+          if (plugin === 'Updater' && method === 'addListener') {
+            listeners.push(callback)
+            return `listener-${listeners.length}`
           }
           throw new Error(`${plugin}.${method} is not faked`)
+        },
+        nativePromise: async (plugin: string, method: string, options: unknown) => {
+          if (plugin !== 'Updater') throw new Error(`${plugin}.${method} is not faked`)
+          switch (method) {
+            case 'getVersion':
+              return { versionName: name, versionCode: 1 }
+            case 'removeListener':
+              return undefined
+            case 'openInstallSettings':
+              calls.openInstallSettings += 1
+              return undefined
+            case 'installRelease':
+              calls.installRelease.push(options as UpdaterCalls['installRelease'][number])
+              if (installMode === 'notAllowed') {
+                throw pluginError(
+                  'Android does not allow Songbook to install updates yet.',
+                  'INSTALL_NOT_ALLOWED',
+                )
+              }
+              emit({ stage: 'downloading', percent: 62 })
+              if (installMode === 'checksumMismatch') {
+                await new Promise((resolve) => setTimeout(resolve, 300))
+                throw pluginError(
+                  'The downloaded update did not match its checksum, so it was not installed. Try again later.',
+                  'CHECKSUM_MISMATCH',
+                )
+              }
+              await new Promise((resolve) => setTimeout(resolve, 300))
+              emit({ stage: 'installing' })
+              return new Promise(() => {})
+            default:
+              throw new Error(`Updater.${method} is not faked`)
+          }
         },
       }
       if (url && !localStorage.getItem('server_url')) localStorage.setItem('server_url', url)
     },
-    { url: serverUrl, name: versionName },
+    { url: serverUrl, name: versionName, installMode: install },
   )
+}
+
+/** What the faked Updater plugin has been asked to do so far. */
+export async function updaterCalls(page: Page): Promise<UpdaterCalls> {
+  return page.evaluate(() => (window as unknown as { __updaterCalls: UpdaterCalls }).__updaterCalls)
 }
 
 /** Answer the app's update check as GitHub does when no release exists yet. */

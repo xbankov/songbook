@@ -273,6 +273,11 @@ jobs:
         working-directory: frontend/android
         run: ./gradlew assembleDebug
 
+      # Plain JUnit tests for the updater's download checks; no device needed.
+      - name: Run Android unit tests
+        working-directory: frontend/android
+        run: ./gradlew testDebugUnitTest
+
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
