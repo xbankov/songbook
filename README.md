@@ -88,6 +88,9 @@ git pull && docker compose up -d --build
   then migrates the restored schema to the current revision, including
   backups taken before Alembic. If the restore fails (for example, an old
   dump cannot drop a table a newer version references), nothing is changed.
+  It also writes a new sync epoch, so offline clients sync again from the
+  start. After a restore by hand with `psql`, run
+  `docker compose exec backend python -m app.sync_epoch` yourself.
 - **Never run `alembic downgrade base` on a real database:** it drops every
   table, including the whole library.
 

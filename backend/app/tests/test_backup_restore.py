@@ -11,6 +11,7 @@ from app.api import backup as backup_api
 from app.dependencies import require_auth
 from app.main import app as main_app
 from fastapi import HTTPException
+from sqlalchemy.exc import OperationalError
 
 
 @pytest.mark.parametrize(
@@ -27,22 +28,27 @@ async def test_restore_migrates_and_handles_pre_alembic_dumps(
     (tmp_path / "old.sql").write_text(dump)
     monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
     commands: list[list[str]] = []
-    migrated: list[bool] = []
+    steps: list[str] = []
 
     def fake_run(command, **kwargs):
         commands.append(command)
         return SimpleNamespace(returncode=0, stderr="")
 
     async def fake_init_db():
-        migrated.append(True)
+        steps.append("migrate")
+
+    async def fake_rotate_epoch():
+        steps.append("rotate epoch")
 
     monkeypatch.setattr(backup_api.subprocess, "run", fake_run)
     monkeypatch.setattr(backup_api, "init_db", fake_init_db)
+    monkeypatch.setattr(backup_api, "rotate_epoch", fake_rotate_epoch)
 
     result = await backup_api.restore_backup("old.sql")
 
     assert result["status"] == "ok"
-    assert migrated == [True]
+    # The migration may create sync_state, so the new epoch is written after it.
+    assert steps == ["migrate", "rotate epoch"]
     assert ("DROP TABLE IF EXISTS alembic_version" in commands[0]) is drops_version
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" in commands[0]
     assert "DROP TABLE IF EXISTS sync_changes, sync_state" in commands[0]
@@ -99,6 +105,7 @@ async def test_restore_keeps_tables_the_dump_contains(tmp_path, monkeypatch):
 
     monkeypatch.setattr(backup_api.subprocess, "run", fake_run)
     monkeypatch.setattr(backup_api, "init_db", fake_init_db)
+    monkeypatch.setattr(backup_api, "rotate_epoch", fake_init_db)
 
     await backup_api.restore_backup("current.sql")
 
@@ -172,3 +179,26 @@ async def test_failure_logs_stderr_but_does_not_return_it(
     for leaked in ("hunter2", "postgresql://", "songbook", "FATAL"):
         assert leaked not in response.text
     assert SECRET_STDERR in caplog.text
+
+
+async def test_restore_reports_an_epoch_it_could_not_write(api, tmp_path, monkeypatch):
+    (tmp_path / "a.sql").write_text("CREATE TABLE public.alembic_version ();\n")
+
+    async def fake_init_db():
+        pass
+
+    async def failing_rotate_epoch():
+        raise OperationalError("UPDATE sync_state", {}, Exception("connection lost"))
+
+    monkeypatch.setattr(
+        backup_api.subprocess,
+        "run",
+        lambda command, **kwargs: SimpleNamespace(returncode=0, stderr=""),
+    )
+    monkeypatch.setattr(backup_api, "init_db", fake_init_db)
+    monkeypatch.setattr(backup_api, "rotate_epoch", failing_rotate_epoch)
+
+    response = await api.post("/api/backup/restore?filename=a.sql")
+
+    assert response.status_code == 500
+    assert "python -m app.sync_epoch" in response.json()["detail"]

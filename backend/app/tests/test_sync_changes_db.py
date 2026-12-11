@@ -1,4 +1,4 @@
-"""Database-backed checks for the sync change feed (#71)."""
+"""Database-backed checks for the sync change feed and epoch (#71)."""
 
 import asyncio
 import os
@@ -11,10 +11,11 @@ from app.api.songs import update_song
 from app.migrate import upgrade_database
 from app.models.song import Song, SongVersion
 from app.models.songbook import Songbook, SongbookEntry
-from app.models.sync import SyncChange
+from app.models.sync import SyncChange, SyncState
 from app.models.tag import Tag
 from app.schemas.song import SongUpdate
-from sqlalchemy import select
+from app.sync_epoch import rotate_epoch
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -231,3 +232,26 @@ async def test_writers_wait_for_each_other_so_seq_follows_commit_order(
     first_seq = await _seq(session_factory, "song", first.id)
     second_seq = await _seq(session_factory, "song", second.id)
     assert first_seq < second_seq
+
+
+async def test_rotate_epoch_writes_a_new_epoch(session_factory):
+    async with session_factory() as db:
+        before = (await db.execute(select(SyncState.epoch))).scalar_one()
+
+    epoch = await rotate_epoch(DATABASE_URL)
+
+    async with session_factory() as db:
+        rows = (await db.execute(select(SyncState.epoch))).scalars().all()
+    assert rows == [epoch]
+    assert epoch != before
+
+
+async def test_rotate_epoch_creates_a_missing_row(session_factory):
+    async with session_factory() as db:
+        await db.execute(delete(SyncState))
+        await db.commit()
+
+    epoch = await rotate_epoch(DATABASE_URL)
+
+    async with session_factory() as db:
+        assert (await db.execute(select(SyncState.epoch))).scalars().all() == [epoch]

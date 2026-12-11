@@ -194,6 +194,18 @@ before taking the dump, so there are no writes to lose. Do not delete that dump
 until the release has been healthy (and a fresh backup exists). The home-server
 README documents the restore command for its Compose project.
 
+After every restore that does not go through `/api/backup/restore`, write a
+new sync epoch once the backend is running:
+
+```bash
+docker compose exec backend python -m app.sync_epoch
+```
+
+A restore moves the library back in time, behind the position each offline
+client has synced to. The new epoch makes those clients sync again from the
+start instead of missing changes. The restore endpoint does this itself; the
+home-server deploy script must run the command after its rollback restore.
+
 Data lives outside the checkout (`SONGBOOK_DATA_DIR`, set to
 `/home/ubuntu/songbook-data` on the home server), so resets and rebuilds never
 touch it. The instance is on the LAN at `http://192.168.178.50:8081`; the
