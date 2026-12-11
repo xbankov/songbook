@@ -47,6 +47,14 @@ class SongbookPrintSettings(BaseModel):
     default_columns: Literal[1, 2] | None = None
 
 
+class SongbookPrintPreset(BaseModel):
+    """A named set of print settings to start a songbook's layout from."""
+
+    id: str
+    name: str
+    settings: SongbookPrintSettings
+
+
 class SongbookCreate(SongbookMetadata):
     name: str
     description: str = ""

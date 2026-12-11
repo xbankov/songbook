@@ -11,9 +11,11 @@ from app.schemas.songbook import (
     SongbookEntryUpdate,
     SongbookOrderUpdate,
     SongbookOut,
+    SongbookPrintPreset,
     SongbookPrintSettings,
     SongbookUpdate,
 )
+from app.services.print_presets import PRINT_PRESETS
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +47,12 @@ async def create_songbook(body: SongbookCreate, db: AsyncSession = Depends(get_d
     await db.flush()
     await db.refresh(songbook)
     return songbook
+
+
+# Declared before "/{songbook_id}" so the path is not read as a songbook id.
+@router.get("/print-presets", response_model=list[SongbookPrintPreset])
+async def list_print_presets() -> tuple[SongbookPrintPreset, ...]:
+    return PRINT_PRESETS
 
 
 @router.get("/{songbook_id}", response_model=SongbookDetailOut)

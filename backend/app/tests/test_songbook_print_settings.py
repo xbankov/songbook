@@ -233,3 +233,49 @@ def test_update_songbook_stores_default_columns():
     assert response.status_code == 200
     assert songbook.print_settings == {"default_columns": 2}
     assert response.json()["print_settings"]["default_columns"] == 2
+
+
+def _get_presets(token: bool = True):
+    headers = {"Authorization": f"Bearer {create_access_token()}"} if token else {}
+    return TestClient(app).get("/api/songbooks/print-presets", headers=headers)
+
+
+def test_print_presets_lists_the_built_in_layouts():
+    response = _get_presets()
+
+    assert response.status_code == 200
+    presets = response.json()
+    assert [preset["name"] for preset in presets] == [
+        "Compact A4",
+        "Campfire A5",
+        "Large print",
+    ]
+    assert len({preset["id"] for preset in presets}) == 3
+
+
+def test_print_presets_set_every_option():
+    # A preset must not depend on the global settings, so no option is null.
+    for preset in _get_presets().json():
+        assert None not in preset["settings"].values(), preset["id"]
+
+
+def test_print_presets_differ_in_paper_and_font_size():
+    settings = {p["id"]: p["settings"] for p in _get_presets().json()}
+
+    assert settings["campfire-a5"]["paper_size"] == "A5"
+    assert settings["compact-a4"]["paper_size"] == "A4"
+    assert settings["large-print"]["font_size"] > settings["compact-a4"]["font_size"]
+
+
+def test_print_presets_can_be_saved_on_a_songbook():
+    for preset in _get_presets().json():
+        songbook = _songbook()
+
+        response = _put(songbook, {"print_settings": preset["settings"]})
+
+        assert response.status_code == 200, preset["id"]
+        assert songbook.print_settings == preset["settings"]
+
+
+def test_print_presets_require_login():
+    assert _get_presets(token=False).status_code == 401
