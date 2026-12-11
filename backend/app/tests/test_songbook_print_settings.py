@@ -38,6 +38,7 @@ def test_update_songbook_stores_switched_off_page_options():
         {
             "print_settings": {
                 "page_numbers": False,
+                "cover_page": False,
                 "table_of_contents": False,
                 "page_breaks": "keep_together",
                 "section_labels": "hidden",
@@ -49,6 +50,7 @@ def test_update_songbook_stores_switched_off_page_options():
     # False is a choice, not "unset", so it must be stored.
     assert songbook.print_settings == {
         "page_numbers": False,
+        "cover_page": False,
         "table_of_contents": False,
         "page_breaks": "keep_together",
         "section_labels": "hidden",
@@ -97,6 +99,7 @@ def test_update_songbook_without_print_settings_keeps_them():
         {"chord_color": "#123456; background: url(x)"},
         {"page_numbers": "maybe"},
         {"table_of_contents": [1]},
+        {"cover_page": "yes please"},
         {"page_breaks": "never"},
         {"section_labels": "boxed"},
         {"default_columns": 3},
