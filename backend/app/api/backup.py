@@ -6,8 +6,10 @@ from datetime import datetime, timezone
 
 from app.config import settings
 from app.database import init_db
+from app.sync_epoch import rotate_epoch
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
+from sqlalchemy.exc import SQLAlchemyError
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,18 @@ async def restore_backup(filename: str):
             )
         # Bring an older backup's schema up to the current revision.
         await init_db()
+        try:
+            await rotate_epoch()
+        except SQLAlchemyError:
+            logger.exception(
+                "Restored %s, but could not write a new sync epoch", filename
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="The backup was restored, but sync clients were not told "
+                "to start over. Run `python -m app.sync_epoch` in the backend "
+                "container.",
+            )
         return {"status": "ok", "message": f"Restored from {filename}"}
     except FileNotFoundError:
         raise HTTPException(status_code=500, detail="psql not found on server")
