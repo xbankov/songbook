@@ -82,7 +82,7 @@ Table `sync_changes`, one row per record:
 | `changed_at`  | Server time of the change                             |
 
 - Every change to a record, from sync or from the REST API, sets its row's
-  `seq` to the next sequence value. Only the latest change per record is kept,
+  `seq` to the next sequence value. The sequence starts at 1. Only the latest change per record is kept,
   so the feed stays as large as the library, not as large as its history.
 - Changes are recorded in one place (a SQLAlchemy flush hook), so imports,
   song packs and future endpoints cannot forget it. Changes to tags,
@@ -121,9 +121,14 @@ Table `sync_changes`, one row per record:
   - a manual restore: the code that adds the epoch also adds the command to
     the restore steps in `docs/deployment.md`.
 - A cursor from another epoch, or one the server cannot read, answers
-  `410 Gone` with `{"detail": "...", "code": "cursor_reset"}`. The client
-  then drops its cursor, pulls from the start and pushes its outbox again.
-  Replayed mutations are safe (see "Idempotency").
+  `410 Gone` with `{"detail": "...", "code": "cursor_reset"}`, on a pull or
+  a push. A push that answers `410` applies nothing.
+- After a `410`, the client drops its cursor and sets `base_seq` to 0 on
+  every `update` and `delete` in its outbox. Those `base_seq` values count
+  from the old epoch, so comparing them with the restored `seq` values could
+  hide a conflict; 0 is below every `seq`, so the server reports each of them
+  as stale with `overwritten`. The client then pulls from the start and
+  pushes its outbox again. Replayed mutations are safe (see "Idempotency").
 
 ## Pull
 
@@ -157,6 +162,7 @@ Table `sync_changes`, one row per record:
 
 ```json
 {
+  "cursor": "opaque or null",
   "mutations": [
     {
       "mutation_id": "client UUID",
@@ -170,6 +176,11 @@ Table `sync_changes`, one row per record:
 }
 ```
 
+- `cursor` is the client's stored cursor, so the server can check that every
+  `base_seq` counts from the current epoch. A cursor from another epoch
+  answers `410 cursor_reset` (see "Cursor"). It is null only before the
+  client's first pull; then an `update` or `delete` is `rejected` with code
+  `invalid`, because its `base_seq` cannot be checked.
 - `op` is `create`, `update` or `delete`. `create` and `update` carry the
   whole record in `data`, without server-owned fields; `delete` has no `data`.
 - `base_seq` is the last `seq` the client knows for the record: from its
@@ -295,7 +306,7 @@ a machine-readable `code`.
 - Give every mutation a new UUID `mutation_id` when it is queued, and keep it
   across retries.
 - Generate record ids (UUID v4) for offline creates.
-- Push, then pull. Keep pushing and pulling until `has_more` is false and the
+- Push, then pull; after a `cursor_reset`, pull first. Keep pushing and pulling until `has_more` is false and the
   outbox is empty.
 - Show a warning for every result with `overwritten`, and an error for every
   `rejected` result.
@@ -317,6 +328,11 @@ a machine-readable `code`.
 - Cursor reset: a cursor from an old epoch answers `410`.
 - Restore: after `POST /api/backup/restore`, the epoch is new and a cursor
   from before the restore answers `410`.
+- Push across a restore: a push with a cursor from before the restore
+  answers `410` and applies nothing; after the reset, an `update` with
+  `base_seq` 0 is applied with `overwritten`.
+- Push without a cursor: a `create` is applied, an `update` or `delete` is
+  `rejected` with `invalid`.
 - Hidden entries: a songbook `update` that leaves out an entry for a deleted
   song keeps it in its place; restoring the song brings the entry back in
   pulls.
