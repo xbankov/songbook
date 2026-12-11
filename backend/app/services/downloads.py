@@ -106,7 +106,7 @@ def _fetch(
         # The .part file stays, so running the command again resumes.
         logger.warning("Download of the %s failed: %s", label, e)
         raise DownloadError(
-            f"Downloading the {label} failed ({e}); " "run the command again to resume."
+            f"Downloading the {label} failed ({e}); run the command again to resume."
         ) from e
     if written > max_bytes:
         partial.unlink()
