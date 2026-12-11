@@ -164,8 +164,29 @@ Table `sync_changes`, one row per record:
 
 - `op` is `create`, `update` or `delete`. `create` and `update` carry the
   whole record in `data`, without server-owned fields; `delete` has no `data`.
-- `base_seq` is the `seq` of the record as the client last pulled it, or
-  null for a record the client created.
+- `base_seq` is the last `seq` the client knows for the record: from its
+  last pull, or from the `applied` result of its own last push for it. It is
+  null for `create` and required for `update` and `delete`; anything else is
+  `rejected` with code `invalid`.
+- The outbox holds at most one unsent mutation per record, so a client never
+  reports its own earlier edit as a conflict. A new change to a record
+  replaces its unsent mutation, which keeps its place in the outbox:
+
+  | Unsent   | New change | Outbox after                                |
+  | -------- | ---------- | ------------------------------------------- |
+  | `create` | edit       | `create` with the new data                  |
+  | `create` | delete     | nothing; the server never saw the record    |
+  | `update` | edit       | `update` with the new data, same `base_seq` |
+  | `update` | delete     | `delete`, same `base_seq`                   |
+
+  When a dropped `create` was a song, the client also removes its entries
+  from unsent songbook mutations, which would otherwise be `rejected` with
+  `unknown_song`.
+
+  A change made while a push is in flight is queued once that push answers,
+  with `base_seq` from the record's `applied` result (or its old `base_seq`
+  when the result is `rejected`).
+
 - At most 100 mutations and 2 MiB per request; more answers `413`. A request
   that is not valid JSON or does not match the schema answers `422`, and
   nothing is applied.
@@ -276,6 +297,10 @@ a machine-readable `code`.
 - Delete propagation: a delete on one client reaches the other as `delete`.
 - Conflict: a stale update is applied and returns `overwritten`, the same way
   every time.
+- No false conflict: a push, then an update with `base_seq` from its result,
+  is applied without `overwritten`.
+- `base_seq` rules: null on `update` or `delete`, or set on `create`, is
+  `rejected` with `invalid`.
 - Idempotency: replaying a mutation returns the stored result and changes
   nothing.
 - Cursor reset: a cursor from an old epoch answers `410`.
