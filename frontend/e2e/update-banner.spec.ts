@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { asNativeApp, mockApi, mockNoRelease } from './fixtures'
+import { asNativeApp, mockApi, mockNoRelease, updaterCalls } from './fixtures'
 
 const server = 'https://songbook.example.test'
 const latestRelease = 'https://api.github.com/repos/xbankov/songbook/releases/latest'
@@ -42,10 +42,7 @@ test.describe('Update banner in the Android app', () => {
     await page.goto('/songs')
     const banner = page.locator('.update-banner')
     await expect(banner).toContainText('Version 2.1.0 is available.')
-    await expect(banner.getByRole('link', { name: 'Download (12.0 MB)' })).toHaveAttribute(
-      'href',
-      apkUrl,
-    )
+    await expect(banner.getByRole('button', { name: 'Update (12.0 MB)' })).toBeVisible()
 
     await page.getByRole('link', { name: 'Settings' }).click()
     await expect(page).toHaveURL(/\/settings$/)
@@ -59,6 +56,59 @@ test.describe('Update banner in the Android app', () => {
     await page.reload()
     await expect(banner).toContainText('Version 2.1.0 is available.')
     expect(requests).toHaveLength(1)
+  })
+
+  test('downloads, verifies and hands the release to the Android installer', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.0.0' })
+    await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    const banner = page.locator('.update-banner')
+    await banner.getByRole('button', { name: 'Update (12.0 MB)' }).click()
+
+    await expect(banner.getByRole('status')).toHaveText('Downloading version 2.1.0 62%')
+    await expect(banner.getByRole('button')).toHaveCount(0)
+    await expect(banner.getByRole('status')).toHaveText('Confirm the update in the Android dialog.')
+    expect((await updaterCalls(page)).installRelease).toEqual([
+      { url: apkUrl, checksumUrl: `${apkUrl}.sha256` },
+    ])
+  })
+
+  test('explains a download that fails its checksum', async ({ page }) => {
+    await asNativeApp(page, {
+      serverUrl: server,
+      versionName: '2.0.0',
+      install: 'checksumMismatch',
+    })
+    await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    const banner = page.locator('.update-banner')
+    await banner.getByRole('button', { name: 'Update (12.0 MB)' }).click()
+
+    await expect(banner.getByRole('alert')).toHaveText(
+      'The downloaded update did not match its checksum, so it was not installed. Try again later.',
+    )
+    await expect(banner.getByRole('status')).toHaveText('Version 2.1.0 is available.')
+    await expect(banner.getByRole('button', { name: 'Update (12.0 MB)' })).toBeVisible()
+  })
+
+  test('links to the settings screen when installing apps is not allowed', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.0.0', install: 'notAllowed' })
+    await mockLatestRelease(page)
+
+    await page.goto('/songs')
+    const banner = page.locator('.update-banner')
+    await banner.getByRole('button', { name: 'Update (12.0 MB)' }).click()
+
+    await expect(banner).toContainText('Android needs your permission')
+    await expect(banner.getByRole('alert')).toHaveCount(0)
+    await banner.getByRole('button', { name: 'Open settings' }).click()
+    await expect.poll(async () => (await updaterCalls(page)).openInstallSettings).toBe(1)
+
+    // After granting it, tapping Update again tries the install again.
+    await banner.getByRole('button', { name: 'Update (12.0 MB)' }).click()
+    await expect.poll(async () => (await updaterCalls(page)).installRelease.length).toBe(2)
   })
 
   test('shows nothing when the installed version is current', async ({ page }) => {
