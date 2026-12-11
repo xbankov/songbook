@@ -230,7 +230,8 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Also builds a release APK, which runs R8 and takes several minutes.
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
@@ -279,6 +280,41 @@ jobs:
           path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+      # The release signing setup is otherwise only exercised on a release
+      # tag. Without the key a release build must stop with a clear error.
+      - name: Check that a release build needs the signing key
+        working-directory: frontend/android
+        run: |
+          set -euo pipefail
+          if ./gradlew assembleRelease > "$RUNNER_TEMP/unsigned.log" 2>&1; then
+            echo "A release build without the signing key succeeded" >&2
+            exit 1
+          fi
+          grep -q "Release signing is not configured" "$RUNNER_TEMP/unsigned.log" || {
+            cat "$RUNNER_TEMP/unsigned.log" >&2
+            exit 1
+          }
+
+      # A throwaway key stands in for the real one, which only the release
+      # workflow can read.
+      - name: Build a release APK with a throwaway key
+        working-directory: frontend/android
+        run: |
+          set -euo pipefail
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/throwaway.jks"
+          export ANDROID_KEYSTORE_PASSWORD=throwaway
+          export ANDROID_KEY_ALIAS=throwaway
+          export ANDROID_KEY_PASSWORD=throwaway
+          keytool -genkeypair -noprompt -keystore "$ANDROID_KEYSTORE_FILE" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 1 \
+            -dname "CN=Songbook CI"
+          ./gradlew assembleRelease -PversionCode=2 -PversionName=0.0.0-ci
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$build_tools/apksigner" verify "$apk"
+          "$build_tools/aapt2" dump badging "$apk" | grep -q "versionCode='2' versionName='0.0.0-ci'"
 
   docker:
     name: Docker — build candidate
