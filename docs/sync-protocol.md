@@ -61,6 +61,14 @@ change to the songbook, so the entry list never needs its own merge rules.
 An entry whose song is deleted stays stored but is left out of pulls and of
 the REST API. It comes back if the song is restored.
 
+A client never sees these hidden entries, so the entry list it pushes leaves
+them out. The server keeps them instead of deleting them:
+
+- A stored hidden entry that is not in the pushed list is kept.
+- It goes right after the nearest entry before it in the stored order that
+  is also in the pushed list, or at the start when there is none.
+- Hidden entries that land in the same place keep their stored order.
+
 ## Change tracking
 
 Table `sync_changes`, one row per record:
@@ -253,7 +261,8 @@ A mutation is stale when the record's current `seq` is greater than its
 | songbook  | Entry names a missing song | `rejected`, code `unknown_song`                                   |
 
 A songbook entry may name a deleted song: the entry is stored and stays
-hidden until the song is restored.
+hidden until the song is restored. Hidden entries the client left out of a
+songbook `update` are kept, as "Records" describes.
 
 ### Idempotency
 
@@ -308,4 +317,7 @@ a machine-readable `code`.
 - Cursor reset: a cursor from an old epoch answers `410`.
 - Restore: after `POST /api/backup/restore`, the epoch is new and a cursor
   from before the restore answers `410`.
+- Hidden entries: a songbook `update` that leaves out an entry for a deleted
+  song keeps it in its place; restoring the song brings the entry back in
+  pulls.
 - REST changes from the web app show up in the feed.
