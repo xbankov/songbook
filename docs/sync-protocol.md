@@ -1,0 +1,274 @@
+# Sync protocol v1
+
+How an offline client (the mobile app, #70) keeps a full copy of the library
+and sends its offline changes back. The server is the source of truth. This
+document is the contract; the code follows it.
+
+## Decisions
+
+| Topic           | v1 decision                                                                          |
+| --------------- | ------------------------------------------------------------------------------------ |
+| Change tracking | A `sync_changes` table with a server sequence id; clients pull from a cursor on it   |
+| Deletes         | Soft delete: a `deleted_at` column on songs and songbooks                            |
+| Offline work    | Clients may create, edit and delete while offline                                    |
+| Stale pushes    | Last write wins; the response carries the overwritten server copy so the app warns   |
+| Library scope   | One library per server (single-user, see the roadmap); no `library` parameter        |
+| Auth            | The existing login (Bearer access token); per-device API keys replace it with #75    |
+| Binary content  | Not synced in v1 (tabs, audio, sources); a later version uses content hashes for it  |
+| Web app         | Keeps using the REST API; REST changes are recorded and reach clients like any other |
+
+## Records
+
+Two record types are synced. Each one is sent whole: there are no field-level
+patches, so a client never has to merge partial updates.
+
+### `song`
+
+| Field                      | Type              | Notes                                                   |
+| -------------------------- | ----------------- | ------------------------------------------------------- |
+| `id`                       | UUID              | Client-generated for offline creates                    |
+| `title`, `artist`          | string, 1–512     | Required, not blank                                     |
+| `capo`                     | int               | Default 0                                               |
+| `key`                      | string or null    | At most 16 characters                                   |
+| `body`                     | string            | ChordPro text                                           |
+| `metadata`                 | object            | Free-form, as in the REST API                           |
+| `tags`                     | list of strings   | Tag names; unknown names are created on push            |
+| `version`                  | int               | Server-owned; the server adds 1 on every applied change |
+| `created_at`, `updated_at` | ISO 8601 datetime | Server-owned                                            |
+
+Every applied song change also adds a row to the song's version history, as
+the REST API does. A song overwritten by a stale push can be restored from
+that history.
+
+### `songbook`
+
+| Field                            | Type              | Notes                                   |
+| -------------------------------- | ----------------- | --------------------------------------- |
+| `id`                             | UUID              | Client-generated for offline creates    |
+| `name`                           | string, 1–512     | Required, not blank                     |
+| `description`, `author`, `genre` | string or null    | Same limits as the REST API             |
+| `date`                           | date or null      |                                         |
+| `difficulty`                     | string or null    |                                         |
+| `chord_diagrams`                 | string            | `none`, `uncommon` or `all`             |
+| `print_settings`                 | object or null    | Same shape as the REST API              |
+| `entries`                        | list              | The whole ordered entry list, see below |
+| `created_at`, `updated_at`       | ISO 8601 datetime | Server-owned                            |
+
+An entry is `{id, song_id, transpose, double_column, capo}`. Its position in
+the list is its order. Adding, removing, reordering or editing an entry is a
+change to the songbook, so the entry list never needs its own merge rules.
+
+An entry whose song is deleted stays stored but is left out of pulls and of
+the REST API. It comes back if the song is restored.
+
+## Change tracking
+
+Table `sync_changes`, one row per record:
+
+| Column        | Notes                                                 |
+| ------------- | ----------------------------------------------------- |
+| `entity_type` | `song` or `songbook`                                  |
+| `entity_id`   | The record id; (`entity_type`, `entity_id`) is unique |
+| `seq`         | Bigint from a Postgres sequence, unique, indexed      |
+| `deleted`     | True when the record is soft-deleted                  |
+| `changed_at`  | Server time of the change                             |
+
+- Every change to a record, from sync or from the REST API, sets its row's
+  `seq` to the next sequence value. Only the latest change per record is kept,
+  so the feed stays as large as the library, not as large as its history.
+- Changes are recorded in one place (a SQLAlchemy flush hook), so imports,
+  song packs and future endpoints cannot forget it. Changes to tags,
+  song versions or songbook entries count as changes to their song or
+  songbook.
+- Writers take a transaction-level advisory lock before they take a `seq`.
+  Without it, a transaction that got a lower `seq` could commit after a
+  reader had already moved past it, and that change would never reach the
+  client. With one user, the lock costs nothing noticeable.
+- The migration that adds the table gives every existing song and songbook a
+  row, so the first pull after the upgrade returns the whole library.
+- Soft-deleted rows are kept, so any cursor stays valid. Purging them is
+  out of v1.
+
+### Soft delete
+
+- `songs.deleted_at` and `songbooks.deleted_at`, nullable. A delete sets it,
+  and a restore clears it.
+- The REST API delete endpoints set `deleted_at` instead of deleting rows.
+  REST lists, searches, exports and songbook PDFs leave out deleted records;
+  fetching a deleted record by id answers 404 as before.
+
+## Cursor
+
+- The cursor is an opaque string. Clients store it and send it back unchanged.
+- It encodes the library epoch and the last `seq` the client has seen.
+- The epoch is a UUID stored on the server. It changes when a backup is
+  restored, because a restore can move the library back in time, behind
+  every client's cursor.
+- A cursor from another epoch, or one the server cannot read, answers
+  `410 Gone` with `{"detail": "...", "code": "cursor_reset"}`. The client
+  then drops its cursor, pulls from the start and pushes its outbox again.
+  Replayed mutations are safe (see "Idempotency").
+
+## Pull
+
+`GET /api/sync/changes?since=<cursor>&limit=<n>`
+
+- `since` is optional. Without it, the client gets the whole library: this is
+  the first sync.
+- `limit` is 1–1000, default 500.
+- Changes are returned in `seq` order.
+
+```json
+{
+  "cursor": "opaque",
+  "has_more": false,
+  "changes": [
+    { "type": "song", "id": "…", "op": "upsert", "seq": 41, "data": { "…": "…" } },
+    { "type": "songbook", "id": "…", "op": "delete", "seq": 42, "deleted_at": "…" }
+  ]
+}
+```
+
+- `upsert` carries the whole record; the client replaces its copy.
+- `delete` carries the id and `deleted_at`; the client removes its copy, or
+  ignores it if it has none.
+- `cursor` points after the last change in the page. While `has_more` is
+  true, the client pulls again with it at once.
+
+## Push
+
+`POST /api/sync/push`
+
+```json
+{
+  "mutations": [
+    {
+      "mutation_id": "client UUID",
+      "type": "song",
+      "op": "create",
+      "id": "client UUID",
+      "base_seq": null,
+      "data": { "…": "…" }
+    }
+  ]
+}
+```
+
+- `op` is `create`, `update` or `delete`. `create` and `update` carry the
+  whole record in `data`, without server-owned fields; `delete` has no `data`.
+- `base_seq` is the `seq` of the record as the client last pulled it, or
+  null for a record the client created.
+- At most 100 mutations and 2 MiB per request; more answers `413`. A request
+  that is not valid JSON or does not match the schema answers `422`, and
+  nothing is applied.
+- Mutations are applied one by one, in order, each in its own savepoint. A
+  client sends its outbox in the order the user made the changes, so a song
+  is created before a songbook adds it.
+
+### Response
+
+```json
+{
+  "cursor": "opaque",
+  "results": [
+    {
+      "mutation_id": "…",
+      "status": "applied",
+      "seq": 43,
+      "replayed": false,
+      "overwritten": null,
+      "error": null
+    }
+  ]
+}
+```
+
+One result per mutation, in the same order:
+
+| `status`   | Meaning                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `applied`  | The change is stored. `seq` is the record's new `seq`                                    |
+| `rejected` | Not stored, and retrying will not help. `error` is `{code, detail}`; the client shows it |
+
+The client removes every mutation that has a result from its outbox. After a
+push, it pulls from its stored cursor to get the server's copy of the records
+it pushed and anything else that changed.
+
+### Conflicts: last write wins
+
+A mutation is stale when the record's current `seq` is greater than its
+`base_seq`: someone else changed the record after the client last pulled it.
+
+- A stale mutation is still applied: the last write wins.
+- Its result has `overwritten`: the whole server record (or `null` data and
+  `"deleted": true` if it was deleted) as it was just before the push. The
+  app shows a warning with it, so nothing is lost silently.
+- The outcome is fixed by the server's order of arrival, so two clients that
+  push the same changes in the same order always end in the same state.
+
+| Client op | Server record              | Result                                                            |
+| --------- | -------------------------- | ----------------------------------------------------------------- |
+| `create`  | Does not exist             | `applied`                                                         |
+| `create`  | Exists (id taken)          | `rejected`, code `id_conflict`                                    |
+| `update`  | Unchanged since `base_seq` | `applied`                                                         |
+| `update`  | Changed since `base_seq`   | `applied`, with `overwritten`                                     |
+| `update`  | Deleted                    | `applied`: the record is restored, with `overwritten` (`deleted`) |
+| `update`  | Never existed              | `rejected`, code `not_found`                                      |
+| `delete`  | Unchanged since `base_seq` | `applied`                                                         |
+| `delete`  | Changed since `base_seq`   | `applied`, with `overwritten`                                     |
+| `delete`  | Already deleted            | `applied`, no change and no new `seq`                             |
+| `delete`  | Never existed              | `applied`, no change (the client's goal is already met)           |
+| any       | Invalid `data`             | `rejected`, code `invalid`, with the validation message           |
+| songbook  | Entry names a missing song | `rejected`, code `unknown_song`                                   |
+
+A songbook entry may name a deleted song: the entry is stored and stays
+hidden until the song is restored.
+
+### Idempotency
+
+- Table `sync_mutations`: `mutation_id` (primary key), `received_at` and the
+  stored result.
+- A mutation whose `mutation_id` is already stored is not applied again. Its
+  stored result comes back with `replayed: true`. This covers a client that
+  lost the response and retries, and the replay after a `cursor_reset`.
+- The stored result is written in the same savepoint as the change, so a
+  change and its record of being applied commit together or not at all.
+- Rows are kept in v1; each is small.
+
+## Errors
+
+| Status | When                                                               |
+| ------ | ------------------------------------------------------------------ |
+| `401`  | Missing or expired access token; the client logs in again          |
+| `410`  | `cursor_reset`, see "Cursor"                                       |
+| `413`  | Push larger than 100 mutations or 2 MiB                            |
+| `422`  | Malformed request: bad `limit`, unknown `type` or `op`, bad JSON   |
+| `5xx`  | Server error; nothing in the request was committed, so retry later |
+
+Errors use the API's usual `{"detail": "..."}` body. Sync-specific errors add
+a machine-readable `code`.
+
+## Client duties
+
+- Store the cursor and the outbox in local storage (SQLite), and update both
+  in one local transaction with the data they belong to.
+- Give every mutation a new UUID `mutation_id` when it is queued, and keep it
+  across retries.
+- Generate record ids (UUID v4) for offline creates.
+- Push, then pull. Keep pushing and pulling until `has_more` is false and the
+  outbox is empty.
+- Show a warning for every result with `overwritten`, and an error for every
+  `rejected` result.
+
+## Tests the server must have
+
+- First sync: an empty cursor returns the whole library and a cursor.
+- Incremental sync: only records changed after the cursor are returned.
+- Two clients: both end with the same records, none duplicated or lost.
+- Delete propagation: a delete on one client reaches the other as `delete`.
+- Conflict: a stale update is applied and returns `overwritten`, the same way
+  every time.
+- Idempotency: replaying a mutation returns the stored result and changes
+  nothing.
+- Cursor reset: a cursor from an old epoch answers `410`.
+- REST changes from the web app show up in the feed.
