@@ -21,6 +21,7 @@ export interface SongbookPrintSettings {
   /** `#rrggbb` */
   chord_color?: string
   page_numbers?: boolean
+  cover_page?: boolean
   table_of_contents?: boolean
   page_breaks?: 'new_page' | 'keep_together'
   section_labels?: 'underlined' | 'plain' | 'hidden'

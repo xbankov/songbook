@@ -253,6 +253,14 @@ onBeforeUnmount(() => {
           </select>
         </label>
         <label>
+          Cover page
+          <select v-model="form.cover_page" class="field">
+            <option value="">Default (on)</option>
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </select>
+        </label>
+        <label>
           Table of contents
           <select v-model="form.table_of_contents" class="field">
             <option value="">Default (on)</option>
