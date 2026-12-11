@@ -3,7 +3,8 @@ name: Release
 # A release is an annotated `v*` tag on main (docs/deployment.md). For each
 # release tag this workflow publishes the backend and frontend images to GHCR
 # for amd64 and arm64, then creates a GitHub Release whose notes are grouped
-# by PR label (.github/release.yml).
+# by PR label (.github/release.yml). The signed Android APK and its SHA-256
+# checksum (android.yml) are attached to the release.
 #
 # Images are tagged `vX.Y.Z`, `vX.Y` and `latest`, with the leading "v" so the
 # tag a user sets in SONGBOOK_VERSION is the release tag itself. Pre-releases
@@ -119,14 +120,35 @@ jobs:
           cache-from: type=gha,scope=release-${{ matrix.component }}
           cache-to: type=gha,scope=release-${{ matrix.component }},mode=max
 
+  android:
+    name: Build Android APK
+    needs: prepare
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
   github-release:
     name: Create GitHub Release
-    needs: [prepare, images]
+    needs: [prepare, images, android]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
+      # Lets gh download the APK artifact of this run.
+      actions: read
     steps:
+      - name: Download Android APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name songbook-apk --dir apk
+
       # Notes are generated from the PRs merged since the previous release
       # and grouped by the categories in .github/release.yml.
       - name: Create release
@@ -140,4 +162,4 @@ jobs:
           if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
           fi
-          gh release create "$TAG" "${args[@]}"
+          gh release create "$TAG" "${args[@]}" "apk/songbook-$TAG.apk" "apk/songbook-$TAG.apk.sha256"

@@ -1,0 +1,166 @@
+name: Android release APK
+
+# Builds the Android app as a release APK signed with the permanent upload
+# key, checks the signature and writes a SHA-256 checksum next to it.
+#
+# The release workflow calls this for every release tag and attaches both
+# files to the GitHub Release. A manual run builds the same APK from the
+# chosen branch and keeps it as a workflow artifact for testing only.
+#
+# versionCode is the run number of the calling workflow, so it only grows.
+# Android refuses to install a lower versionCode over a higher one, so never
+# rebuild an old tag, and do not install a manual build on a device that
+# should take release updates: manual runs count separately.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, such as v2.1.0
+        required: true
+        type: string
+    secrets:
+      KEYSTORE_BASE64:
+        required: true
+      KEYSTORE_PASSWORD:
+        required: true
+      KEY_ALIAS:
+        required: true
+      KEY_PASSWORD:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CAPACITOR_NODE_VERSION: '24'
+  JAVA_VERSION: '21'
+
+jobs:
+  apk:
+    name: Build signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      # Fail before the slow build when a secret is unset. Only the names of
+      # missing secrets are printed.
+      - name: Check signing secrets
+        working-directory: .
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing repository secrets: ${missing[*]}. See README, Android app releases."
+            exit 1
+          fi
+
+      # Release tags give e.g. songbook-v2.1.0.apk with versionName 2.1.0.
+      # Manual runs are named after the commit so they cannot pass for a
+      # release.
+      - name: Name the build
+        id: name
+        working-directory: .
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$TAG" ]; then
+            base="songbook-$TAG"
+            version="${TAG#v}"
+          else
+            short="${GITHUB_SHA::7}"
+            base="songbook-dev-$short"
+            version="0.0.0-dev.$short"
+          fi
+          {
+            echo "apk=$base.apk"
+            echo "version_name=$version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Capacitor CLI needs a newer Node than the web build.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.CAPACITOR_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      # Also checks that the committed gradle-wrapper.jar is an official one.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Copy web app into the Android project
+        run: npx cap sync android
+
+      # The keystore is written to the runner's temp directory, outside the
+      # checkout, so no later step can upload or commit it.
+      - name: Build release APK
+        working-directory: frontend/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ steps.name.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          ./gradlew assembleRelease \
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME"
+
+      - name: Verify signature and write checksum
+        env:
+          APK: ${{ steps.name.outputs.apk }}
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/release/app-release.apk "dist-apk/$APK"
+          "$build_tools/apksigner" verify --verbose --print-certs "dist-apk/$APK"
+          cd dist-apk
+          sha256sum "$APK" > "$APK.sha256"
+          cat "$APK.sha256"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: songbook-apk
+          path: frontend/dist-apk/
+          if-no-files-found: error
+          retention-days: 7

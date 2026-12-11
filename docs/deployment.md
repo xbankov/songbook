@@ -131,9 +131,12 @@ Pushing the tag starts the `Release` workflow (`.github/workflows/release.yml`):
 
 - it refuses a tag that is not `vX.Y.Z` (optionally `-suffix`) or not on `main`;
 - it builds and pushes both images to GHCR for amd64 and arm64 (see §4);
+- it builds the signed Android APK and its SHA-256 checksum (needs the
+  signing secrets; see the README, "Android app releases");
 - it then creates a GitHub Release with notes generated from the merged PRs,
   grouped by PR label (`enhancement`, `bug`, `dependencies`, then the rest;
-  see `.github/release.yml`). Label PRs so they land in the right group.
+  see `.github/release.yml`), and attaches the APK and checksum. Label PRs
+  so they land in the right group.
 
 After the first release, a maintainer makes both GHCR packages public once
 (package page → Package settings → Change visibility); GHCR creates new
