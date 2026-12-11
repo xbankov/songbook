@@ -145,6 +145,40 @@ builds the same debug APK on every PR that changes `frontend/` and keeps it
 as the `songbook-debug-apk` artifact for 7 days. A debug APK is signed with
 Android's shared debug key, so use it for testing only.
 
+#### Android app releases
+
+Every release tag (`v2.1.0`) also builds a release APK signed with the
+project's upload key and attaches `songbook-v2.1.0.apk` and its
+`songbook-v2.1.0.apk.sha256` checksum to the GitHub Release. Check a download
+with `sha256sum -c songbook-v2.1.0.apk.sha256`. The app's version name is the
+tag without the `v`; its version code is the release workflow's run number.
+
+**The signing key is permanent.** Android installs an update only if it is
+signed with the same key and has a higher version code. If the key is lost,
+every user has to uninstall the app, losing its data, and install a new one.
+Keep a backup of the keystore and its passwords outside GitHub, for example
+in a password manager.
+
+One-time setup, on a machine with a JDK:
+
+```bash
+keytool -genkeypair -v -keystore songbook-release.jks -alias songbook \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 songbook-release.jks     # value of KEYSTORE_BASE64
+```
+
+Add four repository secrets (Settings → Secrets and variables → Actions):
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` (`songbook` above) and
+`KEY_PASSWORD`. The release fails with the names of any missing secrets.
+Running the "Android release APK" workflow by hand builds a signed APK from
+any branch as a workflow artifact, for testing only: its version code is
+counted separately from releases, so do not install it on a device that
+should take release updates.
+
+To build a signed release APK locally, set `ANDROID_KEYSTORE_FILE`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`
+and run `./gradlew assembleRelease`.
+
 Optional: `pip install pre-commit && pre-commit install` runs the formatters
 on commit.
 
