@@ -124,6 +124,27 @@ python3 -m venv .venv
 scripts/validate.sh                # what CI runs; see AGENTS.md
 ```
 
+### Android app
+
+The Android app wraps the same web app with
+[Capacitor](https://capacitorjs.com/); its native project is
+`frontend/android/`. To build a debug APK locally you need Node 24, JDK 21 and
+the Android SDK (Android Studio installs it; set `ANDROID_HOME` if Gradle
+cannot find it):
+
+```bash
+cd frontend
+npm ci
+npm run build                      # web app into dist/
+npx cap sync android               # copy dist/ into the Android project
+cd android && ./gradlew assembleDebug
+```
+
+The APK is `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. CI
+builds the same debug APK on every PR that changes `frontend/` and keeps it
+as the `songbook-debug-apk` artifact for 7 days. A debug APK is signed with
+Android's shared debug key, so use it for testing only.
+
 Optional: `pip install pre-commit && pre-commit install` runs the formatters
 on commit.
 
