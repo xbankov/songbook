@@ -5,6 +5,7 @@ import { useSongbookStore } from '../stores/songbooks'
 import { useSongStore } from '../stores/songs'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SongbookPrintPanel from '../components/SongbookPrintPanel.vue'
 import { downloadFile, openFile } from '../api/client'
 import { capoShapeShift } from '../utils/chords'
 import type { SongbookEntryResponse, SongbookUpdate } from '../api/songbooks'
@@ -18,6 +19,7 @@ const addSongId = ref('')
 const expandedEntry = ref<string | null>(null)
 const error = ref('')
 const editing = ref(false)
+const showPrintSettings = ref(false)
 const editName = ref('')
 const editDesc = ref('')
 const editAuthor = ref('')
@@ -239,6 +241,13 @@ async function downloadChordPro() {
       </div>
       <div class="actions">
         <button @click="printSongbook" class="btn-secondary">Print PDF</button>
+        <button
+          @click="showPrintSettings = !showPrintSettings"
+          :class="['btn-secondary', { active: showPrintSettings }]"
+          :aria-expanded="showPrintSettings"
+        >
+          Print settings
+        </button>
         <button @click="downloadChordPro" class="btn-secondary">ChordPro</button>
         <button @click="startEdit" class="btn-secondary">Edit</button>
         <button @click="deleteBook" class="btn-danger">Delete</button>
@@ -261,6 +270,13 @@ async function downloadChordPro() {
       <button @click="saveEdit" class="btn-primary">Save</button>
       <button @click="editing = false" class="btn-secondary">Cancel</button>
     </div>
+
+    <SongbookPrintPanel
+      v-if="showPrintSettings"
+      :songbook-id="songbook.id"
+      :songbook-name="songbook.name"
+      :settings="songbook.print_settings"
+    />
 
     <div class="add-song">
       <select v-model="addSongId" class="input">
@@ -418,6 +434,10 @@ async function downloadChordPro() {
   cursor: pointer;
   text-decoration: none;
   font-size: 0.85rem;
+}
+.btn-secondary.active {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .btn-primary {
   padding: 0.4rem 1rem;

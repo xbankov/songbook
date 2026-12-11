@@ -8,10 +8,37 @@ export interface SongbookMetadata {
   difficulty: string | null
 }
 
+/**
+ * A songbook's own print layout. A missing value follows the global settings
+ * or the built-in layout.
+ */
+export interface SongbookPrintSettings {
+  paper_size?: 'A4' | 'A5' | 'Letter'
+  orientation?: 'portrait' | 'landscape'
+  margin_mm?: number
+  font_size?: number
+  chord_weight?: 'normal' | 'bold'
+  /** `#rrggbb` */
+  chord_color?: string
+  page_numbers?: boolean
+  table_of_contents?: boolean
+  page_breaks?: 'new_page' | 'keep_together'
+  section_labels?: 'underlined' | 'plain' | 'hidden'
+  /** Column layout a song starts with when it is added to the songbook. */
+  default_columns?: 1 | 2
+}
+
+export interface SongbookPrintPreset {
+  id: string
+  name: string
+  settings: SongbookPrintSettings
+}
+
 export interface SongbookResponse extends SongbookMetadata {
   id: string
   name: string
   description: string | null
+  print_settings: SongbookPrintSettings
   created_at: string
   updated_at: string
 }
@@ -49,7 +76,16 @@ export function createSongbook(data: SongbookCreate): Promise<SongbookResponse> 
   return apiPost('/api/songbooks', data)
 }
 
-export type SongbookUpdate = Partial<SongbookMetadata> & { name?: string; description?: string }
+export type SongbookUpdate = Partial<SongbookMetadata> & {
+  name?: string
+  description?: string
+  /** Replaces all stored print settings. */
+  print_settings?: SongbookPrintSettings | null
+}
+
+export function listPrintPresets(): Promise<SongbookPrintPreset[]> {
+  return apiGet('/api/songbooks/print-presets')
+}
 
 export function updateSongbook(id: string, data: SongbookUpdate): Promise<SongbookResponse> {
   return apiPut(`/api/songbooks/${id}`, data)
