@@ -2,14 +2,19 @@
 import { ref, watch } from 'vue'
 import NavBar from './components/NavBar.vue'
 import AppNotice from './components/AppNotice.vue'
+import UpdateBanner from './components/UpdateBanner.vue'
 import { useTheme } from './composables/useTheme'
 import { useSettingsStore } from './stores/settings'
 import { useAuthStore } from './stores/auth'
+import { isNativeApp } from './api/server'
 
 const settingsStore = useSettingsStore()
 const auth = useAuthStore()
 const settingsError = ref('')
 useTheme()
+// Only the Android app is installed from GitHub Releases; the web app is
+// updated with the server.
+const checkUpdates = isNativeApp()
 
 watch(
   () => auth.isAuthenticated,
@@ -28,6 +33,7 @@ watch(
 <template>
   <NavBar />
   <main class="main-content">
+    <UpdateBanner v-if="checkUpdates" />
     <AppNotice v-if="settingsError" class="settings-notice" type="error" :message="settingsError" />
     <router-view />
   </main>

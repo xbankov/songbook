@@ -1,18 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { mockApi, song } from './fixtures'
+import { asNativeApp, mockApi, mockNoRelease, song } from './fixtures'
 
 const server = 'https://songbook.example.test'
 
-/** Make the page look like the Capacitor app, whose native bridge defines this. */
-async function asNativeApp(page: Page, serverUrl?: string) {
-  await page.addInitScript((url) => {
-    ;(window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true }
-    if (url && !localStorage.getItem('server_url')) localStorage.setItem('server_url', url)
-  }, serverUrl)
-}
-
 test.describe('Server address in the Android app', () => {
+  test.beforeEach(async ({ page }) => {
+    await mockNoRelease(page)
+  })
+
   test('asks for the server first, checks it, then signs in against it', async ({ page }) => {
     await mockApi(page, { authenticated: false })
     await asNativeApp(page)
@@ -72,7 +68,7 @@ test.describe('Server address in the Android app', () => {
 
   test('loads songs from the configured server and can change it in Settings', async ({ page }) => {
     await mockApi(page)
-    await asNativeApp(page, server)
+    await asNativeApp(page, { serverUrl: server })
     const other = 'https://other.example.test'
     await page.route(`${other}/api/health`, (route) =>
       route.fulfill({
@@ -104,7 +100,7 @@ test.describe('Server address in the Android app', () => {
 
   test('plays a song recording from the configured server', async ({ page }) => {
     await mockApi(page)
-    await asNativeApp(page, server)
+    await asNativeApp(page, { serverUrl: server })
     await page.route(`${server}/api/songs/${song.id}`, (route) =>
       route.fulfill({ json: { ...song, metadata: { audio_file: `${song.id}.webm` } } }),
     )
