@@ -18,7 +18,7 @@ import pytest
 from app import song_packs as cli
 from app.models.song import Song, SongSource, SongVersion
 from app.models.tag import Tag
-from app.services import song_packs
+from app.services import downloads, song_packs
 from app.services.batch_import import BatchImportError
 from app.services.song_packs import (
     PackDefinition,
@@ -231,7 +231,7 @@ def test_a_pack_downloads_once_with_an_identifying_user_agent(server, tmp_path):
 def test_an_interrupted_download_resumes_where_it_stopped(
     server, tmp_path, monkeypatch
 ):
-    monkeypatch.setattr(song_packs, "CHUNK_BYTES", 16)
+    monkeypatch.setattr(downloads, "CHUNK_BYTES", 16)
     pack = _pack(server)
     server.cut_after = 100
 

@@ -9,11 +9,9 @@ archive into its own library when the user asks for it.
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import hashlib
 import json
 import logging
-import os
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +27,7 @@ from app.services.batch_import import (
     collect_archive_entries,
     mark_duplicates,
 )
+from app.services.downloads import DownloadError, download_cached
 from app.services.tags import resolve_tags
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
@@ -40,9 +39,6 @@ DEFINITIONS_DIR = Path(__file__).resolve().parent.parent / "pack_definitions"
 # Next to the uploaded audio, so the downloaded archives survive a restart.
 CACHE_DIR = Path(settings.upload_dir) / "song-packs"
 
-# Seconds to connect, and to wait for each chunk of the download.
-DOWNLOAD_TIMEOUT = (10, 60)
-CHUNK_BYTES = 256 * 1024
 # Limits for one pack archive. They are far above a browser upload but keep
 # a hostile or broken archive from filling the memory: every song is parsed
 # in memory before the dry run is shown.
@@ -51,10 +47,6 @@ MAX_PACK_UNPACKED_BYTES = 300 * 1024 * 1024
 SOURCE_TYPE = "song-pack"
 PARSER_VERSION = "1"
 DUPLICATE_REASON = "Already in the library or the pack (same title and artist)."
-USER_AGENT = (
-    f"Songbook/{settings.app_version} (self-hosted song pack import; "
-    "+https://github.com/xbankov/songbook)"
-)
 
 
 class PackError(Exception):
@@ -132,116 +124,20 @@ def download_pack(
     cache_dir: Path | None = None,
     session: requests.Session | None = None,
 ) -> Path:
-    """The pack's archive, downloaded once into `cache_dir`.
-
-    An interrupted download leaves a ``.part`` file that the next call
-    resumes with an HTTP range request, so a large pack is fetched only once
-    even on a flaky connection. A lock file keeps two commands from writing
-    the same archive at the same time.
-    """
-    cache_dir = cache_dir or CACHE_DIR
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    archive = cache_dir / f"{pack.id}.zip"
-    if archive.is_file():
-        logger.info("Using the cached song pack %s at %s", pack.id, archive)
-        return archive
-
-    with open(cache_dir / f"{pack.id}.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as e:
-            raise PackError(
-                f"The song pack {pack.id} is already being downloaded; "
-                "wait for that download to finish."
-            ) from e
-        if archive.is_file():
-            return archive
-        partial = cache_dir / f"{pack.id}.zip.part"
-        _fetch(pack, partial, session or requests.Session())
-        _check_checksum(pack, partial)
-        _check_zip(pack, partial)
-        os.replace(partial, archive)
-    logger.info("Downloaded the song pack %s to %s", pack.id, archive)
-    return archive
-
-
-def _fetch(pack: PackDefinition, partial: Path, session: requests.Session) -> None:
-    offset = partial.stat().st_size if partial.is_file() else 0
-    headers = {"User-Agent": USER_AGENT}
-    if offset:
-        headers["Range"] = f"bytes={offset}-"
-        logger.info("Resuming the song pack %s at byte %d", pack.id, offset)
-    written = 0
+    """The pack's archive, downloaded once into `cache_dir`."""
+    archive = (cache_dir or CACHE_DIR) / f"{pack.id}.zip"
     try:
-        with session.get(
-            pack.url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT
-        ) as response:
-            mode = _write_mode(pack, response, offset, partial)
-            if mode is None:
-                return
-            written = offset if mode == "ab" else 0
-            with open(partial, mode) as file:
-                for chunk in response.iter_content(CHUNK_BYTES):
-                    written += len(chunk)
-                    if written > pack.size_bytes:
-                        break
-                    file.write(chunk)
-    except requests.RequestException as e:
-        # The .part file stays, so running the command again resumes.
-        logger.warning("Download of the song pack %s failed: %s", pack.id, e)
-        raise PackError(
-            f"Downloading the song pack {pack.id} failed ({e}); "
-            "run the command again to resume."
-        ) from e
-    if written > pack.size_bytes:
-        partial.unlink()
-        raise PackError(
-            f"The song pack {pack.id} is larger than the {pack.size_bytes} "
-            "bytes its definition allows; the download was deleted."
+        return download_cached(
+            pack.url,
+            archive,
+            label=f"song pack {pack.id}",
+            max_bytes=pack.size_bytes,
+            sha256=pack.sha256,
+            check=lambda partial: _check_zip(pack, partial),
+            session=session,
         )
-
-
-def _write_mode(
-    pack: PackDefinition, response: requests.Response, offset: int, partial: Path
-) -> str | None:
-    """How to store the reply: append, start over, or nothing left to fetch."""
-    if offset and response.status_code == 206:
-        content_range = response.headers.get("Content-Range", "")
-        if content_range.startswith(f"bytes {offset}-"):
-            return "ab"
-        partial.unlink()
-        raise PackError(
-            f"The server sent the wrong part of the song pack {pack.id} "
-            f"({content_range or 'no Content-Range'}); the partial download "
-            "was deleted, run the command again to start over."
-        )
-    if offset and response.status_code == 416:
-        # The range starts at or after the end: the file was already complete
-        # when the last run stopped. The checksum and the zip check follow.
-        return None
-    if response.status_code == 200:
-        # A fresh download, or a server without range support: the body is
-        # the whole file.
-        return "wb"
-    raise PackError(
-        f"Downloading the song pack {pack.id} failed: the server answered "
-        f"HTTP {response.status_code}."
-    )
-
-
-def _check_checksum(pack: PackDefinition, partial: Path) -> None:
-    if pack.sha256 is None:
-        return
-    digest = hashlib.sha256()
-    with open(partial, "rb") as file:
-        while chunk := file.read(CHUNK_BYTES):
-            digest.update(chunk)
-    if digest.hexdigest() != pack.sha256:
-        partial.unlink()
-        raise PackError(
-            f"The song pack {pack.id} does not match the checksum in its "
-            "definition; the download was deleted."
-        )
+    except DownloadError as e:
+        raise PackError(str(e)) from e
 
 
 def _check_zip(pack: PackDefinition, partial: Path) -> None:
@@ -252,13 +148,11 @@ def _check_zip(pack: PackDefinition, partial: Path) -> None:
     archive is never downloaded again, so a bad one would break every later
     run of the pack.
     """
-    if zipfile.is_zipfile(partial):
-        return
-    partial.unlink()
-    raise PackError(
-        f"The download of the song pack {pack.id} is not a complete zip "
-        "archive; it was deleted, run the command again to start over."
-    )
+    if not zipfile.is_zipfile(partial):
+        raise DownloadError(
+            f"The download of the song pack {pack.id} is not a complete zip "
+            "archive; it was deleted, run the command again to start over."
+        )
 
 
 @dataclass
