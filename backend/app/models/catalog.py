@@ -1,0 +1,26 @@
+from app.database import Base
+from sqlalchemy import Column, Integer, SmallInteger, String
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
+
+
+class CatalogSong(Base):
+    """One song of the open metadata catalog, used to find listening links.
+
+    The rows come only from the catalog import, which replaces them all at
+    once, so nothing else in the database refers to them.
+    """
+
+    __tablename__ = "catalog_songs"
+
+    # The Wikidata item (for example "Q123"): stable across catalog releases.
+    wikidata_id = Column(String(16), primary_key=True)
+    title = Column(String(500), nullable=False)
+    artist = Column(String(500), nullable=True)
+    release_year = Column(SmallInteger, nullable=True)
+    genres = Column(ARRAY(String(100)), nullable=False)
+    spotify_track_id = Column(String(22), nullable=True)
+    youtube_video_id = Column(String(11), nullable=True)
+    isrc = Column(String(12), nullable=True)
+    musicbrainz_recording_id = Column(UUID(as_uuid=True), nullable=True)
+    # How well known the song is: the number of Wikipedia articles about it.
+    popularity = Column(Integer, nullable=True)
