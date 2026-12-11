@@ -6,7 +6,7 @@
  * check never gets in the way of using the app: any failure is logged and
  * treated as "no update".
  */
-import { registerPlugin } from '@capacitor/core'
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 
 const REPOSITORY = 'xbankov/songbook'
 const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPOSITORY}/releases/latest`
@@ -32,8 +32,20 @@ export interface AvailableUpdate {
   checksumUrl: string
 }
 
+/** Progress of an install, reported by the native plugin. */
+export type InstallProgress = { stage: 'downloading'; percent?: number } | { stage: 'installing' }
+
+/** Error code from the plugin when Android does not let the app install APKs yet. */
+export const INSTALL_NOT_ALLOWED = 'INSTALL_NOT_ALLOWED'
+
 interface UpdaterPlugin {
   getVersion(): Promise<InstalledVersion>
+  installRelease(options: { url: string; checksumUrl: string }): Promise<void>
+  openInstallSettings(): Promise<void>
+  addListener(
+    eventName: 'updateProgress',
+    listener: (progress: InstallProgress) => void,
+  ): Promise<PluginListenerHandle>
 }
 
 interface CachedCheck {
@@ -188,4 +200,26 @@ let launchCheck: Promise<AvailableUpdate | null> | null = null
 export function checkForUpdateOnce(): Promise<AvailableUpdate | null> {
   launchCheck ??= checkForUpdate()
   return launchCheck
+}
+
+/**
+ * Download, verify and install `update`. The plugin checks the APK against
+ * its `.sha256` file before Android's install dialog opens. Rejects with the
+ * plugin's error, whose `code` tells what failed.
+ */
+export async function installUpdate(
+  update: AvailableUpdate,
+  onProgress: (progress: InstallProgress) => void,
+): Promise<void> {
+  const listener = await Updater.addListener('updateProgress', onProgress)
+  try {
+    await Updater.installRelease({ url: update.apkUrl, checksumUrl: update.checksumUrl })
+  } finally {
+    await listener.remove()
+  }
+}
+
+/** Open the Android screen where the user lets the app install updates. */
+export function openInstallSettings(): Promise<void> {
+  return Updater.openInstallSettings()
 }
