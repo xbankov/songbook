@@ -11,6 +11,7 @@ from app.services.converters import (
     song_model_from_row,
     transpose_chordpro_body,
 )
+from app.services.cover_image import cover_image_data_uri
 from app.services.http import content_disposition
 from app.services.music_theory import SongModel
 from app.services.pdf import (
@@ -23,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, undefer
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -110,7 +111,10 @@ async def export_songbook_pdf(
     result = await db.execute(
         select(Songbook)
         .where(Songbook.id == songbook_id)
-        .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
+        .options(
+            selectinload(Songbook.entries).selectinload(SongbookEntry.song),
+            undefer(Songbook.cover_image),
+        )
     )
     songbook = result.scalar_one_or_none()
     if not songbook:
@@ -141,6 +145,11 @@ async def export_songbook_pdf(
         metadata=songbook_metadata(songbook),
         print_settings=SongbookPrintSettings.model_validate(
             songbook.print_settings or {}
+        ),
+        cover_image=(
+            cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
+            if songbook.has_cover_image
+            else None
         ),
     )
     return Response(
