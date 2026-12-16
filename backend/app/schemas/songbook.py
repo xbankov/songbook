@@ -115,4 +115,5 @@ class SongbookOrderUpdate(BaseModel):
 
 
 class SongbookDetailOut(SongbookOut):
-    entries: list[SongbookEntryOut] = []
+    # Entries of deleted songs stay stored but are not shown.
+    entries: list[SongbookEntryOut] = Field(validation_alias="visible_entries")

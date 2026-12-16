@@ -60,7 +60,7 @@ async def list_songs(
             .where(song_tags.c.song_id == Song.id, Tag.name == name)
         )
 
-    query = select(Song)
+    query = select(Song).where(Song.deleted_at.is_(None))
     if search:
         query = query.where(
             Song.title.ilike(f"%{search}%") | Song.artist.ilike(f"%{search}%")
