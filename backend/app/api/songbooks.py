@@ -189,8 +189,9 @@ async def reorder_songbook(
     for index, entry_id in enumerate(body.entry_ids):
         entries[entry_id].sort_order = index
     songbook.updated_at = datetime.now(timezone.utc)
+    # No refresh: it would reload the entries without their songs, and the
+    # response needs both.
     await db.flush()
-    await db.refresh(songbook)
     songbook.entries.sort(key=lambda entry: entry.sort_order)
     return songbook
 
