@@ -466,9 +466,10 @@ Closed: #15 (regression test added), #33 (re-triaged), #37 (fields replace body 
    directory. Generic attachment types and storage are still open (#43).
 6. **Metadata model (resolved).** Difficulty and genre are tags (`difficulty:*`,
    `genre:*`); see #26. Other metadata stays flexible.
-7. **Import policy (resolved).** Keep source URLs, private use, deletion on
-   request; the policy is documented in the README. Imports are user-initiated
-   only; no background crawler and no public chord catalog. See #60.
+7. **Import policy (resolved).** Keep source URLs, private use. Deleting a song
+   hides it but keeps its data, because v1 has no purge. The policy is
+   documented in the README. Imports are user-initiated only; no background
+   crawler and no public chord catalog. See #60.
 8. **Mobile stack.** Capacitor + Vue vs a separate native app. Recommendation:
    Capacitor + Vue + PWA.
 9. **#89 songbook metadata storage (resolved).** Dedicated nullable columns
