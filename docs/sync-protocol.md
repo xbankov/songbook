@@ -48,7 +48,7 @@ that history.
 | `name`                           | string, 1–512     | Required, not blank                     |
 | `description`, `author`, `genre` | string or null    | Same limits as the REST API             |
 | `date`                           | date or null      |                                         |
-| `difficulty`                     | string or null    |                                         |
+| `subtitle`, `difficulty`         | string or null    | Same limits as the REST API             |
 | `chord_diagrams`                 | string            | `none`, `uncommon` or `all`             |
 | `print_settings`                 | object or null    | Same shape as the REST API              |
 | `entries`                        | list              | The whole ordered entry list, see below |

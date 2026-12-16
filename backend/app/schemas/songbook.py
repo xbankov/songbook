@@ -8,12 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SongbookMetadata(BaseModel):
+    subtitle: str | None = Field(None, max_length=512)
     author: str | None = Field(None, max_length=256)
     date: Date | None = None
     genre: str | None = Field(None, max_length=128)
     difficulty: str | None = Field(None, max_length=64)
 
-    @field_validator("author", "genre", "difficulty")
+    @field_validator("subtitle", "author", "genre", "difficulty")
     @classmethod
     def _blank_to_none(cls, value: str | None) -> str | None:
         if value is None:
@@ -72,6 +73,7 @@ class SongbookUpdate(SongbookMetadata):
 class SongbookOut(BaseModel):
     id: UUID
     name: str
+    subtitle: str | None = None
     description: str | None
     author: str | None = None
     date: Date | None = None

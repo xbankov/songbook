@@ -36,6 +36,7 @@ export const song2 = {
 export const songbook = {
   id: '66666666-6666-6666-6666-666666666666',
   name: 'My Book',
+  subtitle: null as string | null,
   description: 'A test songbook',
   author: 'Jane',
   date: null as string | null,
