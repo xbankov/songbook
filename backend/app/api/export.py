@@ -21,6 +21,7 @@ from app.services.pdf import (
 )
 from app.services.settings import get_or_create_settings as get_global_settings
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -135,7 +136,10 @@ async def export_songbook_pdf(
                 "capo": entry.capo,
             }
         )
-    pdf = _render_songbook_pdf(
+    # A large cover image takes seconds to render. In a worker thread it does
+    # not hold up other requests.
+    pdf = await run_in_threadpool(
+        _render_songbook_pdf,
         songs,
         settings=settings,
         title=songbook.name,
