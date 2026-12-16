@@ -117,6 +117,28 @@ test.describe('songbook cover image', () => {
     await expect(section).toHaveCount(0)
   })
 
+  test('dims the cover buttons until an upload ends', async ({ page }) => {
+    await mockCover(page, { stored: true })
+    const refuseUpload = await holdUploads(page)
+    const section = await openCoverSection(page)
+    const choose = section.locator('label')
+    const remove = section.getByRole('button', { name: 'Remove image' })
+
+    await section.getByLabel('Choose cover image').setInputFiles(coverFile)
+    await expect(remove).toBeDisabled()
+    for (const button of [choose, remove]) {
+      await expect(button).toHaveCSS('opacity', '0.5')
+      await expect(button).toHaveCSS('cursor', 'not-allowed')
+    }
+
+    refuseUpload()
+    await expect(remove).toBeEnabled()
+    for (const button of [choose, remove]) {
+      await expect(button).toHaveCSS('opacity', '1')
+      await expect(button).toHaveCSS('cursor', 'pointer')
+    }
+  })
+
   test('shows an upload error when a save ends during the upload', async ({ page }) => {
     await mockCover(page, { stored: false })
     const refuseUpload = await holdUploads(page)
