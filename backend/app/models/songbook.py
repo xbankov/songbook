@@ -13,6 +13,8 @@ class Songbook(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name = Column(String(512), nullable=False)
+    # A second line under the title on the songbook page and the PDF cover.
+    subtitle = Column(String(512), nullable=True)
     description = Column(Text, nullable=True, default="")
     # Songbook metadata (#89), shown on the songbook page and the PDF cover.
     author = Column(String(256), nullable=True)

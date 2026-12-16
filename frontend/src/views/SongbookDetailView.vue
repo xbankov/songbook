@@ -21,6 +21,7 @@ const error = ref('')
 const editing = ref(false)
 const showPrintSettings = ref(false)
 const editName = ref('')
+const editSubtitle = ref('')
 const editDesc = ref('')
 const editAuthor = ref('')
 const editDate = ref('')
@@ -76,6 +77,7 @@ function toggleExpand(entryId: string) {
 function startEdit() {
   if (!songbook.value) return
   editName.value = songbook.value.name
+  editSubtitle.value = songbook.value.subtitle || ''
   editDesc.value = songbook.value.description || ''
   editAuthor.value = songbook.value.author || ''
   editDate.value = songbook.value.date || ''
@@ -97,6 +99,7 @@ async function saveEdit() {
   }
   // Blank text clears a metadata field (sent as null).
   const metadata = [
+    ['subtitle', editSubtitle.value.trim(), book.subtitle],
     ['author', editAuthor.value.trim(), book.author],
     ['date', editDate.value, book.date],
     ['genre', editGenre.value.trim(), book.genre],
@@ -234,6 +237,7 @@ async function downloadChordPro() {
     <div class="header">
       <div>
         <h1>{{ songbook.name }}</h1>
+        <p v-if="songbook.subtitle" class="subtitle">{{ songbook.subtitle }}</p>
         <p v-if="songbook.description" class="desc">{{ songbook.description }}</p>
         <p v-if="metadataLine.length" class="book-meta">
           <span v-for="item in metadataLine" :key="item">{{ item }}</span>
@@ -257,6 +261,13 @@ async function downloadChordPro() {
 
     <div v-if="editing" class="edit-book">
       <input v-model="editName" class="input" placeholder="Songbook name" />
+      <input
+        v-model="editSubtitle"
+        class="input"
+        maxlength="512"
+        placeholder="Subtitle"
+        aria-label="Subtitle"
+      />
       <input v-model="editDesc" class="input" placeholder="Description" />
       <input v-model="editAuthor" class="input" placeholder="Author" aria-label="Author" />
       <input v-model="editDate" class="input" type="date" aria-label="Date" />
@@ -387,6 +398,9 @@ async function downloadChordPro() {
 .header h1 {
   margin: 0;
   font-size: 1.4rem;
+}
+.subtitle {
+  margin: 0.25rem 0 0;
 }
 .desc {
   margin: 0.25rem 0 0;

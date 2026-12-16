@@ -27,6 +27,7 @@
     padding-top: 40%;
   }
   .songbook-cover h1 { font-size: 24pt; font-family: 'DejaVu Sans', sans-serif; }
+  .songbook-cover .songbook-subtitle { font-size: 16pt; color: #222; }
   .songbook-cover p { font-size: 12pt; color: #555; }
   .song-title {
     font-size: 14pt;
@@ -87,6 +88,9 @@
   {%- if cover_page %}
   <div class="songbook-cover">
     <h1>{{ songbook_title }}</h1>
+    {% if songbook_subtitle %}
+    <p class="songbook-subtitle">{{ songbook_subtitle }}</p>
+    {% endif %}
     {% if songbook_description %}
     <p>{{ songbook_description }}</p>
     {% endif %}

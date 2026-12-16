@@ -300,6 +300,7 @@ def generate_songbook_pdf(
     songs: list[SongModel],
     settings: Settings,
     title: str = "Songbook",
+    subtitle: str | None = None,
     description: str = "",
     per_song: list[dict] | None = None,
     metadata: list[tuple[str, str]] | None = None,
@@ -332,6 +333,7 @@ def generate_songbook_pdf(
         songs_data.append(data)
     html = template.render(
         songbook_title=title,
+        songbook_subtitle=subtitle,
         songbook_description=description,
         songbook_metadata=metadata or [],
         songs=songs_data,
