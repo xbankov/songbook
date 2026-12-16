@@ -27,12 +27,25 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Without the column a deleted record is an ordinary one again. Removing
     # the rows instead would destroy data that a downgrade must keep, so they
-    # come back, and the feed has to say so.
-    for entity_type, table in (("song", "songs"), ("songbook", "songbooks")):
-        op.execute(
-            "UPDATE sync_changes SET deleted = false, changed_at = now(), "
-            "seq = nextval('sync_changes_seq') "
-            f"WHERE entity_type = '{entity_type}' AND entity_id IN "
-            f"(SELECT id FROM {table} WHERE deleted_at IS NOT NULL)"
-        )
+    # come back, and the feed has to say so. Songs move first, so a client that
+    # applies changes in order has them before a songbook names them.
+    _mark_live("song", "SELECT id FROM songs WHERE deleted_at IS NOT NULL")
+    # A songbook also changes when its entry for a deleted song comes back.
+    _mark_live(
+        "songbook",
+        "SELECT id FROM songbooks WHERE deleted_at IS NOT NULL "
+        "UNION SELECT songbook_entries.songbook_id FROM songbook_entries "
+        "JOIN songs ON songs.id = songbook_entries.song_id "
+        "WHERE songs.deleted_at IS NOT NULL",
+    )
+    for table in ("songs", "songbooks"):
         op.drop_column(table, "deleted_at")
+
+
+def _mark_live(entity_type: str, ids_query: str) -> None:
+    """Give the feed rows of the selected records a new seq, as not deleted."""
+    op.execute(
+        "UPDATE sync_changes SET deleted = false, changed_at = now(), "
+        "seq = nextval('sync_changes_seq') "
+        f"WHERE entity_type = '{entity_type}' AND entity_id IN ({ids_query})"
+    )
