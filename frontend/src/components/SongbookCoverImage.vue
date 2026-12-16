@@ -17,7 +17,9 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const store = useSongbookStore()
 const imageUrl = ref('')
 const error = ref('')
-const busy = ref(false)
+// True while a change is being saved. This component shows the error of a
+// failed change, so the parent must keep it mounted until then.
+const busy = defineModel<boolean>('busy', { required: true })
 
 // Set once the stored image is replaced, removed or no longer needed, so a
 // slow first download does not bring it back.
