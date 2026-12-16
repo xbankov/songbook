@@ -102,6 +102,26 @@ def test_upload_stores_the_image_with_the_type_of_its_content(
     assert songbook.updated_at > OLD_UPDATE
 
 
+def test_upload_accepts_a_jpeg_that_holds_a_second_picture(request_cover):
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 30), "red").save(
+        buffer,
+        "MPO",
+        save_all=True,
+        append_images=[Image.new("RGB", (20, 15), "blue")],
+    )
+    content = buffer.getvalue()
+    with Image.open(io.BytesIO(content), formats=["JPEG"]) as image:
+        assert image.format == "MPO"
+    songbook = _songbook()
+
+    response = request_cover("POST", songbook, files=_file(content, "photo.jpg"))
+
+    assert response.status_code == 200
+    assert songbook.cover_image == content
+    assert songbook.cover_image_type == "image/jpeg"
+
+
 def test_download_returns_the_stored_image(request_cover):
     content = _image()
     songbook = _songbook(cover_image=content, cover_image_type="image/png")

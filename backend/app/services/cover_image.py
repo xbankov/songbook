@@ -13,10 +13,15 @@ MAX_COVER_IMAGE_LABEL = "10 MB"
 # and stays far below what would exhaust the server's memory in a PDF render.
 MAX_COVER_IMAGE_PIXELS = 50_000_000
 
-# Pillow format names and the media type each is served with. SVG is left out
-# on purpose: it can hold scripts and links to other files.
+# The Pillow decoders an upload may use. SVG is left out on purpose: it can
+# hold scripts and links to other files.
+COVER_IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+# The format names those decoders report. The JPEG decoder reports "MPO" for a
+# photo with more pictures stored after the first one, as many phones save it.
+# Such a file is still a JPEG, and viewers show its first picture.
 COVER_IMAGE_MEDIA_TYPES = {
     "JPEG": "image/jpeg",
+    "MPO": "image/jpeg",
     "PNG": "image/png",
     "WEBP": "image/webp",
 }
@@ -44,9 +49,7 @@ def cover_image_media_type(content: bytes) -> str:
     Raises InvalidCoverImage when the image cannot be used.
     """
     try:
-        with Image.open(
-            io.BytesIO(content), formats=tuple(COVER_IMAGE_MEDIA_TYPES)
-        ) as image:
+        with Image.open(io.BytesIO(content), formats=COVER_IMAGE_FORMATS) as image:
             # Opening reads only the header, so this runs before any pixels
             # are unpacked.
             if image.width * image.height > MAX_COVER_IMAGE_PIXELS:
