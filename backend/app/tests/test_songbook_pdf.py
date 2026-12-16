@@ -1,9 +1,12 @@
+import io
 import re
 from pathlib import Path
 
 import pytest
 from app.schemas.songbook import SongbookPrintSettings
+from app.services.cover_image import cover_image_data_uri
 from jinja2 import Environment, FileSystemLoader
+from PIL import Image
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
@@ -102,6 +105,7 @@ def _songbook_html(
     monkeypatch,
     per_song: list[dict],
     print_settings: SongbookPrintSettings | None = None,
+    **cover: str | list[tuple[str, str]],
 ) -> str:
     from types import SimpleNamespace
 
@@ -123,6 +127,7 @@ def _songbook_html(
         settings=settings,
         per_song=per_song,
         print_settings=print_settings,
+        **cover,
     )
     return _CapturingHtml.rendered[0]
 
@@ -244,6 +249,7 @@ def test_songbook_pdf_shows_the_cover_page_when_enabled(monkeypatch):
 
     assert '<div class="songbook-cover">' in html
     assert "<h1>Songbook</h1>" in html
+    assert 'class="songbook-subtitle"' not in html
 
 
 def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
@@ -264,6 +270,91 @@ def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
 
     assert len(html_class(string=with_cover).render().pages) == 2
     assert len(html_class(string=without_cover).render().pages) == 1
+
+
+def _cover_image(size: tuple[int, int]) -> str:
+    buffer = io.BytesIO()
+    Image.new("RGB", size, "red").save(buffer, "PNG")
+    return cover_image_data_uri(buffer.getvalue(), "image/png")
+
+
+def test_songbook_pdf_shows_the_cover_image(monkeypatch):
+    image = _cover_image((4, 3))
+
+    html = _songbook_html(monkeypatch, [{}], cover_image=image)
+
+    assert '<div class="songbook-cover with-image">' in html
+    assert f'<img src="{image}" alt="">' in html
+    # Half of A4's 297 mm less two 15 mm margins.
+    assert "max-height: 133mm;" in html
+
+
+@pytest.mark.parametrize(
+    "paper_size, margin_mm, height_mm",
+    [
+        # 210 mm less two 15 mm margins and 95 mm for the text.
+        ("A4", 15, 85),
+        ("A5", 15, 23),
+        # The text alone fills this page, so the image gets its smallest size.
+        ("A5", 40, 20),
+    ],
+)
+def test_songbook_cover_image_is_smaller_on_a_landscape_page(
+    monkeypatch, paper_size, margin_mm, height_mm
+):
+    html = _songbook_html(
+        monkeypatch,
+        [{}],
+        print_settings=SongbookPrintSettings(
+            paper_size=paper_size, orientation="landscape", margin_mm=margin_mm
+        ),
+        cover_image=_cover_image((4, 3)),
+    )
+
+    assert f"max-height: {height_mm}mm;" in html
+
+
+def test_songbook_pdf_without_a_cover_page_leaves_out_the_image(monkeypatch):
+    html = _songbook_html(
+        monkeypatch,
+        [{}],
+        print_settings=SongbookPrintSettings(cover_page=False),
+        cover_image=_cover_image((4, 3)),
+    )
+
+    assert "<img" not in html
+
+
+@pytest.mark.parametrize("paper_size", ["A4", "A5", "Letter"])
+@pytest.mark.parametrize("orientation", ["portrait", "landscape"])
+@pytest.mark.parametrize("image_size", [(3000, 300), (300, 3000)])
+def test_songbook_cover_with_an_image_stays_on_one_page(
+    monkeypatch, paper_size, orientation, image_size
+):
+    from app.services import pdf
+
+    html_class = pdf._load_weasyprint_html()
+    if html_class is None:
+        pytest.skip("WeasyPrint cannot load on this machine")
+    html = _songbook_html(
+        monkeypatch,
+        [{}],
+        print_settings=SongbookPrintSettings(
+            paper_size=paper_size, orientation=orientation, table_of_contents=False
+        ),
+        subtitle="Songs for the fire",
+        description="Songs we sing around the fire every summer. " * 3,
+        metadata=[
+            ("Author", "Jana"),
+            ("Date", "2026-07-01"),
+            ("Genre", "Folk"),
+            ("Difficulty", "Easy"),
+        ],
+        cover_image=_cover_image(image_size),
+    )
+
+    # The cover and one song.
+    assert len(html_class(string=html).render().pages) == 2
 
 
 def test_songbook_pdf_keeps_songs_together_instead_of_a_page_each(monkeypatch):

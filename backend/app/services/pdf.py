@@ -11,6 +11,15 @@ TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
 logger = logging.getLogger(__name__)
 
+# Portrait page heights and widths in millimetres.
+PAGE_SIZES_MM = {"A4": (297, 210), "A5": (210, 148), "Letter": (279, 216)}
+DEFAULT_MARGIN_MM = 15
+# Height kept free for the cover text next to an image: a one-line title and
+# subtitle, a description of up to three lines and the four details.
+COVER_TEXT_HEIGHT_MM = 95
+# Below this a cover image is too small to be worth printing.
+MIN_COVER_IMAGE_HEIGHT_MM = 20
+
 
 def _build_line_data(line_parts: list) -> dict:
     text_chars = []
@@ -271,6 +280,20 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
     return io.BytesIO(pdf.output())
 
 
+def _cover_image_height_mm(print_settings: SongbookPrintSettings) -> int:
+    """Tallest cover image that leaves room for the text on the same page.
+
+    At most half the space between the page margins, and less on a low page.
+    Text longer than COVER_TEXT_HEIGHT_MM, or a low page with wide margins,
+    can still continue on a second page.
+    """
+    height, width = PAGE_SIZES_MM[print_settings.paper_size or "A4"]
+    if print_settings.orientation == "landscape":
+        height = width
+    space = height - 2 * (print_settings.margin_mm or DEFAULT_MARGIN_MM)
+    return max(MIN_COVER_IMAGE_HEIGHT_MM, min(space // 2, space - COVER_TEXT_HEIGHT_MM))
+
+
 def _songbook_layout(
     settings: Settings, print_settings: SongbookPrintSettings
 ) -> dict[str, str | int | bool]:
@@ -284,12 +307,13 @@ def _songbook_layout(
         page_size = f"{page_size} {print_settings.orientation}"
     return {
         "page_size": page_size,
-        "margin_mm": print_settings.margin_mm or 15,
+        "margin_mm": print_settings.margin_mm or DEFAULT_MARGIN_MM,
         "font_size": print_settings.font_size or settings.font_size,
         "chord_weight": print_settings.chord_weight or "bold",
         "chord_color": print_settings.chord_color or "#2c5282",
         "page_numbers": print_settings.page_numbers is not False,
         "cover_page": print_settings.cover_page is not False,
+        "cover_image_height_mm": _cover_image_height_mm(print_settings),
         "table_of_contents": print_settings.table_of_contents is not False,
         "page_breaks": print_settings.page_breaks or "new_page",
         "section_labels": print_settings.section_labels or "underlined",
@@ -300,15 +324,18 @@ def generate_songbook_pdf(
     songs: list[SongModel],
     settings: Settings,
     title: str = "Songbook",
+    subtitle: str | None = None,
     description: str = "",
     per_song: list[dict] | None = None,
     metadata: list[tuple[str, str]] | None = None,
     print_settings: SongbookPrintSettings | None = None,
+    cover_image: str | None = None,
 ) -> io.BytesIO:
     """Render a songbook PDF.
 
     ``metadata`` is a list of (label, value) pairs for the cover.
     ``print_settings`` is the songbook's own layout, if it has one.
+    ``cover_image`` is a ``data:`` URI of the picture on the cover.
     """
     per_song = per_song or [{} for _ in songs]
     html_class = _load_weasyprint_html()
@@ -332,8 +359,10 @@ def generate_songbook_pdf(
         songs_data.append(data)
     html = template.render(
         songbook_title=title,
+        songbook_subtitle=subtitle,
         songbook_description=description,
         songbook_metadata=metadata or [],
+        cover_image=cover_image,
         songs=songs_data,
         font=settings.font,
         display_mode="above",

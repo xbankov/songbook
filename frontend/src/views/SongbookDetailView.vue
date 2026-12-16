@@ -5,6 +5,7 @@ import { useSongbookStore } from '../stores/songbooks'
 import { useSongStore } from '../stores/songs'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SongbookCoverImage from '../components/SongbookCoverImage.vue'
 import SongbookPrintPanel from '../components/SongbookPrintPanel.vue'
 import { downloadFile, openFile } from '../api/client'
 import { capoShapeShift } from '../utils/chords'
@@ -19,8 +20,10 @@ const addSongId = ref('')
 const expandedEntry = ref<string | null>(null)
 const error = ref('')
 const editing = ref(false)
+const coverBusy = ref(false)
 const showPrintSettings = ref(false)
 const editName = ref('')
+const editSubtitle = ref('')
 const editDesc = ref('')
 const editAuthor = ref('')
 const editDate = ref('')
@@ -76,6 +79,7 @@ function toggleExpand(entryId: string) {
 function startEdit() {
   if (!songbook.value) return
   editName.value = songbook.value.name
+  editSubtitle.value = songbook.value.subtitle || ''
   editDesc.value = songbook.value.description || ''
   editAuthor.value = songbook.value.author || ''
   editDate.value = songbook.value.date || ''
@@ -97,6 +101,7 @@ async function saveEdit() {
   }
   // Blank text clears a metadata field (sent as null).
   const metadata = [
+    ['subtitle', editSubtitle.value.trim(), book.subtitle],
     ['author', editAuthor.value.trim(), book.author],
     ['date', editDate.value, book.date],
     ['genre', editGenre.value.trim(), book.genre],
@@ -109,7 +114,8 @@ async function saveEdit() {
     if (Object.keys(data).length) {
       await store.updateSongbook(route.params.id as string, data)
     }
-    editing.value = false
+    // An upload started during the save may still fail; keep its error visible.
+    if (!coverBusy.value) editing.value = false
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not update songbook'
   }
@@ -234,6 +240,7 @@ async function downloadChordPro() {
     <div class="header">
       <div>
         <h1>{{ songbook.name }}</h1>
+        <p v-if="songbook.subtitle" class="subtitle">{{ songbook.subtitle }}</p>
         <p v-if="songbook.description" class="desc">{{ songbook.description }}</p>
         <p v-if="metadataLine.length" class="book-meta">
           <span v-for="item in metadataLine" :key="item">{{ item }}</span>
@@ -257,6 +264,13 @@ async function downloadChordPro() {
 
     <div v-if="editing" class="edit-book">
       <input v-model="editName" class="input" placeholder="Songbook name" />
+      <input
+        v-model="editSubtitle"
+        class="input"
+        maxlength="512"
+        placeholder="Subtitle"
+        aria-label="Subtitle"
+      />
       <input v-model="editDesc" class="input" placeholder="Description" />
       <input v-model="editAuthor" class="input" placeholder="Author" aria-label="Author" />
       <input v-model="editDate" class="input" type="date" aria-label="Date" />
@@ -267,9 +281,16 @@ async function downloadChordPro() {
         placeholder="Difficulty"
         aria-label="Difficulty"
       />
-      <button @click="saveEdit" class="btn-primary">Save</button>
-      <button @click="editing = false" class="btn-secondary">Cancel</button>
+      <button @click="saveEdit" class="btn-primary" :disabled="coverBusy">Save</button>
+      <button @click="editing = false" class="btn-secondary" :disabled="coverBusy">Cancel</button>
     </div>
+
+    <SongbookCoverImage
+      v-if="editing"
+      v-model:busy="coverBusy"
+      :songbook-id="songbook.id"
+      :has-image="songbook.has_cover_image"
+    />
 
     <SongbookPrintPanel
       v-if="showPrintSettings"
@@ -388,6 +409,9 @@ async function downloadChordPro() {
   margin: 0;
   font-size: 1.4rem;
 }
+.subtitle {
+  margin: 0.25rem 0 0;
+}
 .desc {
   margin: 0.25rem 0 0;
   color: var(--text-muted);
@@ -505,6 +529,7 @@ async function downloadChordPro() {
   border-color: var(--accent);
   color: #000;
 }
+.edit-book button:disabled,
 .entry-controls button:disabled {
   opacity: 0.5;
   cursor: not-allowed;

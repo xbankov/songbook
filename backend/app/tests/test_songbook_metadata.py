@@ -1,5 +1,6 @@
 """Songbook metadata (#89); the chord chart was removed in #143."""
 
+import asyncio
 from datetime import date, datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace
@@ -91,11 +92,13 @@ def test_songbook_pdf_shows_metadata_and_no_chord_chart(monkeypatch):
         [SongModel.from_chordpro("[G]Hello [E7]world")],
         settings,
         title="Book",
+        subtitle="Rock & roll",
         per_song=[{"transpose": 2}],
         metadata=[("Author", "Jane"), ("Genre", "bluegrass")],
     )
 
     html = rendered["html"]
+    assert '<p class="songbook-subtitle">Rock &amp; roll</p>' in html
     assert "Author:</span> Jane" in html
     assert "Genre:</span> bluegrass" in html
     # The per-songbook chord chart was removed in #143.
@@ -122,6 +125,7 @@ def test_update_songbook_saves_metadata():
     response = _put(
         songbook,
         {
+            "subtitle": " Songs for the fire ",
             "author": "Jane",
             "date": "2026-05-01",
             "genre": "bluegrass",
@@ -131,11 +135,21 @@ def test_update_songbook_saves_metadata():
 
     assert response.status_code == 200
     body = response.json()
+    assert body["subtitle"] == "Songs for the fire"
     assert body["author"] == "Jane"
     assert body["date"] == "2026-05-01"
     assert body["genre"] == "bluegrass"
     assert body["difficulty"] == "easy"
     assert body["name"] == "Book"
+
+
+def test_update_songbook_rejects_a_subtitle_that_is_too_long():
+    songbook = _songbook(subtitle="Kept")
+
+    response = _put(songbook, {"subtitle": "x" * 513})
+
+    assert response.status_code == 422
+    assert songbook.subtitle == "Kept"
 
 
 def test_update_songbook_ignores_null_for_required_fields():
@@ -169,15 +183,27 @@ def test_songbook_has_no_chord_chart_endpoint():
     assert response.status_code == 404
 
 
+def _on_event_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
 def test_songbook_pdf_export_passes_metadata(monkeypatch):
-    songbook = _songbook(author="Jane", chord_diagrams="all")
+    songbook = _songbook(
+        author="Jane", subtitle="Songs for the fire", chord_diagrams="all"
+    )
+    songbook.cover_image = b"image"
+    songbook.cover_image_type = "image/png"
     captured: dict = {}
 
     async def fake_settings(_db):
         return SimpleNamespace(double_column=0, transpose=0)
 
     def fake_pdf(songs, **kwargs):
-        captured.update(kwargs)
+        captured.update(kwargs, on_event_loop=_on_event_loop())
         return BytesIO(b"%PDF-1.4")
 
     monkeypatch.setattr(export_api, "get_global_settings", fake_settings)
@@ -196,6 +222,10 @@ def test_songbook_pdf_export_passes_metadata(monkeypatch):
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
+    # Rendering on the event loop would block all other requests.
+    assert captured["on_event_loop"] is False
     assert captured["metadata"] == [("Author", "Jane")]
+    assert captured["cover_image"] == "data:image/png;base64,aW1hZ2U="
+    assert captured["subtitle"] == "Songs for the fire"
     # The stored column no longer affects the PDF.
     assert "chord_diagrams" not in captured

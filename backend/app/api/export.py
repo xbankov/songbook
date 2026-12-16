@@ -11,6 +11,7 @@ from app.services.converters import (
     song_model_from_row,
     transpose_chordpro_body,
 )
+from app.services.cover_image import cover_image_data_uri
 from app.services.http import content_disposition
 from app.services.music_theory import SongModel
 from app.services.pdf import (
@@ -20,10 +21,11 @@ from app.services.pdf import (
 )
 from app.services.settings import get_or_create_settings as get_global_settings
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, undefer
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -110,7 +112,10 @@ async def export_songbook_pdf(
     result = await db.execute(
         select(Songbook)
         .where(Songbook.id == songbook_id)
-        .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
+        .options(
+            selectinload(Songbook.entries).selectinload(SongbookEntry.song),
+            undefer(Songbook.cover_image),
+        )
     )
     songbook = result.scalar_one_or_none()
     if not songbook:
@@ -131,15 +136,24 @@ async def export_songbook_pdf(
                 "capo": entry.capo,
             }
         )
-    pdf = _render_songbook_pdf(
+    # A large cover image takes seconds to render. In a worker thread it does
+    # not hold up other requests.
+    pdf = await run_in_threadpool(
+        _render_songbook_pdf,
         songs,
         settings=settings,
         title=songbook.name,
+        subtitle=songbook.subtitle,
         description=songbook.description or "",
         per_song=per_song,
         metadata=songbook_metadata(songbook),
         print_settings=SongbookPrintSettings.model_validate(
             songbook.print_settings or {}
+        ),
+        cover_image=(
+            cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
+            if songbook.has_cover_image
+            else None
         ),
     )
     return Response(

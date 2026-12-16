@@ -377,3 +377,77 @@ def test_sync_migration_backfills_the_feed_and_downgrades(clean_db):
     assert tuple(_run(count_records)) == (1, 1)
     # Upgrading again works, so the downgrade also removed the sequence.
     command.upgrade(config, "head")
+
+
+@needs_postgres
+def test_subtitle_migration_keeps_songbooks_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0008")
+    ids = {"book_id": uuid4()}
+
+    def insert_songbook(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, description, author, "
+                "created_at, updated_at) VALUES (:book_id, 'Book', 'About', "
+                "'Jane', now(), now())"
+            ),
+            ids,
+        )
+
+    def read_songbook(connection):
+        return (
+            connection.execute(text("SELECT * FROM songbooks WHERE id = :book_id"), ids)
+            .one()
+            ._asdict()
+        )
+
+    _run(insert_songbook)
+    command.upgrade(config, "0009")
+
+    upgraded = _run(read_songbook)
+    assert upgraded["subtitle"] is None
+    assert (upgraded["name"], upgraded["author"]) == ("Book", "Jane")
+
+    command.downgrade(config, "0008")
+
+    downgraded = _run(read_songbook)
+    assert "subtitle" not in downgraded
+    assert (downgraded["name"], downgraded["author"]) == ("Book", "Jane")
+
+
+@needs_postgres
+def test_cover_image_migration_keeps_songbooks_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0009")
+    ids = {"book_id": uuid4()}
+
+    def insert_songbook(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, subtitle, created_at, "
+                "updated_at) VALUES (:book_id, 'Book', 'Sub', now(), now())"
+            ),
+            ids,
+        )
+
+    def read_songbook(connection):
+        return (
+            connection.execute(text("SELECT * FROM songbooks WHERE id = :book_id"), ids)
+            .one()
+            ._asdict()
+        )
+
+    _run(insert_songbook)
+    command.upgrade(config, "0010")
+
+    upgraded = _run(read_songbook)
+    assert upgraded["cover_image"] is None
+    assert upgraded["cover_image_type"] is None
+    assert (upgraded["name"], upgraded["subtitle"]) == ("Book", "Sub")
+
+    command.downgrade(config, "0009")
+
+    downgraded = _run(read_songbook)
+    assert {"cover_image", "cover_image_type"}.isdisjoint(downgraded)
+    assert (downgraded["name"], downgraded["subtitle"]) == ("Book", "Sub")

@@ -14,7 +14,7 @@ document is the contract; the code follows it.
 | Stale pushes    | Last write wins; the response carries the overwritten server copy so the app warns   |
 | Library scope   | One library per server (single-user, see the roadmap); no `library` parameter        |
 | Auth            | The existing login (Bearer access token); per-device API keys replace it with #75    |
-| Binary content  | Not synced in v1 (tabs, audio, sources); a later version uses content hashes for it  |
+| Binary content  | Not synced in v1 (tabs, audio, sources, cover images); content hashes come later     |
 | Web app         | Keeps using the REST API; REST changes are recorded and reach clients like any other |
 
 ## Records
@@ -48,7 +48,7 @@ that history.
 | `name`                           | string, 1–512     | Required, not blank                     |
 | `description`, `author`, `genre` | string or null    | Same limits as the REST API             |
 | `date`                           | date or null      |                                         |
-| `difficulty`                     | string or null    |                                         |
+| `subtitle`, `difficulty`         | string or null    | Same limits as the REST API             |
 | `chord_diagrams`                 | string            | `none`, `uncommon` or `all`             |
 | `print_settings`                 | object or null    | Same shape as the REST API              |
 | `entries`                        | list              | The whole ordered entry list, see below |
