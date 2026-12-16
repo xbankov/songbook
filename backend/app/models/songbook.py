@@ -2,9 +2,18 @@ import uuid
 from datetime import datetime, timezone
 
 from app.database import Base
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 
 class Songbook(Base):
@@ -27,6 +36,11 @@ class Songbook(Base):
     # The songbook's own print layout. Missing keys, or NULL, follow the
     # global settings, so a songbook prints as before until someone sets them.
     print_settings = Column(JSONB, nullable=True)
+    # The picture on the PDF cover. It is stored in the database so a backup
+    # includes it, and deferred so lists and edits do not load the bytes.
+    cover_image = deferred(Column(LargeBinary, nullable=True))
+    # Media type of cover_image; NULL means the songbook has no cover image.
+    cover_image_type = Column(String(32), nullable=True)
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -45,6 +59,10 @@ class Songbook(Base):
         lazy="selectin",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def has_cover_image(self) -> bool:
+        return self.cover_image_type is not None
 
 
 class SongbookEntry(Base):

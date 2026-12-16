@@ -14,6 +14,7 @@ from app.api import (
     song_import,
     song_media,
     song_versions,
+    songbook_cover,
     songbooks,
     songs,
     tabs,
@@ -23,6 +24,7 @@ from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
 from app.services.auth import decode_token
+from app.services.cover_image import MAX_COVER_IMAGE_BYTES, MAX_COVER_IMAGE_LABEL
 from app.services.song_audio import MAX_AUDIO_BYTES, MAX_AUDIO_LABEL
 from app.services.song_tabs import MAX_TAB_BYTES, MAX_TAB_LABEL
 from app.services.tab_collection import (
@@ -50,13 +52,18 @@ app = FastAPI(
 )
 
 
-# Uploads checked before FastAPI parses the multipart body, keyed by the last
-# path segment of POST /api/songs/{id}/<segment>: (byte limit, limit label).
+# Uploads checked before FastAPI parses the multipart body, keyed by the
+# collection and last path segment of POST /api/<collection>/{id}/<segment>:
+# (byte limit, limit label).
 # "guitar-pro" is the collection import, POST /api/songs/import/guitar-pro.
 UPLOAD_LIMITS = {
-    "tabs": (MAX_TAB_BYTES, MAX_TAB_LABEL),
-    "audio": (MAX_AUDIO_BYTES, MAX_AUDIO_LABEL),
-    "guitar-pro": (MAX_COLLECTION_UPLOAD_BYTES, MAX_COLLECTION_UPLOAD_LABEL),
+    ("songs", "tabs"): (MAX_TAB_BYTES, MAX_TAB_LABEL),
+    ("songs", "audio"): (MAX_AUDIO_BYTES, MAX_AUDIO_LABEL),
+    ("songs", "guitar-pro"): (
+        MAX_COLLECTION_UPLOAD_BYTES,
+        MAX_COLLECTION_UPLOAD_LABEL,
+    ),
+    ("songbooks", "cover-image"): (MAX_COVER_IMAGE_BYTES, MAX_COVER_IMAGE_LABEL),
 }
 
 
@@ -74,8 +81,8 @@ async def guard_uploads(request: Request, call_next):
     """Reject large uploads before FastAPI parses/spools the multipart body."""
     parts = request.url.path.split("/")
     limit = None
-    if request.method == "POST" and len(parts) == 5 and parts[1:3] == ["api", "songs"]:
-        limit = UPLOAD_LIMITS.get(parts[4])
+    if request.method == "POST" and len(parts) == 5 and parts[1] == "api":
+        limit = UPLOAD_LIMITS.get((parts[2], parts[4]))
     if limit is None:
         return await call_next(request)
     max_bytes, label = limit
@@ -127,6 +134,7 @@ app.include_router(song_versions.router, dependencies=[Depends(require_auth)])
 app.include_router(song_media.router, dependencies=[Depends(require_auth)])
 app.include_router(tabs.router, dependencies=[Depends(require_auth)])
 app.include_router(songbooks.router, dependencies=[Depends(require_auth)])
+app.include_router(songbook_cover.router, dependencies=[Depends(require_auth)])
 app.include_router(artists.router, dependencies=[Depends(require_auth)])
 app.include_router(chords.router, dependencies=[Depends(require_auth)])
 app.include_router(export.router, dependencies=[Depends(require_auth)])
