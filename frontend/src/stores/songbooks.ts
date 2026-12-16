@@ -37,12 +37,22 @@ export const useSongbookStore = defineStore('songbooks', {
     },
     async updateSongbook(id: string, data: songbooksApi.SongbookUpdate) {
       const sb = await songbooksApi.updateSongbook(id, data)
-      const idx = this.songbooks.findIndex((item) => item.id === id)
+      this.applyUpdate(sb)
+      return sb
+    },
+    async uploadCoverImage(id: string, file: File) {
+      this.applyUpdate(await songbooksApi.uploadCoverImage(id, file))
+    },
+    async deleteCoverImage(id: string) {
+      this.applyUpdate(await songbooksApi.deleteCoverImage(id))
+    },
+    /** Show a songbook the server returned in the list and the open page. */
+    applyUpdate(sb: songbooksApi.SongbookResponse) {
+      const idx = this.songbooks.findIndex((item) => item.id === sb.id)
       if (idx >= 0) this.songbooks[idx] = sb
-      if (this.current?.id === id) {
+      if (this.current?.id === sb.id) {
         this.current = { ...this.current, ...sb }
       }
-      return sb
     },
     async deleteSongbook(id: string) {
       await songbooksApi.deleteSongbook(id)

@@ -43,6 +43,7 @@ export const songbook = {
   genre: null as string | null,
   difficulty: null as string | null,
   print_settings: {} as Record<string, unknown>,
+  has_cover_image: false,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   entries: [

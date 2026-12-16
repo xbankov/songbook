@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut, apiDelete } from './client'
+import { apiGet, apiPost, apiPut, apiDelete, apiDownload, apiUpload } from './client'
 import type { SongResponse } from './songs'
 
 export interface SongbookMetadata {
@@ -41,6 +41,7 @@ export interface SongbookResponse extends SongbookMetadata {
   name: string
   description: string | null
   print_settings: SongbookPrintSettings
+  has_cover_image: boolean
   created_at: string
   updated_at: string
 }
@@ -95,6 +96,20 @@ export function updateSongbook(id: string, data: SongbookUpdate): Promise<Songbo
 
 export function deleteSongbook(id: string): Promise<void> {
   return apiDelete(`/api/songbooks/${id}`)
+}
+
+export function getCoverImage(id: string): Promise<Blob> {
+  return apiDownload(`/api/songbooks/${id}/cover-image`)
+}
+
+export function uploadCoverImage(id: string, file: File): Promise<SongbookResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  return apiUpload(`/api/songbooks/${id}/cover-image`, formData)
+}
+
+export function deleteCoverImage(id: string): Promise<SongbookResponse> {
+  return apiDelete(`/api/songbooks/${id}/cover-image`)
 }
 
 export function addSongToSongbook(
