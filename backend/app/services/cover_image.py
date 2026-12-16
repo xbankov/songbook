@@ -1,5 +1,6 @@
 """Rules for the single cover image stored per songbook."""
 
+import base64
 import io
 import struct
 import zlib
@@ -28,6 +29,11 @@ _TOO_MANY_PIXELS = (
 
 class InvalidCoverImage(Exception):
     """The upload cannot be used as a cover; the message is for the user."""
+
+
+def cover_image_data_uri(content: bytes, media_type: str) -> str:
+    """Return the image as a `data:` URI, so the PDF needs no request for it."""
+    return f"data:{media_type};base64,{base64.b64encode(content).decode('ascii')}"
 
 
 def cover_image_media_type(content: bytes) -> str:
