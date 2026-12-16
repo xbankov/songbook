@@ -80,3 +80,5 @@ a `mimetype` member, `META-INF/container.xml` and the score.
 held bass note) built by `two_track_midi()` in `backend/app/tests/midi_files.py`.
 `midi-study.musicxml` is the backend's conversion of it, titled "MIDI Study", so
 the player test loads real converter output.
+
+`cover.png` is a plain blue 160×100 image for the songbook cover test.
