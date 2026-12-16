@@ -36,6 +36,8 @@ class Songbook(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    # Set while the songbook is deleted; see Song.deleted_at.
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
     entries = relationship(
         "SongbookEntry",

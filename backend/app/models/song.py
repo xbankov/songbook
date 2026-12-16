@@ -43,6 +43,9 @@ class Song(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
     )
+    # Set while the song is deleted. The row stays, so sync clients learn of the
+    # delete and a later change from one of them can bring the song back.
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
 
     versions = relationship(
         "SongVersion",

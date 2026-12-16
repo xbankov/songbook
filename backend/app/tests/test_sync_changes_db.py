@@ -179,6 +179,65 @@ async def test_deleting_a_song_changes_the_songbooks_that_held_it(session_factor
     assert book_change.deleted is False
 
 
+async def test_soft_delete_and_restore_reach_the_feed(session_factory):
+    song = _song()
+    book = _songbook()
+    async with session_factory() as db:
+        db.add_all([song, book])
+        await db.flush()
+        db.add(SongbookEntry(songbook_id=book.id, song_id=song.id))
+        await db.commit()
+    book_seq = await _seq(session_factory, "songbook", book.id)
+
+    for deleted_at in (datetime.now(timezone.utc), None):
+        async with session_factory() as db:
+            (await db.get(Song, song.id)).deleted_at = deleted_at
+            await db.commit()
+        async with session_factory() as db:
+            song_change = await _change(db, "song", song.id)
+            book_change = await _change(db, "songbook", book.id)
+            entries = await db.execute(
+                select(SongbookEntry).where(SongbookEntry.songbook_id == book.id)
+            )
+            assert len(entries.scalars().all()) == 1
+        assert song_change.deleted is (deleted_at is not None)
+        # The visible entries changed, so clients need the songbook again.
+        assert book_change.seq > book_seq
+        assert book_change.deleted is False
+        book_seq = book_change.seq
+
+
+async def test_changes_below_a_deleted_record_keep_it_deleted(session_factory):
+    song = _song()
+    book = _songbook()
+    now = datetime.now(timezone.utc)
+    async with session_factory() as db:
+        db.add_all([song, book])
+        await db.flush()
+        song.deleted_at = now
+        book.deleted_at = now
+        await db.commit()
+    song_seq = await _seq(session_factory, "song", song.id)
+
+    async with session_factory() as db:
+        db.add_all(
+            [
+                SongVersion(
+                    song_id=song.id, version=2, title="Song", artist="A", body=""
+                ),
+                SongbookEntry(songbook_id=book.id, song_id=song.id),
+            ]
+        )
+        await db.commit()
+
+    async with session_factory() as db:
+        song_change = await _change(db, "song", song.id)
+        book_change = await _change(db, "songbook", book.id)
+    assert song_change.seq > song_seq
+    assert song_change.deleted is True
+    assert book_change.deleted is True
+
+
 async def test_rest_changes_reach_the_feed(session_factory):
     song = _song()
     book = _songbook()
