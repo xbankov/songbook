@@ -5,6 +5,7 @@ import { useSongbookStore } from '../stores/songbooks'
 import { useSongStore } from '../stores/songs'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
+import SongbookCoverImage from '../components/SongbookCoverImage.vue'
 import SongbookPrintPanel from '../components/SongbookPrintPanel.vue'
 import { downloadFile, openFile } from '../api/client'
 import { capoShapeShift } from '../utils/chords'
@@ -281,6 +282,12 @@ async function downloadChordPro() {
       <button @click="saveEdit" class="btn-primary">Save</button>
       <button @click="editing = false" class="btn-secondary">Cancel</button>
     </div>
+
+    <SongbookCoverImage
+      v-if="editing"
+      :songbook-id="songbook.id"
+      :has-image="songbook.has_cover_image"
+    />
 
     <SongbookPrintPanel
       v-if="showPrintSettings"
