@@ -29,6 +29,18 @@ async function openCoverSection(page: Page) {
   return section
 }
 
+/** Hold each upload until the returned function refuses it. */
+async function holdUploads(page: Page): Promise<() => void> {
+  let refuse = () => {}
+  const refused = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route(coverPath, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await refused
+    return route.fulfill({ status: 400, json: { detail: 'That image is damaged.' } })
+  })
+  return refuse
+}
+
 test.describe('songbook cover image', () => {
   test('adds an image and shows it', async ({ page }) => {
     const methods = await mockCover(page, { stored: false })
@@ -85,5 +97,46 @@ test.describe('songbook cover image', () => {
 
     await expect(section.getByText('That image is damaged.')).toBeVisible()
     await expect(image).toHaveAttribute('src', shown ?? '')
+  })
+
+  test('keeps the edit form open until an upload ends', async ({ page }) => {
+    await mockCover(page, { stored: false })
+    const refuseUpload = await holdUploads(page)
+    const section = await openCoverSection(page)
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+
+    await section.getByLabel('Choose cover image').setInputFiles(coverFile)
+    await expect(save).toBeDisabled()
+    await expect(cancel).toBeDisabled()
+
+    refuseUpload()
+    await expect(section.getByText('That image is damaged.')).toBeVisible()
+    await expect(save).toBeEnabled()
+    await cancel.click()
+    await expect(section).toHaveCount(0)
+  })
+
+  test('shows an upload error when a save ends during the upload', async ({ page }) => {
+    await mockCover(page, { stored: false })
+    const refuseUpload = await holdUploads(page)
+    let finishSave = () => {}
+    const saveFinished = new Promise<void>((resolve) => (finishSave = resolve))
+    await page.route(`**/api/songbooks/${songbook.id}`, async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      await saveFinished
+      return route.fulfill({ json: { ...songbook, name: 'Renamed' } })
+    })
+    const section = await openCoverSection(page)
+
+    await page.getByPlaceholder('Songbook name').fill('Renamed')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await section.getByLabel('Choose cover image').setInputFiles(coverFile)
+    await expect(section.getByText('Saving…')).toBeVisible()
+    finishSave()
+    await expect(page.getByRole('heading', { name: 'Renamed' })).toBeVisible()
+
+    refuseUpload()
+    await expect(section.getByText('That image is damaged.')).toBeVisible()
   })
 })

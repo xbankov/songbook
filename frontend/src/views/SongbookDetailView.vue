@@ -20,6 +20,7 @@ const addSongId = ref('')
 const expandedEntry = ref<string | null>(null)
 const error = ref('')
 const editing = ref(false)
+const coverBusy = ref(false)
 const showPrintSettings = ref(false)
 const editName = ref('')
 const editSubtitle = ref('')
@@ -113,7 +114,8 @@ async function saveEdit() {
     if (Object.keys(data).length) {
       await store.updateSongbook(route.params.id as string, data)
     }
-    editing.value = false
+    // An upload started during the save may still fail; keep its error visible.
+    if (!coverBusy.value) editing.value = false
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not update songbook'
   }
@@ -279,12 +281,13 @@ async function downloadChordPro() {
         placeholder="Difficulty"
         aria-label="Difficulty"
       />
-      <button @click="saveEdit" class="btn-primary">Save</button>
-      <button @click="editing = false" class="btn-secondary">Cancel</button>
+      <button @click="saveEdit" class="btn-primary" :disabled="coverBusy">Save</button>
+      <button @click="editing = false" class="btn-secondary" :disabled="coverBusy">Cancel</button>
     </div>
 
     <SongbookCoverImage
       v-if="editing"
+      v-model:busy="coverBusy"
       :songbook-id="songbook.id"
       :has-image="songbook.has_cover_image"
     />
@@ -526,6 +529,7 @@ async function downloadChordPro() {
   border-color: var(--accent);
   color: #000;
 }
+.edit-book button:disabled,
 .entry-controls button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
