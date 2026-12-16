@@ -14,6 +14,11 @@ logger = logging.getLogger(__name__)
 # Portrait page heights and widths in millimetres.
 PAGE_SIZES_MM = {"A4": (297, 210), "A5": (210, 148), "Letter": (279, 216)}
 DEFAULT_MARGIN_MM = 15
+# Height kept free for the cover text next to an image: a one-line title and
+# subtitle, a description of up to three lines and the four details.
+COVER_TEXT_HEIGHT_MM = 95
+# Below this a cover image is too small to be worth printing.
+MIN_COVER_IMAGE_HEIGHT_MM = 20
 
 
 def _build_line_data(line_parts: list) -> dict:
@@ -276,15 +281,17 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
 
 
 def _cover_image_height_mm(print_settings: SongbookPrintSettings) -> int:
-    """Tallest cover image: half the space between the page margins.
+    """Tallest cover image that leaves room for the text on the same page.
 
-    The other half leaves room for the title and details, so the cover stays
-    on one page.
+    At most half the space between the page margins, and less on a low page.
+    Text longer than COVER_TEXT_HEIGHT_MM, or a low page with wide margins,
+    can still continue on a second page.
     """
     height, width = PAGE_SIZES_MM[print_settings.paper_size or "A4"]
     if print_settings.orientation == "landscape":
         height = width
-    return (height - 2 * (print_settings.margin_mm or DEFAULT_MARGIN_MM)) // 2
+    space = height - 2 * (print_settings.margin_mm or DEFAULT_MARGIN_MM)
+    return max(MIN_COVER_IMAGE_HEIGHT_MM, min(space // 2, space - COVER_TEXT_HEIGHT_MM))
 
 
 def _songbook_layout(
