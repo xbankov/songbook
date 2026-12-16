@@ -69,6 +69,8 @@ them out. The server keeps them instead of deleting them:
   is also in the pushed list, or at the start when there is none.
 - Hidden entries that land in the same place keep their stored order.
 
+Reordering a songbook through the REST API follows the same rules.
+
 ## Change tracking
 
 Table `sync_changes`, one row per record:
@@ -92,6 +94,8 @@ Table `sync_changes`, one row per record:
   Without it, a transaction that got a lower `seq` could commit after a
   reader had already moved past it, and that change would never reach the
   client. With one user, the lock costs nothing noticeable.
+- Deleting or restoring a song also counts as a change to the songbooks that
+  hold it, because their visible entries change.
 - The migration that adds the table gives every existing song and songbook a
   row, so the first pull after the upgrade returns the whole library.
 - Soft-deleted rows are kept, so any cursor stays valid. Purging them is
