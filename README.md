@@ -201,8 +201,9 @@ charts, or Guitar Pro tabs, and it does not run a public catalog.
   pisnicky-akordy.cz) use the paste fallback.
 - Imported content stays in your instance. Do not use Songbook to redistribute
   copyrighted songs.
-- Source URLs are kept with a song for provenance and refresh; delete the song
-  or its source to remove them.
+- Source URLs are kept with a song for provenance and refresh.
+- Deleting a song hides it everywhere, but its text, files and source URLs stay
+  in the database and in backups, so offline clients can sync the delete.
 - User-supplied PDFs and tabs are private and are never included in releases.
 - This is not legal advice: you are responsible for the material you import and
   for how you use it.

@@ -3,7 +3,9 @@
 The hook runs on every ORM flush, so the REST API, imports, song packs and
 future endpoints all feed the same table without calling anything. Changes
 to a song's tags or versions, and to a songbook's entries, count as changes
-to the song or songbook, because sync sends each record whole.
+to the song or songbook, because sync sends each record whole. Deleting or
+restoring a song also changes the songbooks that hold it, because their
+entries for a deleted song are hidden.
 
 Bulk `update()`/`delete()` statements bypass the flush and are not recorded;
 change songs and songbooks through ORM objects.
@@ -14,7 +16,7 @@ import uuid
 from app.models.song import Song, SongVersion
 from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange, sync_changes_seq
-from sqlalchemy import event, func, inspect, text
+from sqlalchemy import Connection, event, func, inspect, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, UOWTransaction
 
@@ -28,6 +30,8 @@ _SYNCED_RELATIONSHIPS: dict[type, tuple[str, ...]] = {
     SongVersion: (),
     SongbookEntry: (),
 }
+
+_MODELS: dict[str, type[Song] | type[Songbook]] = {"song": Song, "songbook": Songbook}
 
 RecordKey = tuple[str, uuid.UUID]
 
@@ -60,26 +64,47 @@ def _records(obj: object) -> list[RecordKey]:
     return []
 
 
-def changed_records(session: Session) -> dict[RecordKey, bool]:
-    """Map each record changed by the pending flush to whether it is deleted."""
-    changes: dict[RecordKey, bool] = {}
+def changed_records(session: Session) -> set[RecordKey]:
+    """The records whose own rows or child rows the flush wrote."""
+    modified = [
+        obj
+        for obj in session.dirty
+        if type(obj) in _SYNCED_RELATIONSHIPS and _is_modified(obj)
+    ]
+    written = (*session.new, *modified, *session.deleted)
+    return {key for obj in written for key in _records(obj) if key[1] is not None}
 
-    def mark(objects, deleted: bool, check_modified: bool = False) -> None:
-        for obj in objects:
-            if type(obj) not in _SYNCED_RELATIONSHIPS:
-                continue
-            if check_modified and not _is_modified(obj):
-                continue
-            own = isinstance(obj, (Song, Songbook))
-            for key in _records(obj):
-                if key[1] is None:
-                    continue
-                changes[key] = changes.get(key, False) or (deleted and own)
 
-    mark(session.new, deleted=False)
-    mark(session.dirty, deleted=False, check_modified=True)
-    mark(session.deleted, deleted=True)
-    return changes
+def _songbooks_with_changed_visibility(
+    session: Session, connection: Connection
+) -> set[RecordKey]:
+    """Live songbooks holding a song that the flush deleted or restored."""
+    song_ids = [
+        obj.id
+        for obj in session.dirty
+        if isinstance(obj, Song) and inspect(obj).attrs.deleted_at.history.has_changes()
+    ]
+    if not song_ids:
+        return set()
+    songbook_ids = connection.execute(
+        select(SongbookEntry.songbook_id)
+        .join(Songbook, Songbook.id == SongbookEntry.songbook_id)
+        .where(SongbookEntry.song_id.in_(song_ids), Songbook.deleted_at.is_(None))
+    ).scalars()
+    return {("songbook", songbook_id) for songbook_id in songbook_ids}
+
+
+def _live_records(connection: Connection, records: set[RecordKey]) -> set[RecordKey]:
+    """The given records that exist and are not deleted."""
+    live: set[RecordKey] = set()
+    for entity_type, model in _MODELS.items():
+        ids = [entity_id for kind, entity_id in records if kind == entity_type]
+        if ids:
+            found = connection.execute(
+                select(model.id).where(model.id.in_(ids), model.deleted_at.is_(None))
+            ).scalars()
+            live.update((entity_type, entity_id) for entity_id in found)
+    return live
 
 
 @event.listens_for(Session, "after_flush")
@@ -96,16 +121,20 @@ def record_sync_changes(session: Session, flush_context: UOWTransaction) -> None
     connection.execute(
         text("SELECT pg_advisory_xact_lock(:key)"), {"key": SYNC_LOCK_ID}
     )
+    changes |= _songbooks_with_changed_visibility(session, connection)
+    # Read from the database, because a change to a tag, version or entry does
+    # not tell whether its song or songbook is deleted.
+    live = _live_records(connection, changes)
     rows = [
         {
             "entity_type": entity_type,
             "entity_id": entity_id,
             "seq": sync_changes_seq.next_value(),
-            "deleted": deleted,
+            "deleted": (entity_type, entity_id) not in live,
             "changed_at": func.now(),
         }
-        for (entity_type, entity_id), deleted in sorted(
-            changes.items(), key=lambda item: (item[0][0], str(item[0][1]))
+        for entity_type, entity_id in sorted(
+            changes, key=lambda key: (key[0], str(key[1]))
         )
     ]
     statement = insert(SyncChange).values(rows)

@@ -42,7 +42,7 @@ router = APIRouter(prefix="/api/songs/{song_id}/tabs", tags=["tabs"])
 async def _require_song(
     db: AsyncSession, song_id: uuid.UUID, *, lock: bool = False
 ) -> None:
-    query = select(Song.id).where(Song.id == song_id)
+    query = select(Song.id).where(Song.id == song_id, Song.deleted_at.is_(None))
     if lock:
         # Serialize tab mutations for one song. Upload/default/delete changes
         # then see a consistent set and cannot race the partial unique index.
@@ -61,7 +61,13 @@ async def _get_tab(
     *,
     include_content: bool = False,
 ) -> SongTab:
-    query = select(SongTab).where(SongTab.song_id == song_id, SongTab.id == tab_id)
+    query = (
+        select(SongTab)
+        .join(SongTab.song)
+        .where(
+            SongTab.song_id == song_id, SongTab.id == tab_id, Song.deleted_at.is_(None)
+        )
+    )
     if not include_content:
         query = query.options(defer(SongTab.content))
     result = await db.execute(query)

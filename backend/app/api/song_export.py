@@ -28,7 +28,9 @@ async def bulk_export(
     format: str = Query("chordpro"),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).order_by(Song.artist, Song.title))
+    result = await db.execute(
+        select(Song).where(Song.deleted_at.is_(None)).order_by(Song.artist, Song.title)
+    )
     songs = result.scalars().all()
     models = [song_model_from_row(s) for s in songs]
 
@@ -64,7 +66,9 @@ async def export_selected_songs(
     db: AsyncSession = Depends(get_db),
 ):
     ids = list(dict.fromkeys(body.ids))
-    result = await db.execute(select(Song).where(Song.id.in_(ids)))
+    result = await db.execute(
+        select(Song).where(Song.id.in_(ids), Song.deleted_at.is_(None))
+    )
     by_id = {str(song.id): song for song in result.scalars().all()}
     missing = [str(song_id) for song_id in ids if str(song_id) not in by_id]
     if missing:

@@ -30,7 +30,7 @@ async def require_auth(
 
 
 async def _load_song(db: AsyncSession, song_id: uuid.UUID, *, lock: bool) -> Song:
-    query = select(Song).where(Song.id == song_id)
+    query = select(Song).where(Song.id == song_id, Song.deleted_at.is_(None))
     if lock:
         query = query.with_for_update()
     result = await db.execute(query)

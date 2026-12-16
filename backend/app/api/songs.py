@@ -1,6 +1,7 @@
 """Song create, read, update and delete, plus listing, transpose and key analysis."""
 
 import uuid
+from datetime import datetime, timezone
 from typing import Literal
 
 from app.database import get_db
@@ -60,7 +61,7 @@ async def list_songs(
             .where(song_tags.c.song_id == Song.id, Tag.name == name)
         )
 
-    query = select(Song)
+    query = select(Song).where(Song.deleted_at.is_(None))
     if search:
         query = query.where(
             Song.title.ilike(f"%{search}%") | Song.artist.ilike(f"%{search}%")
@@ -200,9 +201,12 @@ async def delete_song(
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
 ):
-    # The song is locked so a concurrent tab upload cannot add a row between
-    # the lookup and the cascade delete.
-    await db.delete(song)
+    """Mark the song deleted; its row, versions, tabs and entries stay stored.
+
+    Sync clients learn of the delete from the row, and a later change from
+    one of them can bring the whole song back.
+    """
+    song.deleted_at = datetime.now(timezone.utc)
     await db.flush()
 
 

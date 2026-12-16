@@ -377,3 +377,88 @@ def test_sync_migration_backfills_the_feed_and_downgrades(clean_db):
     assert tuple(_run(count_records)) == (1, 1)
     # Upgrading again works, so the downgrade also removed the sequence.
     command.upgrade(config, "head")
+
+
+@needs_postgres
+def test_soft_delete_migration_keeps_records_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0007")
+    songs = {"kept": uuid4(), "deleted": uuid4()}
+    # "deleted_book" is deleted itself; the others are named after their song.
+    books = {"with_kept": uuid4(), "with_deleted": uuid4(), "deleted_book": uuid4()}
+    entries = [("with_kept", "kept"), ("with_deleted", "deleted")]
+
+    def insert_records(connection):
+        for song_id in songs.values():
+            connection.execute(
+                text(
+                    "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                    "version, created_at, updated_at) VALUES (:id, 'Song', "
+                    "'Artist', 0, '[G]la', '{}'::jsonb, 1, now(), now())"
+                ),
+                {"id": song_id},
+            )
+        for book_id in books.values():
+            connection.execute(
+                text(
+                    "INSERT INTO songbooks (id, name, description, created_at, "
+                    "updated_at) VALUES (:id, 'Book', '', now(), now())"
+                ),
+                {"id": book_id},
+            )
+        for book, song in entries:
+            connection.execute(
+                text(
+                    "INSERT INTO songbook_entries (id, songbook_id, song_id, "
+                    "sort_order, transpose, double_column) VALUES (:id, "
+                    ":book_id, :song_id, 0, 0, 0)"
+                ),
+                {"id": uuid4(), "book_id": books[book], "song_id": songs[song]},
+            )
+
+    def delete_records(connection):
+        for table, entity_id in (
+            ("songs", songs["deleted"]),
+            ("songbooks", books["deleted_book"]),
+        ):
+            dates = connection.execute(text(f"SELECT deleted_at FROM {table}"))
+            assert set(dates.scalars()) == {None}
+            connection.execute(
+                text(f"UPDATE {table} SET deleted_at = now() WHERE id = :id"),
+                {"id": entity_id},
+            )
+            connection.execute(
+                text("UPDATE sync_changes SET deleted = true WHERE entity_id = :id"),
+                {"id": entity_id},
+            )
+        return connection.execute(text("SELECT max(seq) FROM sync_changes")).scalar()
+
+    def read_records(connection):
+        rows = {
+            table: connection.execute(text(f"SELECT * FROM {table}")).mappings().all()
+            for table in ("songs", "songbooks")
+        }
+        changes = connection.execute(
+            text("SELECT entity_id, seq, deleted FROM sync_changes ORDER BY seq")
+        ).all()
+        return rows, changes
+
+    _run(insert_records)
+    # 0008 fills the feed with the existing records.
+    command.upgrade(config, "0009")
+    cursor = _run(delete_records)
+
+    command.downgrade(config, "0008")
+
+    rows, changes = _run(read_records)
+    # No data is lost: the deleted records are back, and the feed says so.
+    assert {row["id"] for row in rows["songs"]} == set(songs.values())
+    assert {row["id"] for row in rows["songbooks"]} == set(books.values())
+    assert all("deleted_at" not in row for table in rows.values() for row in table)
+    assert not any(change.deleted for change in changes)
+    # A client that synced before the downgrade pulls the restored song first,
+    # then the restored songbook and the one whose entry is visible again.
+    pulled = [change.entity_id for change in changes if change.seq > cursor]
+    assert pulled[0] == songs["deleted"]
+    assert len(pulled) == 3
+    assert set(pulled[1:]) == {books["with_deleted"], books["deleted_book"]}
