@@ -377,3 +377,56 @@ def test_sync_migration_backfills_the_feed_and_downgrades(clean_db):
     assert tuple(_run(count_records)) == (1, 1)
     # Upgrading again works, so the downgrade also removed the sequence.
     command.upgrade(config, "head")
+
+
+@needs_postgres
+def test_soft_delete_migration_keeps_records_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0008")
+    ids = {"kept": uuid4(), "deleted": uuid4()}
+
+    def insert_songs(connection):
+        for song_id in ids.values():
+            connection.execute(
+                text(
+                    "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                    "version, created_at, updated_at) VALUES (:id, 'Song', "
+                    "'Artist', 0, '[G]la', '{}'::jsonb, 1, now(), now())"
+                ),
+                {"id": song_id},
+            )
+
+    def delete_song(connection):
+        dates = connection.execute(text("SELECT deleted_at FROM songs")).scalars()
+        assert list(dates) == [None, None]
+        connection.execute(
+            text("UPDATE songs SET deleted_at = now() WHERE id = :deleted"), ids
+        )
+        connection.execute(
+            text(
+                "INSERT INTO sync_changes (entity_type, entity_id, seq, deleted, "
+                "changed_at) VALUES ('song', :deleted, nextval('sync_changes_seq'), "
+                "true, now())"
+            ),
+            ids,
+        )
+
+    def read_songs(connection):
+        songs = connection.execute(text("SELECT * FROM songs")).mappings().all()
+        change = connection.execute(
+            text("SELECT seq, deleted FROM sync_changes WHERE entity_id = :deleted"),
+            ids,
+        ).one()
+        return songs, change
+
+    _run(insert_songs)
+    command.upgrade(config, "0009")
+    _run(delete_song)
+
+    command.downgrade(config, "0008")
+
+    songs, change = _run(read_songs)
+    # No data is lost: the deleted song is back, and the feed says so.
+    assert {song["id"] for song in songs} == set(ids.values())
+    assert all("deleted_at" not in song for song in songs)
+    assert tuple(change) == (2, False)
