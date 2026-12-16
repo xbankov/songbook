@@ -791,6 +791,22 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.header h1')).toHaveText('Renamed Book')
   })
 
+  test('numbers songbook entries without gaps when some are hidden', async ({ page }) => {
+    await mockApi(page)
+    // The API leaves out entries of deleted songs but keeps their sort_order.
+    const [first, second] = songbook.entries
+    const entries = [
+      { ...first, sort_order: 1 },
+      { ...second, sort_order: 3 },
+    ]
+    await page.route(`**/api/songbooks/${songbook.id}`, (route) =>
+      route.fulfill({ json: { ...songbook, entries } }),
+    )
+    await page.goto(`/songbooks/${songbook.id}`)
+
+    await expect(page.locator('.entry-order')).toHaveText(['1.', '2.'])
+  })
+
   test('sets a capo on a songbook entry and shows the chord shapes for it', async ({ page }) => {
     await mockApi(page)
     const songInA = { ...song, capo: 0, key: 'A', body: '[A]Hello [E]world' }

@@ -293,10 +293,10 @@ async function downloadChordPro() {
     </div>
 
     <div v-else class="entries">
-      <div v-for="entry in songbook.entries" :key="entry.id" class="entry">
+      <div v-for="(entry, index) in songbook.entries" :key="entry.id" class="entry">
         <div class="entry-main" @click="toggleExpand(entry.id)">
           <div class="entry-info">
-            <span class="entry-order">{{ entry.sort_order + 1 }}.</span>
+            <span class="entry-order">{{ index + 1 }}.</span>
             <router-link :to="`/songs/${entry.song_id}`" class="entry-title" @click.stop>
               {{ entry.song?.title || 'Unknown' }}
             </router-link>
