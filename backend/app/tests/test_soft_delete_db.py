@@ -4,10 +4,12 @@ import asyncio
 import os
 import zipfile
 from datetime import datetime, timezone
+from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from app.api import export as export_api
 from app.database import get_db
 from app.main import app
 from app.migrate import upgrade_database
@@ -154,6 +156,26 @@ def test_deleted_song_is_left_out_of_lists_counts_and_exports(
         assert export.status_code == 200
         assert library.titles[0] not in export.text
         assert library.titles[1] in export.text
+
+
+def test_songbook_pdf_leaves_out_a_deleted_song(
+    client, session_factory, library, monkeypatch
+):
+    printed = []
+
+    def fake_pdf(songs, **kwargs):
+        # Settings are matched to songs by position, so the counts must agree.
+        assert len(kwargs["per_song"]) == len(songs)
+        printed.extend(song.title for song in songs)
+        return BytesIO(b"%PDF-1.4")
+
+    monkeypatch.setattr(export_api, "generate_songbook_pdf", fake_pdf)
+    _delete(session_factory, Song, library.songs[1])
+
+    response = client.get(f"/api/export/songbook/{library.book}/pdf")
+
+    assert response.status_code == 200
+    assert printed == [library.titles[0], *library.titles[2:]]
 
 
 def test_tag_used_only_by_deleted_songs_counts_zero(client, session_factory, library):
