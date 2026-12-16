@@ -1203,6 +1203,7 @@ test.describe('Songbook UI', () => {
 
     await page.getByRole('button', { name: 'Edit' }).click()
     await expect(page.getByLabel('Chord diagrams')).toHaveCount(0)
+    await page.getByLabel('Subtitle').fill('Songs for the fire')
     await page.getByLabel('Genre').fill('bluegrass')
     await page.getByLabel('Date').fill('2026-05-01')
     const saveRequest = page.waitForRequest(
@@ -1210,7 +1211,12 @@ test.describe('Songbook UI', () => {
     )
     await page.getByRole('button', { name: 'Save' }).click()
     const body = (await saveRequest).postDataJSON()
-    expect(body).toEqual({ date: '2026-05-01', genre: 'bluegrass' })
+    expect(body).toEqual({
+      subtitle: 'Songs for the fire',
+      date: '2026-05-01',
+      genre: 'bluegrass',
+    })
+    await expect(page.getByText('Songs for the fire')).toBeVisible()
 
     await expect(page.locator('.book-meta')).toContainText('Genre: bluegrass')
     await expect(page.locator('.book-meta')).toContainText('Date: 2026-05-01')

@@ -2,6 +2,7 @@ import { apiGet, apiPost, apiPut, apiDelete } from './client'
 import type { SongResponse } from './songs'
 
 export interface SongbookMetadata {
+  subtitle: string | null
   author: string | null
   date: string | null
   genre: string | null

@@ -244,6 +244,7 @@ def test_songbook_pdf_shows_the_cover_page_when_enabled(monkeypatch):
 
     assert '<div class="songbook-cover">' in html
     assert "<h1>Songbook</h1>" in html
+    assert 'class="songbook-subtitle"' not in html
 
 
 def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):

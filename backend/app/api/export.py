@@ -139,6 +139,7 @@ async def export_songbook_pdf(
         songs,
         settings=settings,
         title=songbook.name,
+        subtitle=songbook.subtitle,
         description=songbook.description or "",
         per_song=per_song,
         metadata=songbook_metadata(songbook),

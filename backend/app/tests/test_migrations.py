@@ -462,3 +462,40 @@ def test_soft_delete_migration_keeps_records_and_downgrades(clean_db):
     assert pulled[0] == songs["deleted"]
     assert len(pulled) == 3
     assert set(pulled[1:]) == {books["with_deleted"], books["deleted_book"]}
+
+
+@needs_postgres
+def test_subtitle_migration_keeps_songbooks_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0009")
+    ids = {"book_id": uuid4()}
+
+    def insert_songbook(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songbooks (id, name, description, author, "
+                "created_at, updated_at) VALUES (:book_id, 'Book', 'About', "
+                "'Jane', now(), now())"
+            ),
+            ids,
+        )
+
+    def read_songbook(connection):
+        return (
+            connection.execute(text("SELECT * FROM songbooks WHERE id = :book_id"), ids)
+            .one()
+            ._asdict()
+        )
+
+    _run(insert_songbook)
+    command.upgrade(config, "0010")
+
+    upgraded = _run(read_songbook)
+    assert upgraded["subtitle"] is None
+    assert (upgraded["name"], upgraded["author"]) == ("Book", "Jane")
+
+    command.downgrade(config, "0009")
+
+    downgraded = _run(read_songbook)
+    assert "subtitle" not in downgraded
+    assert (downgraded["name"], downgraded["author"]) == ("Book", "Jane")
