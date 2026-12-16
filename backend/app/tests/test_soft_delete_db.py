@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import zipfile
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -15,6 +16,8 @@ from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange
 from app.models.tag import Tag
 from app.services.auth import create_access_token
+from app.services.song_packs import preview_pack
+from app.tests.guitar_pro_files import binary_tab
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -271,6 +274,55 @@ def test_import_does_not_match_a_deleted_song(client, session_factory, library):
     _delete(session_factory, Song, library.songs[0])
 
     assert not preview()["duplicate"]
+
+
+def test_guitar_pro_import_does_not_attach_to_a_deleted_song(
+    client, session_factory, library
+):
+    song_id = str(library.songs[0])
+    tab = binary_tab(library.titles[0], library.artist)
+
+    def post(query: str = "") -> dict:
+        response = client.post(
+            f"/api/songs/import/guitar-pro{query}", files={"files": ("song.gp5", tab)}
+        )
+        assert response.is_success
+        return response.json()
+
+    assert post()["entries"][0]["status"] == "matched"
+
+    _delete(session_factory, Song, library.songs[0])
+
+    assert post()["entries"][0]["status"] == "new"
+    [imported] = post("?dry_run=false")["imported"]
+    assert imported["new_song"]
+    assert imported["song_id"] != song_id
+    assert client.get(f"/api/songs/{imported['song_id']}").status_code == 200
+    tabs = select(SongTab.filename).where(SongTab.song_id == library.songs[0])
+    assert _rows(session_factory, tabs) == ["a.gp5"]
+
+
+def test_pack_preview_does_not_match_a_deleted_song(session_factory, library, tmp_path):
+    archive = tmp_path / "pack.zip"
+    with zipfile.ZipFile(archive, "w") as zip_file:
+        zip_file.writestr(
+            "song.cho",
+            f"{{title: {library.titles[0]}}}\n{{artist: {library.artist}}}\n[G]la",
+        )
+
+    def duplicate() -> bool:
+        async def go():
+            async with session_factory() as db:
+                [entry] = await preview_pack(db, archive)
+                return entry.duplicate
+
+        return asyncio.run(go())
+
+    assert duplicate()
+
+    _delete(session_factory, Song, library.songs[0])
+
+    assert not duplicate()
 
 
 def _rows(session_factory, statement) -> list:
