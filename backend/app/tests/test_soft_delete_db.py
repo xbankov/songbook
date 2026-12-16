@@ -12,9 +12,11 @@ from app.main import app
 from app.migrate import upgrade_database
 from app.models.song import Song, SongTab, SongVersion
 from app.models.songbook import Songbook, SongbookEntry
+from app.models.sync import SyncChange
 from app.models.tag import Tag
 from app.services.auth import create_access_token
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -269,3 +271,46 @@ def test_import_does_not_match_a_deleted_song(client, session_factory, library):
     _delete(session_factory, Song, library.songs[0])
 
     assert not preview()["duplicate"]
+
+
+def _rows(session_factory, statement) -> list:
+    async def go():
+        async with session_factory() as db:
+            return (await db.execute(statement)).scalars().all()
+
+    return asyncio.run(go())
+
+
+def test_rest_song_delete_keeps_everything_stored(client, session_factory, library):
+    song_id = library.songs[0]
+
+    assert client.delete(f"/api/songs/{song_id}").status_code == 204
+
+    assert client.get(f"/api/songs/{song_id}").status_code == 404
+    assert client.delete(f"/api/songs/{song_id}").status_code == 404
+    deleted_at = _rows(
+        session_factory, select(Song.deleted_at).where(Song.id == song_id)
+    )
+    assert deleted_at[0] is not None
+    for model in (SongVersion, SongTab, SongbookEntry):
+        count = select(func.count()).select_from(model).where(model.song_id == song_id)
+        assert _rows(session_factory, count) == [1], model
+    flags = select(SyncChange.deleted).where(SyncChange.entity_id == song_id)
+    assert _rows(session_factory, flags) == [True]
+
+
+def test_rest_songbook_delete_keeps_its_entries_and_songs(
+    client, session_factory, library
+):
+    url = f"/api/songbooks/{library.book}"
+
+    assert client.delete(url).status_code == 204
+
+    assert client.get(url).status_code == 404
+    assert client.delete(url).status_code == 404
+    assert client.get(f"/api/songs/{library.songs[0]}").status_code == 200
+    flags = select(SyncChange.deleted).where(SyncChange.entity_id == library.book)
+    assert _rows(session_factory, flags) == [True]
+
+    _set_deleted(session_factory, Songbook, library.book, None)
+    assert _entry_ids(client, library.book) == library.entries
