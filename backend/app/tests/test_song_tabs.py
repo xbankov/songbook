@@ -576,7 +576,7 @@ def test_tab_from_another_song_is_404():
     assert "song_tabs.id" in lookup_sql
 
 
-def test_delete_song_removes_tabs_by_cascade():
+def test_delete_song_marks_it_deleted_and_keeps_its_row():
     now = datetime.now(timezone.utc)
     song = Song(
         id=SONG_ID,
@@ -596,7 +596,8 @@ def test_delete_song_removes_tabs_by_cascade():
     response = _call(db, "DELETE", f"/api/songs/{SONG_ID}")
 
     assert response.status_code == 204
-    assert song in db.deleted
+    assert song.deleted_at is not None
+    assert song not in db.deleted
 
 
 def test_song_tab_foreign_key_cascades():

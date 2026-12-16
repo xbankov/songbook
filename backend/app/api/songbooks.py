@@ -140,7 +140,8 @@ async def delete_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Songbook not found"
         )
-    await db.delete(songbook)
+    # The row and its entries stay, so sync clients learn of the delete.
+    songbook.deleted_at = datetime.now(timezone.utc)
     await db.flush()
 
 
