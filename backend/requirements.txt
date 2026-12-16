@@ -29,6 +29,9 @@ requests==2.34.2
 fpdf2==2.9.0
 weasyprint==70.0
 
+# Cover image checks
+pillow==13.0.0
+
 # Pydantic
 pydantic==2.14.4
 pydantic-settings==2.16.3
