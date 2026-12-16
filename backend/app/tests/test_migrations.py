@@ -7,6 +7,7 @@ recreates the public schema, so never point it at a real database.
 
 import asyncio
 import os
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -73,6 +74,16 @@ def clean_db():
     _run(_reset_schema)
     yield
     _run(_reset_schema)
+
+
+def test_migrations_form_one_chain():
+    # Two branches can each add the same next revision and pass on their own.
+    # Once both are merged, Alembic finds two heads and the API cannot start.
+    script = ScriptDirectory.from_config(alembic_config())
+    with warnings.catch_warnings():
+        # Alembic only warns about a revision id that is used twice.
+        warnings.simplefilter("error")
+        assert len(script.get_heads()) == 1
 
 
 def test_check_baseline_accepts_full_schema_with_extra_columns():
