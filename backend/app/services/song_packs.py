@@ -171,7 +171,9 @@ async def preview_pack(db: AsyncSession, archive: Path) -> list[BatchEntry]:
         max_files=MAX_PACK_FILES,
         max_unpacked_bytes=MAX_PACK_UNPACKED_BYTES,
     )
-    songs = await db.execute(select(Song.title, Song.artist))
+    songs = await db.execute(
+        select(Song.title, Song.artist).where(Song.deleted_at.is_(None))
+    )
     mark_duplicates(entries, songs.all())
     return entries
 

@@ -1,4 +1,5 @@
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
 
 from app.database import Base
@@ -46,6 +47,36 @@ class Songbook(Base):
         cascade="all, delete-orphan",
     )
 
+    @property
+    def visible_entries(self) -> list["SongbookEntry"]:
+        """The entries in order, without those whose song is deleted."""
+        return [entry for entry in self._ordered_entries() if not entry.is_hidden]
+
+    def with_hidden_entries(
+        self, visible: list["SongbookEntry"]
+    ) -> list["SongbookEntry"]:
+        """A new order of the visible entries with the hidden ones put back.
+
+        Clients never see hidden entries, so a new order leaves them out. Each
+        one follows the nearest visible entry stored before it, or goes to the
+        start when there is none, so it has a sensible place once its song is
+        restored.
+        """
+        hidden_after: dict[uuid.UUID | None, list[SongbookEntry]] = defaultdict(list)
+        anchor = None
+        for entry in self._ordered_entries():
+            if entry.is_hidden:
+                hidden_after[anchor].append(entry)
+            else:
+                anchor = entry.id
+        merged = list(hidden_after[None])
+        for entry in visible:
+            merged += [entry, *hidden_after[entry.id]]
+        return merged
+
+    def _ordered_entries(self) -> list["SongbookEntry"]:
+        return sorted(self.entries, key=lambda entry: (entry.sort_order, str(entry.id)))
+
 
 class SongbookEntry(Base):
     __tablename__ = "songbook_entries"
@@ -68,3 +99,8 @@ class SongbookEntry(Base):
 
     songbook = relationship("Songbook", back_populates="entries", lazy="selectin")
     song = relationship("Song", lazy="selectin")
+
+    @property
+    def is_hidden(self) -> bool:
+        """True while the song is deleted; the entry returns if it is restored."""
+        return self.song is not None and self.song.deleted_at is not None

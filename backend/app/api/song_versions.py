@@ -17,7 +17,8 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 async def list_versions(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(SongVersion)
-        .where(SongVersion.song_id == song_id)
+        .join(SongVersion.song)
+        .where(SongVersion.song_id == song_id, Song.deleted_at.is_(None))
         .order_by(SongVersion.version.desc())
     )
     return result.scalars().all()
@@ -28,8 +29,12 @@ async def get_version(
     song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
 ):
     result = await db.execute(
-        select(SongVersion).where(
-            SongVersion.song_id == song_id, SongVersion.version == version_number
+        select(SongVersion)
+        .join(SongVersion.song)
+        .where(
+            SongVersion.song_id == song_id,
+            SongVersion.version == version_number,
+            Song.deleted_at.is_(None),
         )
     )
     version = result.scalar_one_or_none()

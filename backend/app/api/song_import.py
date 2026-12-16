@@ -165,7 +165,9 @@ async def import_files(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
         ) from e
 
-    songs = await db.execute(select(Song.title, Song.artist))
+    songs = await db.execute(
+        select(Song.title, Song.artist).where(Song.deleted_at.is_(None))
+    )
     mark_duplicates(entries, songs.all())
 
     if dry_run:
@@ -268,9 +270,9 @@ async def import_guitar_pro(
         entries = [entry for entry in entries if entry.index in chosen]
 
     songs = await db.execute(
-        select(Song.id, Song.title, Song.artist).order_by(
-            Song.created_at.asc(), Song.id.asc()
-        )
+        select(Song.id, Song.title, Song.artist)
+        .where(Song.deleted_at.is_(None))
+        .order_by(Song.created_at.asc(), Song.id.asc())
     )
     matches = library_matches(entries, songs.all())
     song_ids = sorted(set(matches.values()))
@@ -278,7 +280,9 @@ async def import_guitar_pro(
         # Lock the matched songs like a single tab upload does, so tab counts
         # and defaults stay consistent; a song deleted meanwhile is dropped.
         locked = await db.execute(
-            select(Song.id).where(Song.id.in_(song_ids)).with_for_update()
+            select(Song.id)
+            .where(Song.id.in_(song_ids), Song.deleted_at.is_(None))
+            .with_for_update()
         )
         kept = set(locked.scalars().all())
         matches = {key: song_id for key, song_id in matches.items() if song_id in kept}

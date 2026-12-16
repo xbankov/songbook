@@ -24,13 +24,36 @@ from sqlalchemy.orm import selectinload
 router = APIRouter(prefix="/api/songbooks", tags=["songbooks"])
 
 
+async def _load_entry(
+    db: AsyncSession, songbook_id: uuid.UUID, entry_id: uuid.UUID
+) -> SongbookEntry:
+    """The entry, or 404 when it, its songbook or its song is deleted."""
+    result = await db.execute(
+        select(SongbookEntry)
+        .join(SongbookEntry.songbook)
+        .join(SongbookEntry.song)
+        .where(
+            SongbookEntry.id == entry_id,
+            SongbookEntry.songbook_id == songbook_id,
+            Songbook.deleted_at.is_(None),
+            Song.deleted_at.is_(None),
+        )
+    )
+    entry = result.scalar_one_or_none()
+    if not entry:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
+        )
+    return entry
+
+
 @router.get("", response_model=list[SongbookOut])
 async def list_songbooks(
     sort: str = Query("updated_at"),
     order: str = Query("desc"),
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(Songbook)
+    query = select(Songbook).where(Songbook.deleted_at.is_(None))
     sort_col = getattr(Songbook, sort, Songbook.updated_at)
     if order == "asc":
         query = query.order_by(sort_col.asc())
@@ -59,7 +82,7 @@ async def list_print_presets() -> tuple[SongbookPrintPreset, ...]:
 async def get_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Songbook)
-        .where(Songbook.id == songbook_id)
+        .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
         .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
     )
     songbook = result.scalar_one_or_none()
@@ -67,7 +90,6 @@ async def get_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Songbook not found"
         )
-    songbook.entries.sort(key=lambda entry: entry.sort_order)
     return songbook
 
 
@@ -75,7 +97,11 @@ async def get_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db
 async def update_songbook(
     songbook_id: uuid.UUID, body: SongbookUpdate, db: AsyncSession = Depends(get_db)
 ):
-    result = await db.execute(select(Songbook).where(Songbook.id == songbook_id))
+    result = await db.execute(
+        select(Songbook).where(
+            Songbook.id == songbook_id, Songbook.deleted_at.is_(None)
+        )
+    )
     songbook = result.scalar_one_or_none()
     if not songbook:
         raise HTTPException(
@@ -104,7 +130,11 @@ async def update_songbook(
 
 @router.delete("/{songbook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Songbook).where(Songbook.id == songbook_id))
+    result = await db.execute(
+        select(Songbook).where(
+            Songbook.id == songbook_id, Songbook.deleted_at.is_(None)
+        )
+    )
     songbook = result.scalar_one_or_none()
     if not songbook:
         raise HTTPException(
@@ -126,14 +156,18 @@ async def add_song_to_songbook(
     db: AsyncSession = Depends(get_db),
 ):
     songbook_result = await db.execute(
-        select(Songbook).where(Songbook.id == songbook_id)
+        select(Songbook).where(
+            Songbook.id == songbook_id, Songbook.deleted_at.is_(None)
+        )
     )
     songbook = songbook_result.scalar_one_or_none()
     if not songbook:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Songbook not found"
         )
-    song_result = await db.execute(select(Song).where(Song.id == song_id))
+    song_result = await db.execute(
+        select(Song).where(Song.id == song_id, Song.deleted_at.is_(None))
+    )
     song = song_result.scalar_one_or_none()
     if not song:
         raise HTTPException(
@@ -172,7 +206,7 @@ async def reorder_songbook(
 ):
     result = await db.execute(
         select(Songbook)
-        .where(Songbook.id == songbook_id)
+        .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
         .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
     )
     songbook = result.scalar_one_or_none()
@@ -180,19 +214,19 @@ async def reorder_songbook(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Songbook not found"
         )
-    entries = {entry.id: entry for entry in songbook.entries}
+    entries = {entry.id: entry for entry in songbook.visible_entries}
     if len(body.entry_ids) != len(entries) or set(body.entry_ids) != set(entries):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="entry_ids must contain every entry exactly once",
         )
-    for index, entry_id in enumerate(body.entry_ids):
-        entries[entry_id].sort_order = index
+    reordered = [entries[entry_id] for entry_id in body.entry_ids]
+    for index, entry in enumerate(songbook.with_hidden_entries(reordered)):
+        entry.sort_order = index
     songbook.updated_at = datetime.now(timezone.utc)
     # No refresh: it would reload the entries without their songs, and the
     # response needs both.
     await db.flush()
-    songbook.entries.sort(key=lambda entry: entry.sort_order)
     return songbook
 
 
@@ -202,16 +236,7 @@ async def reorder_songbook(
 async def remove_song_from_songbook(
     songbook_id: uuid.UUID, entry_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ):
-    result = await db.execute(
-        select(SongbookEntry).where(
-            SongbookEntry.id == entry_id, SongbookEntry.songbook_id == songbook_id
-        )
-    )
-    entry = result.scalar_one_or_none()
-    if not entry:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
-        )
+    entry = await _load_entry(db, songbook_id, entry_id)
     songbook = await db.get(Songbook, songbook_id)
     if songbook:
         songbook.updated_at = datetime.now(timezone.utc)
@@ -226,16 +251,7 @@ async def update_songbook_entry(
     body: SongbookEntryUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(SongbookEntry).where(
-            SongbookEntry.id == entry_id, SongbookEntry.songbook_id == songbook_id
-        )
-    )
-    entry = result.scalar_one_or_none()
-    if not entry:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found"
-        )
+    entry = await _load_entry(db, songbook_id, entry_id)
     data = body.model_dump(exclude_none=True)
     # Capo is nullable: a null that was sent means "follow the song's capo".
     if "capo" in body.model_fields_set:

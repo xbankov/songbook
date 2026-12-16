@@ -14,7 +14,9 @@ async def list_artists(
     limit: int = Query(50, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(Song.artist, func.count(Song.id).label("song_count"))
+    query = select(Song.artist, func.count(Song.id).label("song_count")).where(
+        Song.deleted_at.is_(None)
+    )
     if search:
         query = query.where(Song.artist.ilike(f"%{search}%"))
     query = (
@@ -31,7 +33,9 @@ async def get_artist_songs(
     order: str = Query("asc"),
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(Song).where(Song.artist.ilike(artist_name))
+    query = select(Song).where(
+        Song.artist.ilike(artist_name), Song.deleted_at.is_(None)
+    )
     sort_col = getattr(Song, sort, Song.title)
     if order == "desc":
         query = query.order_by(sort_col.desc())

@@ -41,7 +41,9 @@ async def export_song_pdf(
     song_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Song).where(Song.id == song_id))
+    result = await db.execute(
+        select(Song).where(Song.id == song_id, Song.deleted_at.is_(None))
+    )
     song = result.scalar_one_or_none()
     if not song:
         raise HTTPException(status_code=404, detail="Song not found")
@@ -63,7 +65,9 @@ async def export_selected_pdf(
     db: AsyncSession = Depends(get_db),
 ):
     ids = list(dict.fromkeys(body.ids))
-    result = await db.execute(select(Song).where(Song.id.in_(ids)))
+    result = await db.execute(
+        select(Song).where(Song.id.in_(ids), Song.deleted_at.is_(None))
+    )
     by_id = {str(song.id): song for song in result.scalars().all()}
     missing = [str(song_id) for song_id in ids if str(song_id) not in by_id]
     if missing:
@@ -109,7 +113,7 @@ async def export_songbook_pdf(
 ):
     result = await db.execute(
         select(Songbook)
-        .where(Songbook.id == songbook_id)
+        .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
         .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
     )
     songbook = result.scalar_one_or_none()
@@ -118,7 +122,7 @@ async def export_songbook_pdf(
     settings = await get_global_settings(db)
     songs = []
     per_song = []
-    for entry in sorted(songbook.entries, key=lambda e: e.sort_order):
+    for entry in songbook.visible_entries:
         song_model = song_model_from_row(entry.song)
         songs.append(song_model)
         per_song.append(
@@ -160,7 +164,7 @@ async def export_songbook_chordpro(
 ):
     result = await db.execute(
         select(Songbook)
-        .where(Songbook.id == songbook_id)
+        .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
         .options(selectinload(Songbook.entries).selectinload(SongbookEntry.song))
     )
     songbook = result.scalar_one_or_none()
@@ -168,9 +172,7 @@ async def export_songbook_chordpro(
         raise HTTPException(status_code=404, detail="Songbook not found")
     settings = await get_global_settings(db)
     songs = []
-    for entry in sorted(
-        songbook.entries, key=lambda item: (item.sort_order, str(item.id))
-    ):
+    for entry in songbook.visible_entries:
         if entry.song is None:
             continue
         body = ensure_chordpro_metadata(
