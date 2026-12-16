@@ -1,0 +1,59 @@
+"""Rules for the single cover image stored per songbook."""
+
+import io
+import struct
+import zlib
+
+from PIL import Image, UnidentifiedImageError
+
+MAX_COVER_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_COVER_IMAGE_LABEL = "10 MB"
+# A small file can unpack to a huge picture. 50 megapixels fits phone photos
+# and stays far below what would exhaust the server's memory in a PDF render.
+MAX_COVER_IMAGE_PIXELS = 50_000_000
+
+# Pillow format names and the media type each is served with. SVG is left out
+# on purpose: it can hold scripts and links to other files.
+COVER_IMAGE_MEDIA_TYPES = {
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+}
+
+_TOO_MANY_PIXELS = (
+    "That image has too many pixels. "
+    f"The limit is {MAX_COVER_IMAGE_PIXELS // 1_000_000} megapixels."
+)
+
+
+class InvalidCoverImage(Exception):
+    """The upload cannot be used as a cover; the message is for the user."""
+
+
+def cover_image_media_type(content: bytes) -> str:
+    """Return the media type of `content` after decoding the whole image.
+
+    The type comes from the bytes, not from the file name. Decoding now means
+    a damaged file is refused here instead of missing from the printed cover.
+    Raises InvalidCoverImage when the image cannot be used.
+    """
+    try:
+        with Image.open(
+            io.BytesIO(content), formats=tuple(COVER_IMAGE_MEDIA_TYPES)
+        ) as image:
+            # Opening reads only the header, so this runs before any pixels
+            # are unpacked.
+            if image.width * image.height > MAX_COVER_IMAGE_PIXELS:
+                raise InvalidCoverImage(_TOO_MANY_PIXELS)
+            media_type = COVER_IMAGE_MEDIA_TYPES[image.format or ""]
+            image.load()
+    except Image.DecompressionBombError as error:
+        raise InvalidCoverImage(_TOO_MANY_PIXELS) from error
+    except UnidentifiedImageError as error:
+        raise InvalidCoverImage("Choose a JPEG, PNG or WebP image.") from error
+    except (OSError, SyntaxError, ValueError, struct.error, zlib.error) as error:
+        # The errors Pillow's decoders raise for truncated or corrupt data.
+        raise InvalidCoverImage(
+            "That image is damaged. Save it again or choose another one."
+        ) from error
+    return media_type

@@ -80,6 +80,7 @@ class SongbookOut(BaseModel):
     genre: str | None = None
     difficulty: str | None = None
     print_settings: SongbookPrintSettings = Field(default_factory=SongbookPrintSettings)
+    has_cover_image: bool = False
     created_at: datetime
     updated_at: datetime
 
