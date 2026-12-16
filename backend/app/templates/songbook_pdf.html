@@ -26,6 +26,13 @@
     page-break-after: always;
     padding-top: 40%;
   }
+  .songbook-cover.with-image { padding-top: 5%; }
+  .songbook-cover img {
+    display: block;
+    margin: 12pt auto;
+    max-width: 100%;
+    max-height: {{ cover_image_height_mm }}mm;
+  }
   .songbook-cover h1 { font-size: 24pt; font-family: 'DejaVu Sans', sans-serif; }
   .songbook-cover .songbook-subtitle { font-size: 16pt; color: #222; }
   .songbook-cover p { font-size: 12pt; color: #555; }
@@ -86,10 +93,13 @@
 </head>
 <body>
   {%- if cover_page %}
-  <div class="songbook-cover">
+  <div class="songbook-cover{% if cover_image %} with-image{% endif %}">
     <h1>{{ songbook_title }}</h1>
     {% if songbook_subtitle %}
     <p class="songbook-subtitle">{{ songbook_subtitle }}</p>
+    {% endif %}
+    {% if cover_image %}
+    <img src="{{ cover_image }}" alt="">
     {% endif %}
     {% if songbook_description %}
     <p>{{ songbook_description }}</p>

@@ -186,6 +186,8 @@ def test_songbook_pdf_export_passes_metadata(monkeypatch):
     songbook = _songbook(
         author="Jane", subtitle="Songs for the fire", chord_diagrams="all"
     )
+    songbook.cover_image = b"image"
+    songbook.cover_image_type = "image/png"
     captured: dict = {}
 
     async def fake_settings(_db):
@@ -212,6 +214,7 @@ def test_songbook_pdf_export_passes_metadata(monkeypatch):
 
     assert response.status_code == 200
     assert captured["metadata"] == [("Author", "Jane")]
+    assert captured["cover_image"] == "data:image/png;base64,aW1hZ2U="
     assert captured["subtitle"] == "Songs for the fire"
     # The stored column no longer affects the PDF.
     assert "chord_diagrams" not in captured
