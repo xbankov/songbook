@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
     <AppNotice v-if="error" type="error" :message="error" />
     <img v-if="imageUrl" :src="imageUrl" alt="Cover image" />
     <div class="cover-actions">
-      <label class="btn-secondary">
+      <label class="btn-secondary" :class="{ disabled: busy }">
         {{ busy ? 'Saving…' : hasImage ? 'Replace image' : 'Add image' }}
         <input
           class="file-input"
@@ -167,6 +167,13 @@ onBeforeUnmount(() => {
 .btn-secondary:hover,
 .btn-secondary:focus-within {
   border-color: var(--accent);
+}
+/* A label cannot be disabled, so it gets a class. The border overrides the hover colour. */
+.btn-secondary:disabled,
+.btn-secondary.disabled {
+  border-color: var(--border);
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .file-input {
   position: absolute;
