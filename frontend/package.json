@@ -17,13 +17,13 @@
   },
   "dependencies": {
     "vue": "^3.5.47",
-    "vue-router": "^5.6.1",
+    "vue-router": "^5.7.1",
     "pinia": "^4.1.0",
     "pinia-plugin-persistedstate": "^4.7.1",
     "@vueuse/core": "^15.1.0",
     "@coderline/alphatab": "^1.9.0",
-    "@capacitor/core": "^9.1.1",
-    "@capacitor/android": "^9.1.1"
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/android": "^9.2.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.1.1",
@@ -31,13 +31,13 @@
     "vite-plugin-pwa": "^2.0.0",
     "vue-tsc": "^3.4.1",
     "typescript": "^6.0.3",
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.13.0",
     "@coderline/alphatab-vite": "^1.9.0",
     "vitest": "^5.1.2",
     "prettier": "3.10.2",
-    "@capacitor/cli": "^9.1.1"
+    "@capacitor/cli": "^9.2.0"
   },
   "overrides": {
     "workbox-build": {
