@@ -751,9 +751,12 @@ def test_a_new_entry_does_not_deadlock_with_an_edit_of_its_song(
             ).scalar_one()
             pid = (await edit.execute(text("SELECT pg_backend_pid()"))).scalar_one()
             push = pool.submit(_push, client, cursor, *mutations)
+            # pg_locks is read live. pg_stat_activity is cached until the
+            # transaction ends, so it would hide a push that connects after
+            # the first look.
             blocked = text(
-                "SELECT count(*) FROM pg_stat_activity "
-                "WHERE :pid = ANY(pg_blocking_pids(pid))"
+                "SELECT count(*) FROM pg_locks "
+                "WHERE NOT granted AND :pid = ANY(pg_blocking_pids(pid))"
             )
             deadline = time.monotonic() + 10
             while (await watch.execute(blocked, {"pid": pid})).scalar_one() == 0:
