@@ -51,6 +51,10 @@ class SongbookPrintSettings(BaseModel):
     # Prints the A5 pages two to a landscape A4 sheet, in the order that
     # gives a booklet when the sheets are printed on both sides and folded.
     booklet: bool | None = None
+    # Starts every song longer than one page on a left page, so a two-page
+    # song lies open on one spread. A blank page is added before it when
+    # needed. Off unless set.
+    long_songs_start_left: bool | None = None
 
     @model_validator(mode="after")
     def _booklet_needs_a5_portrait(self) -> "SongbookPrintSettings":

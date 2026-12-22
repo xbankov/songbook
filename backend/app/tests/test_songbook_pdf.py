@@ -299,6 +299,107 @@ def test_songbook_pdf_prints_a5_pages_as_an_a4_booklet():
         assert float(page.mediabox.height) == pytest.approx(210 * 72 / 25.4)
 
 
+def test_songs_longer_than_a_page_counts_the_pages_of_each_song():
+    from types import SimpleNamespace
+
+    from app.services import pdf
+
+    pages = [
+        SimpleNamespace(anchors={}),
+        SimpleNamespace(anchors={"song-1": (0, 0), "song-2": (0, 0)}),
+        SimpleNamespace(anchors={"song-2": (0, 0)}),
+        SimpleNamespace(anchors={"song-3": (0, 0), "song-x": (0, 0)}),
+        SimpleNamespace(anchors={"song-10": (0, 0), "chorus-2": (0, 0)}),
+        SimpleNamespace(anchors={"song-10": (0, 0)}),
+    ]
+
+    assert pdf._songs_longer_than_a_page(pages) == {2, 10}
+
+
+def test_songbook_pdf_marks_no_song_for_a_left_page_by_default(monkeypatch):
+    html = _songbook_html(monkeypatch, [{}, {}])
+
+    assert "start-left" not in html.split("</style>")[1]
+
+
+def _song_start_pages(pdf_file: io.BytesIO, titles: list[str]) -> dict[str, int]:
+    """Page number (from 1) where each title is first printed."""
+    from pypdf import PdfReader
+
+    starts: dict[str, int] = {}
+    for number, page in enumerate(PdfReader(pdf_file).pages, start=1):
+        text = page.extract_text()
+        for title in titles:
+            if title not in starts and re.search(rf"^{title}$", text, re.M):
+                starts[title] = number
+    return starts
+
+
+def _songbook_start_pages(
+    titles: list[str], page_breaks: str, long_songs_start_left: bool | None
+) -> dict[str, int]:
+    """Render an A5 songbook and return the page where each song starts.
+
+    Titles starting with "Long" are songs of two pages.
+    """
+    from types import SimpleNamespace
+
+    from app.services import pdf
+    from app.services.music_theory import SongModel
+
+    if pdf._load_weasyprint_html() is None:
+        pytest.skip("WeasyPrint cannot load on this machine")
+    long_body = "".join(f"[A]Line {n} of a long song\n" for n in range(20))
+    songs = [
+        SongModel.from_chordpro(
+            f"{{title: {title}}}\n"
+            + (long_body if title.startswith("Long") else "[A]Hello\n")
+        )
+        for title in titles
+    ]
+    settings = SimpleNamespace(
+        double_column=0, transpose=0, font="DejaVu Sans Mono", font_size=10
+    )
+    print_settings = SongbookPrintSettings(
+        paper_size="A5",
+        page_breaks=page_breaks,
+        long_songs_start_left=long_songs_start_left,
+    )
+    result = pdf.generate_songbook_pdf(
+        songs, settings=settings, print_settings=print_settings
+    )
+    return _song_start_pages(result, titles)
+
+
+@pytest.mark.parametrize("page_breaks", ["new_page", "keep_together"])
+def test_songbook_pdf_starts_two_page_songs_on_a_left_page(page_breaks):
+    titles = ["Long One", "Short One", "Short Two", "Long Two", "Short Three"]
+    without = _songbook_start_pages(titles, page_breaks, long_songs_start_left=None)
+
+    starts = _songbook_start_pages(titles, page_breaks, long_songs_start_left=True)
+
+    # Page 1 (the cover) is a right page, so left pages have even numbers.
+    assert without["Long One"] % 2 == 1
+    assert without["Long Two"] % 2 == 1
+    assert starts["Long One"] % 2 == 0
+    assert starts["Long Two"] % 2 == 0
+    assert list(starts) == titles
+    assert sorted(starts.values()) == list(starts.values())
+
+
+def test_songbook_pdf_adds_a_blank_page_only_before_a_right_page_start():
+    titles = ["Long One", "Long Two", "Short One"]
+
+    without = _songbook_start_pages(titles, "new_page", long_songs_start_left=None)
+    with_left = _songbook_start_pages(titles, "new_page", long_songs_start_left=True)
+
+    # Cover and contents take pages 1 and 2, so "Long One" starts on the
+    # right page 3. One blank page moves it to page 4, and that also puts
+    # "Long Two" on a left page.
+    assert without == {"Long One": 3, "Long Two": 5, "Short One": 7}
+    assert with_left == {"Long One": 4, "Long Two": 6, "Short One": 8}
+
+
 def _cover_image(size: tuple[int, int]) -> str:
     buffer = io.BytesIO()
     Image.new("RGB", size, "red").save(buffer, "PNG")

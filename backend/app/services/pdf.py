@@ -1,5 +1,6 @@
 import io
 import logging
+from collections import Counter
 from pathlib import Path
 
 from app.models.settings import Settings
@@ -324,6 +325,22 @@ def _songbook_layout(
     }
 
 
+def _songs_longer_than_a_page(pages: list) -> set[int]:
+    """Numbers (from 1) of the songs that appear on more than one page.
+
+    WeasyPrint lists an element's id among the anchors of every page that
+    holds a part of it, so counting the pages per ``song-<n>`` id gives the
+    length of each song.
+    """
+    page_counts: Counter[int] = Counter()
+    for page in pages:
+        for anchor in page.anchors:
+            prefix, _, number = anchor.partition("-")
+            if prefix == "song" and number.isdigit():
+                page_counts[int(number)] += 1
+    return {number for number, count in page_counts.items() if count > 1}
+
+
 def generate_songbook_pdf(
     songs: list[SongModel],
     settings: Settings,
@@ -362,18 +379,32 @@ def generate_songbook_pdf(
         )
         songs_data.append(data)
     print_settings = print_settings or SongbookPrintSettings()
-    html = template.render(
-        songbook_title=title,
-        songbook_subtitle=subtitle,
-        songbook_description=description,
-        songbook_metadata=metadata or [],
-        cover_image=cover_image,
-        songs=songs_data,
-        font=settings.font,
-        display_mode="above",
-        **_songbook_layout(settings, print_settings),
-    )
-    pdf_bytes = html_class(string=html).write_pdf()
+
+    def render_html(left_start_songs: set[int]) -> str:
+        return template.render(
+            songbook_title=title,
+            songbook_subtitle=subtitle,
+            songbook_description=description,
+            songbook_metadata=metadata or [],
+            cover_image=cover_image,
+            songs=songs_data,
+            font=settings.font,
+            display_mode="above",
+            left_start_songs=left_start_songs,
+            **_songbook_layout(settings, print_settings),
+        )
+
+    html = render_html(set())
+    if print_settings.long_songs_start_left:
+        # Only a first layout shows which songs run over a page, so the
+        # songbook is laid out a second time when one of them does.
+        document = html_class(string=html).render()
+        long_songs = _songs_longer_than_a_page(document.pages)
+        if long_songs:
+            document = html_class(string=render_html(long_songs)).render()
+        pdf_bytes = document.write_pdf()
+    else:
+        pdf_bytes = html_class(string=html).write_pdf()
     if print_settings.booklet:
         pdf_bytes = impose_booklet(pdf_bytes, BOOKLET_SHEET_POINTS)
     return io.BytesIO(pdf_bytes)
