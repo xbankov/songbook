@@ -215,6 +215,52 @@ Data lives outside the checkout (`SONGBOOK_DATA_DIR`, set to
 touch it. The instance is on the LAN at `http://192.168.178.50:8081`; the
 runner, secrets and stack are documented in the home-server README.
 
+## 6. Song catalog (optional)
+
+The song catalog is a local list of songs with their Spotify track and
+YouTube video IDs, so the app can find a song's listening links without a
+live API call (`GET /api/catalog/match?title=…&artist=…`). Importing it is
+optional: with an empty catalog the app works as before, and the lookup
+answers 404.
+
+Import it, or refresh it to the catalog pinned in the running version:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml \
+  exec backend python -m app.catalog import
+```
+
+- The command downloads the pinned catalog file, checks its size and SHA-256,
+  and replaces the whole catalog in one transaction.
+- Running it again refreshes the catalog without duplicates.
+- A failed download, a wrong checksum, or a file that is too large or
+  malformed stops the import with a message; the previous catalog stays.
+- An interrupted download resumes on the next run.
+- It never runs at startup. To skip the catalog, do not run the command.
+- Until a release pins a catalog file, the command says there is nothing to
+  import.
+
+Disk use:
+
+- Hard limits: the download is at most 1 GB, and so is the CSV inside it.
+- The December 2026 Wikidata export had 53,034 songs in a 2.4 MB download.
+- The download is kept in the uploads volume as
+  `/uploads/catalog/catalog-<version>.csv.gz`, so a re-run does not fetch it
+  again. Delete older versions there to free space; the import downloads
+  any missing file again.
+- In Postgres the `catalog_songs` table takes about the size of the unpacked
+  CSV, plus its title index.
+
+Attribution: the catalog comes from [Wikidata](https://www.wikidata.org/),
+whose data is free to use under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). Credit is not
+required; we thank the Wikidata contributors.
+
+Maintainers build a new catalog file with
+`python -m app.catalog export catalog.csv.gz`, attach it to a GitHub release,
+and pin its URL, size and SHA-256 in `PINNED_DATASET`
+(`backend/app/services/catalog.py`).
+
 ## Troubleshooting
 
 | Symptom                                     | Likely cause                                                                             |
