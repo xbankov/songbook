@@ -27,6 +27,7 @@ import gzip
 import io
 import logging
 import re
+import unicodedata
 import uuid
 import zlib
 from collections.abc import Iterator
@@ -260,6 +261,32 @@ def _uuid(value: str) -> uuid.UUID | None:
         ) from None
 
 
+def catalog_key(text: str) -> str:
+    """Reduce a title or name to lower-case words without accents.
+
+    Punctuation becomes a space, so "Don't Stop" and "Dont stop" differ but
+    "Hey, Jude!" and "hey jude" agree. Letters of every script are kept: a
+    Cyrillic or Japanese title must not shrink to an empty key. The key is
+    cut to the column limits, so even a long title fits a B-tree index entry.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    bare = "".join(c for c in decomposed if not unicodedata.combining(c))
+    # Composing again keeps scripts such as Hangul at their usual length.
+    words = re.sub(r"[\W_]+", " ", unicodedata.normalize("NFC", bare).casefold())
+    return " ".join(words.split())[:MAX_TEXT].rstrip()
+
+
+def lookup_keys(title: str, artist: str | None) -> dict[str, Any]:
+    """The `title_key` and `artist_keys` columns for a catalog song.
+
+    The artist keys hold each performer and the whole list, so a lookup
+    matches "Judy Collins" as well as "Judy Collins; Joan Baez".
+    """
+    names = (artist or "").split(";") + [artist or ""]
+    keys = dict.fromkeys(key for key in map(catalog_key, names) if key)
+    return {"title_key": catalog_key(title), "artist_keys": list(keys)}
+
+
 async def import_catalog(db: AsyncSession, path: Path) -> int:
     """Replace the whole catalog with the songs in `path`; returns the count.
 
@@ -284,7 +311,7 @@ async def import_catalog(db: AsyncSession, path: Path) -> int:
                 f"The catalog file lists {row['wikidata_id']} more than once."
             )
         seen.add(row["wikidata_id"])
-        batch.append(row)
+        batch.append(row | lookup_keys(row["title"], row["artist"]))
         if len(batch) == INSERT_BATCH:
             await db.execute(insert(CatalogSong), batch)
             batch = []

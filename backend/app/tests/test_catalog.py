@@ -317,6 +317,18 @@ async def test_the_import_replaces_the_catalog_in_batches(tmp_path, monkeypatch)
     ]
 
 
+async def test_the_import_adds_the_lookup_keys(tmp_path):
+    db = _Session()
+
+    await import_catalog(db, _write(tmp_path, [ROW, EMPTY_ROW]))
+
+    keys = [(row["title_key"], row["artist_keys"]) for row in db.inserted()]
+    assert keys == [
+        ("amazing grace", ["judy collins", "joan baez", "judy collins joan baez"]),
+        ("x", []),
+    ]
+
+
 async def test_a_duplicate_song_refuses_the_file(tmp_path):
     with pytest.raises(CatalogError, match="lists Q2 more than once"):
         await import_catalog(_Session(), _write(tmp_path, [EMPTY_ROW, EMPTY_ROW]))
