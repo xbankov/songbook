@@ -14,7 +14,7 @@ def cursor_reset_response(error: CursorReset) -> JSONResponse:
     return JSONResponse(
         status_code=status.HTTP_410_GONE,
         content={
-            "detail": f"{error} Drop the cursor and sync again from the start.",
+            "detail": "Cursor is no longer valid. Drop the cursor and sync again from the start.",
             "code": "cursor_reset",
         },
     )
