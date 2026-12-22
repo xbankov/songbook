@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 # Far longer than any cursor the server writes, short enough that decoding a
 # hostile value costs nothing.
 MAX_CURSOR_LENGTH = 128
+# The largest value of the BigInteger seq column. A larger seq cannot be
+# compared in the database, so it is treated as an unreadable cursor.
+MAX_SEQ = 2**63 - 1
 
 
 class CursorReset(Exception):
@@ -54,6 +57,8 @@ def decode_cursor(value: str) -> Cursor:
         if not seq_text.isdigit():
             raise ValueError("seq is not a non-negative integer")
         seq = int(seq_text)
+        if seq > MAX_SEQ:
+            raise ValueError("seq is larger than the seq column allows")
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
         raise CursorReset("The cursor cannot be read.") from error
     return Cursor(epoch=epoch, seq=seq)
