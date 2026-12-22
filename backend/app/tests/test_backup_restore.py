@@ -53,6 +53,7 @@ async def test_restore_migrates_and_handles_pre_alembic_dumps(
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" in commands[0]
     assert "DROP TABLE IF EXISTS sync_changes, sync_state" in commands[0]
     assert "DROP SEQUENCE IF EXISTS sync_changes_seq" in commands[0]
+    assert "DROP TABLE IF EXISTS sync_mutations" in commands[0]
     assert commands[0][-2:] == ["-f", str(tmp_path / "old.sql")]
     assert "ON_ERROR_STOP=1" in commands[0]
     assert "--single-transaction" in commands[0]
@@ -91,6 +92,7 @@ async def test_restore_keeps_tables_the_dump_contains(tmp_path, monkeypatch):
     (tmp_path / "current.sql").write_text(
         "CREATE TABLE public.song_tabs (id uuid);\n"
         "CREATE TABLE public.sync_changes (seq bigint);\n"
+        "CREATE TABLE public.sync_mutations (mutation_id uuid);\n"
         "CREATE TABLE public.alembic_version (version_num varchar);\n"
     )
     monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
@@ -111,6 +113,7 @@ async def test_restore_keeps_tables_the_dump_contains(tmp_path, monkeypatch):
 
     assert "DROP TABLE IF EXISTS song_tabs CASCADE" not in commands[0]
     assert "DROP TABLE IF EXISTS sync_changes, sync_state" not in commands[0]
+    assert "DROP TABLE IF EXISTS sync_mutations" not in commands[0]
     assert "DROP TABLE IF EXISTS alembic_version" not in commands[0]
 
 
@@ -202,3 +205,32 @@ async def test_restore_reports_an_epoch_it_could_not_write(api, tmp_path, monkey
 
     assert response.status_code == 500
     assert "python -m app.sync_epoch" in response.json()["detail"]
+
+
+async def test_restore_drops_stored_push_results_of_a_dump_without_them(
+    tmp_path, monkeypatch
+):
+    # A dump from after the sync feed but before stored push results.
+    (tmp_path / "feed.sql").write_text(
+        "CREATE TABLE public.song_tabs (id uuid);\n"
+        "CREATE TABLE public.sync_changes (seq bigint);\n"
+        "CREATE TABLE public.alembic_version (version_num varchar);\n"
+    )
+    monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
+    commands: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        commands.append(command)
+        return SimpleNamespace(returncode=0, stderr="")
+
+    async def fake_init_db():
+        pass
+
+    monkeypatch.setattr(backup_api.subprocess, "run", fake_run)
+    monkeypatch.setattr(backup_api, "init_db", fake_init_db)
+    monkeypatch.setattr(backup_api, "rotate_epoch", fake_init_db)
+
+    await backup_api.restore_backup("feed.sql")
+
+    assert "DROP TABLE IF EXISTS sync_mutations" in commands[0]
+    assert "DROP TABLE IF EXISTS sync_changes, sync_state" not in commands[0]
