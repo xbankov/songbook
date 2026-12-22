@@ -155,6 +155,14 @@ def test_song_data_accepts_a_whole_song():
         {"key": "x" * 17},
         {"capo": 2**31},
         {"tags": ["x" * 129]},
+        # Postgres text and JSONB cannot store NUL.
+        {"title": "a\x00b"},
+        {"artist": "a\x00"},
+        {"key": "G\x00"},
+        {"body": "[G]la\x00"},
+        {"tags": ["camp\x00"]},
+        {"metadata": {"note\x00": 1}},
+        {"metadata": {"links": [{"url": "x\x00"}]}},
         # Server-owned fields of a pulled record.
         {"version": 3},
         {"updated_at": "2026-01-01T00:00:00Z"},

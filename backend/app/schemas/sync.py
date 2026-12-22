@@ -19,6 +19,17 @@ MAX_PUSH_LABEL = "2 MiB"
 INT32_MIN, INT32_MAX = -(2**31), 2**31 - 1
 
 
+def _has_nul(value: Any) -> bool:
+    """Whether a string anywhere in a JSON value holds a NUL character."""
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_has_nul(key) or _has_nul(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_has_nul(item) for item in value)
+    return False
+
+
 class SyncSongbookEntry(BaseModel):
     """One songbook entry; its place in the list is its order."""
 
@@ -92,6 +103,15 @@ class SyncSongData(BaseModel):
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("must not be blank")
+        return value
+
+    # Postgres text and JSONB refuse NUL, so without this check the write
+    # fails the whole push instead of rejecting this one mutation.
+    @field_validator("title", "artist", "key", "body", "metadata", "tags")
+    @classmethod
+    def _no_nul(cls, value: Any) -> Any:
+        if _has_nul(value):
+            raise ValueError("must not contain a NUL character")
         return value
 
 
