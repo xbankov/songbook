@@ -17,6 +17,7 @@ from app.api import (
     songbook_cover,
     songbooks,
     songs,
+    sync,
     tabs,
     tags,
 )
@@ -142,6 +143,7 @@ app.include_router(search_import.router, dependencies=[Depends(require_auth)])
 app.include_router(backup.router, dependencies=[Depends(require_auth)])
 app.include_router(settings_router.router, dependencies=[Depends(require_auth)])
 app.include_router(tags.router, dependencies=[Depends(require_auth)])
+app.include_router(sync.router, dependencies=[Depends(require_auth)])
 
 
 @app.get("/api/health")
