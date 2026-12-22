@@ -4,6 +4,7 @@ from app.api import (
     artists,
     auth,
     backup,
+    catalog,
     chords,
     export,
     search_import,
@@ -174,6 +175,7 @@ app.include_router(chords.router, dependencies=[Depends(require_auth)])
 app.include_router(export.router, dependencies=[Depends(require_auth)])
 app.include_router(search_import.router, dependencies=[Depends(require_auth)])
 app.include_router(backup.router, dependencies=[Depends(require_auth)])
+app.include_router(catalog.router, dependencies=[Depends(require_auth)])
 app.include_router(settings_router.router, dependencies=[Depends(require_auth)])
 app.include_router(tags.router, dependencies=[Depends(require_auth)])
 app.include_router(sync.router, dependencies=[Depends(require_auth)])

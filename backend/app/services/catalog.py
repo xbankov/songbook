@@ -39,7 +39,7 @@ from app.config import settings
 from app.models.catalog import CatalogSong
 from app.services.downloads import DownloadError, download_cached
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import delete, insert, text
+from sqlalchemy import any_, delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -285,6 +285,27 @@ def lookup_keys(title: str, artist: str | None) -> dict[str, Any]:
     names = (artist or "").split(";") + [artist or ""]
     keys = dict.fromkeys(key for key in map(catalog_key, names) if key)
     return {"title_key": catalog_key(title), "artist_keys": list(keys)}
+
+
+async def find_catalog_song(
+    db: AsyncSession, title: str, artist: str | None = None
+) -> CatalogSong | None:
+    """The best catalog song for a title and, when given, its artist.
+
+    With an artist, only songs by that performer count: a song of the same
+    name by someone else would give the wrong recording. Among the matches,
+    the best known one (highest popularity) wins.
+    """
+    title_key = catalog_key(title)
+    if not title_key:
+        return None
+    query = select(CatalogSong).where(CatalogSong.title_key == title_key)
+    if artist is not None and (artist_key := catalog_key(artist)):
+        query = query.where(any_(CatalogSong.artist_keys) == artist_key)
+    query = query.order_by(
+        CatalogSong.popularity.desc().nulls_last(), CatalogSong.wikidata_id
+    ).limit(1)
+    return await db.scalar(query)
 
 
 async def import_catalog(db: AsyncSession, path: Path) -> int:
