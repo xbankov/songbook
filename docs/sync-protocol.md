@@ -138,8 +138,8 @@ Table `sync_changes`, one row per record:
 
 `GET /api/sync/changes?since=<cursor>&limit=<n>`
 
-- `since` is optional. Without it, the client gets the whole library: this is
-  the first sync.
+- `since` is optional. Without it, or when it is empty, the client gets the
+  whole library: this is the first sync.
 - `limit` is 1–1000, default 500.
 - Changes are returned in `seq` order.
 
@@ -159,6 +159,13 @@ Table `sync_changes`, one row per record:
   ignores it if it has none.
 - `cursor` points after the last change in the page. While `has_more` is
   true, the client pulls again with it at once.
+- A page with no changes returns the cursor it was given, so the client
+  keeps its place.
+- A pull takes the shared form of the writers' advisory lock. It waits for
+  a writer that holds a `seq` but has not committed, so it never moves past
+  that `seq`. Pulls do not wait for each other.
+- A record the feed lists but the database no longer holds is sent as a
+  `delete`, with the feed row's `changed_at` as `deleted_at`.
 
 ## Push
 
