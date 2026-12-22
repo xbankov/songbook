@@ -69,24 +69,26 @@ class Songbook(Base):
         return [entry for entry in self._ordered_entries() if not entry.is_hidden]
 
     def with_hidden_entries(
-        self, visible: list["SongbookEntry"]
+        self, entries: list["SongbookEntry"]
     ) -> list["SongbookEntry"]:
-        """A new order of the visible entries with the hidden ones put back.
+        """A new entry list from a client, with the hidden entries put back.
 
-        Clients never see hidden entries, so a new order leaves them out. Each
-        one follows the nearest visible entry stored before it, or goes to the
-        start when there is none, so it has a sensible place once its song is
-        restored.
+        Clients never see hidden entries, so a new list leaves them out. Each
+        stored hidden entry that is not in the list follows the nearest entry
+        stored before it that is in the list, or goes to the start when there
+        is none, so it has a sensible place once its song is restored.
+        Entries of the list may be new or replace stored ones by id.
         """
+        listed = {entry.id for entry in entries}
         hidden_after: dict[uuid.UUID | None, list[SongbookEntry]] = defaultdict(list)
         anchor = None
         for entry in self._ordered_entries():
-            if entry.is_hidden:
-                hidden_after[anchor].append(entry)
-            else:
+            if entry.id in listed:
                 anchor = entry.id
+            elif entry.is_hidden:
+                hidden_after[anchor].append(entry)
         merged = list(hidden_after[None])
-        for entry in visible:
+        for entry in entries:
             merged += [entry, *hidden_after[entry.id]]
         return merged
 
