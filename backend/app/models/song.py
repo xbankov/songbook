@@ -80,6 +80,22 @@ class Song(Base):
         lazy="selectin",
     )
 
+    def current_version(self) -> "SongVersion":
+        """A version history row with the song's text as it is now.
+
+        Every change that bumps `version` adds one, so the history can show
+        and restore each stored state.
+        """
+        return SongVersion(
+            song_id=self.id,
+            version=self.version,
+            title=self.title,
+            artist=self.artist,
+            capo=self.capo,
+            key=self.key,
+            body=self.body,
+        )
+
 
 class SongVersion(Base):
     __tablename__ = "song_versions"

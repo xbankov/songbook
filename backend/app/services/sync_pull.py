@@ -15,7 +15,13 @@ from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange, SyncState
 from app.schemas.song import SongOut
-from app.schemas.sync import SyncDelete, SyncPullOut, SyncSongbook, SyncUpsert
+from app.schemas.sync import (
+    MAX_SEQ,
+    SyncDelete,
+    SyncPullOut,
+    SyncSongbook,
+    SyncUpsert,
+)
 from app.services.sync_changes import SYNC_LOCK_ID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,9 +32,6 @@ logger = logging.getLogger(__name__)
 # Far longer than any cursor the server writes, short enough that decoding a
 # hostile value costs nothing.
 MAX_CURSOR_LENGTH = 128
-# The largest value of the BigInteger seq column. A larger seq cannot be
-# compared in the database, so it is treated as an unreadable cursor.
-MAX_SEQ = 2**63 - 1
 
 
 class CursorReset(Exception):
@@ -57,6 +60,7 @@ def decode_cursor(value: str) -> Cursor:
         if not seq_text.isdigit():
             raise ValueError("seq is not a non-negative integer")
         seq = int(seq_text)
+        # A larger seq cannot be compared in the database.
         if seq > MAX_SEQ:
             raise ValueError("seq is larger than the seq column allows")
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:

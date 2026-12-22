@@ -245,4 +245,5 @@ comment, or write "pending".
 
 **No AI attribution, ever:** no "Generated with Claude Code" (or similar)
 lines in PR descriptions, issues or comments, and no `Co-Authored-By: Claude`
-trailers in commits.
+trailers in commits. The `No AI attribution` check fails a PR whose description or
+commits have one.

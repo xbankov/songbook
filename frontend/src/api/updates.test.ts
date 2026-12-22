@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CHECK_INTERVAL_MS,
   checkForUpdate,
+  checkForUpdateNow,
   isNewer,
   parseRelease,
   parseVersion,
@@ -257,5 +258,90 @@ describe('checkForUpdate', () => {
     })
     expect(update).toEqual(expectedUpdate)
     expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('checkForUpdateNow', () => {
+  const now = 1_800_000_000_000
+  let store: Map<string, string>
+
+  beforeEach(() => {
+    store = new Map()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('asks GitHub even when a recent answer is cached', async () => {
+    store.set('update_check', JSON.stringify({ checkedAt: now - 1, update: null }))
+    const fetchImpl = vi.fn(async () => Response.json(release()))
+    const options = { fetchImpl, getVersion: installed('2.0.0'), now, online: true }
+    expect(await checkForUpdateNow(options)).toEqual(expectedUpdate)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+    // The launch check then reuses the fresh answer.
+    expect(await checkForUpdate({ ...options, now: now + 1 })).toEqual(expectedUpdate)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['2.1.0', '2.2'])('offers nothing when %s is installed', async (version) => {
+    const fetchImpl = vi.fn(async () => Response.json(release()))
+    expect(
+      await checkForUpdateNow({ fetchImpl, getVersion: installed(version), now, online: true }),
+    ).toBeNull()
+  })
+
+  it('treats a repository without releases as up to date', async () => {
+    const fetchImpl = vi.fn(async () => new Response('Not Found', { status: 404 }))
+    expect(
+      await checkForUpdateNow({ fetchImpl, getVersion: installed('2.0.0'), now, online: true }),
+    ).toBeNull()
+  })
+
+  it('says so when offline, without asking GitHub', async () => {
+    const fetchImpl = vi.fn(async () => Response.json(release()))
+    await expect(
+      checkForUpdateNow({ fetchImpl, getVersion: installed('2.0.0'), now, online: false }),
+    ).rejects.toThrow('You are offline. Connect to the internet and try again.')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a network error', async () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a rate limit', async () => new Response('limit', { status: 403 })],
+    ['a broken body', async () => new Response('<html>', { status: 200 })],
+  ])('reports %s and keeps the cache', async (_label, fetchImpl) => {
+    await expect(
+      checkForUpdateNow({ fetchImpl, getVersion: installed('2.0.0'), now, online: true }),
+    ).rejects.toThrow('Could not reach GitHub to check for updates. Try again later.')
+    expect(console.warn).toHaveBeenCalledWith('Update check failed', expect.anything())
+    expect(store.size).toBe(0)
+  })
+
+  it('reports an installed version it cannot read', async () => {
+    const fetchImpl = vi.fn(async () => Response.json(release()))
+    await expect(
+      checkForUpdateNow({
+        fetchImpl,
+        getVersion: () => Promise.reject(new Error('not implemented')),
+        now,
+        online: true,
+      }),
+    ).rejects.toThrow('Could not read the installed version of Songbook.')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('reports a development build that cannot be updated', async () => {
+    const fetchImpl = vi.fn(async () => Response.json(release()))
+    await expect(
+      checkForUpdateNow({ fetchImpl, getVersion: installed('0.0.0-ci'), now, online: true }),
+    ).rejects.toThrow('This build (0.0.0-ci) is not a release, so it cannot be updated.')
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

@@ -1,0 +1,61 @@
+name: No AI attribution
+
+# AGENTS.md forbids AI attribution: no "Co-Authored-By: Claude" trailers in
+# commits and no "Generated with Claude Code" lines in PR descriptions.
+# Agent sessions are often told to add both, so this check stops a slip
+# before a rebase-merge puts the commits into main for good.
+#
+# A plain shell check, like the PR title check. It reads the description
+# from the event payload and the commit messages from the API, and never
+# checks out PR code.
+
+on:
+  pull_request:
+    branches: ['main']
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  attribution:
+    name: No AI attribution
+    # Dependabot descriptions quote upstream release notes, which may name
+    # Claude; nobody here wrote them.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the PR description and commit messages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.pull_request.body }}
+          COMMITS_URL: ${{ github.event.pull_request.commits_url }}
+        run: |
+          set -euo pipefail
+          # A trailer or footer starts its line, so text that only quotes one,
+          # or a mention such as "Claude review", does not match.
+          pattern='^[^[:alnum:]]*(co-authored-by:.*(claude|anthropic)|generated (with|by) \[?claude)'
+          failed=0
+
+          if printf '%s\n' "$BODY" | grep -qiE "$pattern"; then
+            echo "::error title=AI attribution::The PR description has an AI attribution line. Remove it." >&2
+            failed=1
+          fi
+
+          commits=$(gh api --paginate "$COMMITS_URL" |
+            jq -r --arg p "$pattern" \
+              '.[] | select(.commit.message | split("\n") | any(test($p; "i"))) | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
+          if [[ -n "$commits" ]]; then
+            {
+              echo "::error title=AI attribution::These commits have an AI attribution trailer:"
+              echo "$commits"
+              echo "Reword them without the trailer and force-push the branch."
+            } >&2
+            failed=1
+          fi
+
+          if [[ "$failed" -eq 0 ]]; then
+            echo "No AI attribution in the PR description or its commits."
+          fi
+          exit "$failed"

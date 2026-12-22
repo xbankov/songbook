@@ -139,6 +139,60 @@ test.describe('Update banner in the Android app', () => {
     await expect(page.locator('.notice.error')).toHaveCount(0)
   })
 
+  test('checks GitHub again from Settings and offers the release found', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.0.0' })
+    // A recent launch found no release, so the banner stays hidden.
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('update_check')) {
+        localStorage.setItem(
+          'update_check',
+          JSON.stringify({ checkedAt: Date.now(), update: null }),
+        )
+      }
+    })
+    const requests = await mockLatestRelease(page)
+
+    await page.goto('/settings')
+    const banner = page.locator('.update-banner')
+    const section = page.locator('.app-updates')
+    await expect(section.getByRole('heading', { name: 'App Updates' })).toBeVisible()
+    await expect(banner).toHaveCount(0)
+    expect(requests).toHaveLength(0)
+
+    await section.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(section.getByRole('status')).toHaveText(
+      'Version 2.1.0 is available. Install it from the banner above.',
+    )
+    expect(requests).toHaveLength(1)
+    await expect(banner.getByRole('button', { name: 'Update (12.0 MB)' })).toBeVisible()
+
+    // A dismissed banner comes back with the next manual check.
+    await banner.getByRole('button', { name: 'Later' }).click()
+    await expect(banner).toHaveCount(0)
+    await section.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(banner).toContainText('Version 2.1.0 is available.')
+    expect(requests).toHaveLength(2)
+  })
+
+  test('says when the app is up to date or GitHub cannot be reached', async ({ page }) => {
+    await asNativeApp(page, { serverUrl: server, versionName: '2.1.0' })
+    await mockLatestRelease(page)
+
+    await page.goto('/settings')
+    const section = page.locator('.app-updates')
+    await section.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(section.getByRole('status')).toHaveText('Songbook is up to date.')
+
+    await page.unroute(latestRelease)
+    await page.route(latestRelease, (route) => route.abort('internetdisconnected'))
+    await section.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(section.locator('.notice.error')).toHaveText(
+      'Could not reach GitHub to check for updates. Try again later.',
+    )
+    await expect(section.getByRole('button', { name: 'Check for updates' })).toBeEnabled()
+    await expect(page.locator('.update-banner')).toHaveCount(0)
+  })
+
   test('does not check for updates in the web app', async ({ page }) => {
     const requests = await mockLatestRelease(page)
 
@@ -146,5 +200,9 @@ test.describe('Update banner in the Android app', () => {
     await expect(page.locator('.song-card').first()).toBeVisible()
     await expect(page.locator('.update-banner')).toHaveCount(0)
     expect(requests).toHaveLength(0)
+
+    await page.goto('/settings')
+    await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+    await expect(page.locator('.app-updates')).toHaveCount(0)
   })
 })

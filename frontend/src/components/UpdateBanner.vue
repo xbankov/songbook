@@ -1,23 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import {
-  checkForUpdateOnce,
   INSTALL_NOT_ALLOWED,
   installUpdate,
   openInstallSettings,
-  type AvailableUpdate,
   type InstallProgress,
 } from '../api/updates'
+import { useAppUpdate } from '../composables/useAppUpdate'
 
-const update = ref<AvailableUpdate | null>(null)
+const { update, checkOnLaunch, dismiss } = useAppUpdate()
 const progress = ref<InstallProgress | null>(null)
 const busy = ref(false)
 const needsPermission = ref(false)
 const error = ref('')
 
-onMounted(async () => {
-  update.value = await checkForUpdateOnce()
-})
+onMounted(checkOnLaunch)
 
 function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
@@ -88,7 +85,7 @@ async function openSettings() {
       <button type="button" class="btn-primary" @click="install">
         Update ({{ formatSize(update.apkSize) }})
       </button>
-      <button type="button" class="btn-secondary" @click="update = null">Later</button>
+      <button type="button" class="btn-secondary" @click="dismiss">Later</button>
     </div>
   </div>
 </template>

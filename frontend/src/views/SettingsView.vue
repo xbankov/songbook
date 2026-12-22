@@ -7,6 +7,7 @@ import { apiDownload, apiGet, apiPost } from '../api/client'
 import type { GlobalSettingsUpdate } from '../api/settings'
 import AppNotice from '../components/AppNotice.vue'
 import { apiBase, getServerUrl, isNativeApp } from '../api/server'
+import { useAppUpdate } from '../composables/useAppUpdate'
 
 // Baked in at build time from the release tag; "dev" marks a local build.
 const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
@@ -36,6 +37,10 @@ const saved = ref(false)
 const error = ref('')
 let savedTimer: ReturnType<typeof setTimeout> | null = null
 let initial: EditableSettings | null = null
+const appUpdate = useAppUpdate()
+const checkingUpdate = ref(false)
+const updateResult = ref('')
+const updateError = ref('')
 
 function snapshotSettings(): EditableSettings | null {
   const current = settingsStore.settings
@@ -102,6 +107,22 @@ async function saveSettings() {
     showSaved()
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not save settings'
+  }
+}
+
+async function checkForUpdates() {
+  checkingUpdate.value = true
+  updateResult.value = ''
+  updateError.value = ''
+  try {
+    const found = await appUpdate.checkNow()
+    updateResult.value = found
+      ? `Version ${found.version} is available. Install it from the banner above.`
+      : 'Songbook is up to date.'
+  } catch (e: unknown) {
+    updateError.value = e instanceof Error ? e.message : 'Could not check for updates.'
+  } finally {
+    checkingUpdate.value = false
   }
 }
 
@@ -248,6 +269,16 @@ async function restoreBackup(filename: string) {
         Connected to <strong class="server-url">{{ serverUrl }}</strong>
       </p>
       <router-link to="/server" class="btn-secondary change-server">Change server</router-link>
+    </section>
+
+    <section v-if="nativeApp" class="section app-updates">
+      <h2>App Updates</h2>
+      <p>Songbook checks GitHub for a new version when it starts.</p>
+      <button @click="checkForUpdates" class="btn-secondary" :disabled="checkingUpdate">
+        {{ checkingUpdate ? 'Checking…' : 'Check for updates' }}
+      </button>
+      <p v-if="updateResult" role="status">{{ updateResult }}</p>
+      <AppNotice v-if="updateError" type="error" :message="updateError" />
     </section>
 
     <section class="section">
