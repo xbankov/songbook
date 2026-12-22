@@ -10,9 +10,11 @@ gets its stored result back, marked as replayed, and is not applied twice.
 """
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from app.models.song import Song
+from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange, SyncMutation
 from app.schemas.song import SongOut
 from app.schemas.sync import (
@@ -22,20 +24,34 @@ from app.schemas.sync import (
     SyncOverwritten,
     SyncPushIn,
     SyncPushOut,
+    SyncSongbook,
+    SyncSongbookData,
     SyncSongData,
 )
 from app.services.sync_pull import check_cursor, current_epoch
 from app.services.tags import resolve_tags
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import raiseload
+from sqlalchemy.orm import load_only, raiseload, selectinload
 
 # Arbitrary constant key for pg_advisory_xact_lock ("syncpush" in ASCII hex).
 PUSH_LOCK_ID = 0x73796E6370757368
 
 # Enough to find the problem without echoing a large, broken record back.
 MAX_REPORTED_ERRORS = 5
+
+
+@dataclass
+class _Records:
+    """The pushed records that exist, deleted ones included, locked for update.
+
+    Records created by the push are added as they are created.
+    """
+
+    has_cursor: bool
+    songs: dict[uuid.UUID, Song] = field(default_factory=dict)
+    songbooks: dict[uuid.UUID, Songbook] = field(default_factory=dict)
 
 
 class Rejected(Exception):
@@ -60,19 +76,27 @@ async def push_changes(db: AsyncSession, push: SyncPushIn) -> SyncPushOut:
     # running, would otherwise both find no stored result and both apply it.
     # It is taken before any other lock, so it cannot cause a deadlock.
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PUSH_LOCK_ID})
-    songs = await _lock_songs(db, [m.id for m in push.mutations if m.type == "song"])
+    records = _Records(
+        has_cursor=has_cursor,
+        songs=await _lock_songs(db, _ids(push, "song")),
+        songbooks=await _lock_songbooks(db, _ids(push, "songbook")),
+    )
     stored = await _stored_results(db, [m.mutation_id for m in push.mutations])
     results = []
     for mutation in push.mutations:
         result = stored.get(mutation.mutation_id)
         if result is None:
-            result = await _apply(db, mutation, songs, has_cursor)
+            result = await _apply(db, mutation, records)
             # A repeat within the same push is a replay too.
             stored[mutation.mutation_id] = result
             results.append(result)
         else:
             results.append(result.model_copy(update={"replayed": True}))
     return SyncPushOut(results=results)
+
+
+def _ids(push: SyncPushIn, entity_type: str) -> list[uuid.UUID]:
+    return [m.id for m in push.mutations if m.type == entity_type]
 
 
 async def _stored_results(
@@ -105,10 +129,10 @@ async def _store_result(db: AsyncSession, result: SyncMutationResult) -> None:
 async def _lock_songs(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Song]:
     """The pushed songs that exist, deleted ones included, locked for update.
 
-    All rows are locked up front, in id order. The feed hook takes its
-    advisory lock at the first flush and holds it to the end of the
-    transaction; locking a row after that could wait on a REST request that
-    holds the row and waits for the advisory lock, a deadlock.
+    All rows are locked up front, in id order, songs before songbooks. The
+    feed hook takes its advisory lock at the first flush and holds it to the
+    end of the transaction; locking a row after that could wait on a REST
+    request that holds the row and waits for the advisory lock, a deadlock.
     """
     if not ids:
         return {}
@@ -122,18 +146,51 @@ async def _lock_songs(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID,
     return {song.id: song for song in result.scalars()}
 
 
+async def _lock_songbooks(
+    db: AsyncSession, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Songbook]:
+    """The pushed songbooks that exist, with their entries, locked for update.
+
+    Entries are locked too: a push replaces them, and a REST request may
+    change one after it has taken the feed lock. See `_lock_songs` for why
+    every row is locked before the first flush.
+    """
+    if not ids:
+        return {}
+    # Entries only need their song's deleted_at to tell if they are hidden.
+    entry_song = selectinload(Songbook.entries).selectinload(SongbookEntry.song)
+    result = await db.execute(
+        select(Songbook)
+        .where(Songbook.id.in_(ids))
+        .order_by(Songbook.id)
+        .options(
+            entry_song.load_only(Song.id, Song.deleted_at),
+            entry_song.raiseload(Song.versions),
+            entry_song.raiseload(Song.songbook_entries),
+            entry_song.raiseload(Song.tags),
+        )
+        .with_for_update()
+    )
+    songbooks = {songbook.id: songbook for songbook in result.scalars()}
+    await db.execute(
+        select(SongbookEntry.id)
+        .where(SongbookEntry.songbook_id.in_(ids))
+        .order_by(SongbookEntry.id)
+        .with_for_update()
+    )
+    return songbooks
+
+
 async def _apply(
-    db: AsyncSession,
-    mutation: SyncMutationIn,
-    songs: dict[uuid.UUID, Song],
-    has_cursor: bool,
+    db: AsyncSession, mutation: SyncMutationIn, records: _Records
 ) -> SyncMutationResult:
+    apply = _apply_song if mutation.type == "song" else _apply_songbook
     try:
         # A rejection raised inside rolls back whatever this mutation wrote.
         # The result is stored in the same savepoint, so the change and the
         # record that it was applied commit together or not at all.
         async with db.begin_nested():
-            result = await _apply_song(db, mutation, songs, has_cursor)
+            result = await apply(db, mutation, records)
             await _store_result(db, result)
             return result
     except Rejected as rejection:
@@ -162,11 +219,13 @@ def _base_seq(mutation: SyncMutationIn, has_cursor: bool) -> int:
     return mutation.base_seq
 
 
-def _song_data(mutation: SyncMutationIn) -> SyncSongData:
+def _data[Data: BaseModel](mutation: SyncMutationIn, model: type[Data]) -> Data:
     if mutation.data is None:
-        raise Rejected("invalid", f"A {mutation.op} needs the whole song in data.")
+        raise Rejected(
+            "invalid", f"A {mutation.op} needs the whole {mutation.type} in data."
+        )
     try:
-        return SyncSongData.model_validate(mutation.data)
+        return model.model_validate(mutation.data)
     except ValidationError as error:
         problems = [
             f"{'.'.join(str(part) for part in item['loc']) or 'data'}: {item['msg']}"
@@ -175,26 +234,34 @@ def _song_data(mutation: SyncMutationIn) -> SyncSongData:
         raise Rejected("invalid", "; ".join(problems)) from error
 
 
-async def _current_seq(db: AsyncSession, song_id: uuid.UUID) -> int | None:
+async def _current_seq(
+    db: AsyncSession, entity_type: str, entity_id: uuid.UUID
+) -> int | None:
     return (
         await db.execute(
             select(SyncChange.seq).where(
-                SyncChange.entity_type == "song", SyncChange.entity_id == song_id
+                SyncChange.entity_type == entity_type,
+                SyncChange.entity_id == entity_id,
             )
         )
     ).scalar_one_or_none()
 
 
 async def _overwritten(
-    db: AsyncSession, song: Song, base_seq: int
+    db: AsyncSession, mutation: SyncMutationIn, record: Song | Songbook, base_seq: int
 ) -> SyncOverwritten | None:
     """The server copy a mutation replaces, when the client had not seen it."""
-    if song.deleted_at is not None:
+    if record.deleted_at is not None:
         return SyncOverwritten(deleted=True, data=None)
-    seq = await _current_seq(db, song.id)
-    if seq is not None and seq > base_seq:
-        return SyncOverwritten(deleted=False, data=SongOut.model_validate(song))
-    return None
+    seq = await _current_seq(db, mutation.type, record.id)
+    if seq is None or seq <= base_seq:
+        return None
+    data = (
+        SongOut.model_validate(record)
+        if isinstance(record, Song)
+        else SyncSongbook.model_validate(record)
+    )
+    return SyncOverwritten(deleted=False, data=data)
 
 
 async def _write_song(db: AsyncSession, song: Song, data: SyncSongData) -> None:
@@ -225,52 +292,191 @@ async def _applied(
     return SyncMutationResult(
         mutation_id=mutation.mutation_id,
         status="applied",
-        seq=await _current_seq(db, mutation.id) if exists else None,
+        seq=await _current_seq(db, mutation.type, mutation.id) if exists else None,
         overwritten=overwritten,
     )
 
 
-async def _apply_song(
+def _check_create(mutation: SyncMutationIn, record: Song | Songbook | None) -> None:
+    if mutation.base_seq is not None:
+        raise Rejected("invalid", "A create must not have a base_seq.")
+    if record is not None:
+        raise Rejected(
+            "id_conflict",
+            f"A {mutation.type} with this id already exists. "
+            "Create it again with a new id.",
+        )
+
+
+def _check_update(mutation: SyncMutationIn, record: Song | Songbook | None) -> None:
+    if record is None:
+        raise Rejected(
+            "not_found", f"No {mutation.type} with this id exists on the server."
+        )
+
+
+async def _delete(
     db: AsyncSession,
     mutation: SyncMutationIn,
-    songs: dict[uuid.UUID, Song],
-    has_cursor: bool,
+    record: Song | Songbook | None,
+    base_seq: int,
 ) -> SyncMutationResult:
-    song = songs.get(mutation.id)
-
-    if mutation.op == "create":
-        if mutation.base_seq is not None:
-            raise Rejected("invalid", "A create must not have a base_seq.")
-        data = _song_data(mutation)
-        if song is not None:
-            raise Rejected(
-                "id_conflict",
-                "A song with this id already exists. Create it again with a new id.",
-            )
-        song = Song(id=mutation.id, version=1)
-        await _write_song(db, song, data)
-        songs[song.id] = song
-        return await _applied(db, mutation)
-
-    base_seq = _base_seq(mutation, has_cursor)
-
-    if mutation.op == "update":
-        data = _song_data(mutation)
-        if song is None:
-            raise Rejected("not_found", "No song with this id exists on the server.")
-        overwritten = await _overwritten(db, song, base_seq)
-        song.version += 1
-        await _write_song(db, song, data)
-        return await _applied(db, mutation, overwritten=overwritten)
-
     if mutation.data is not None:
         raise Rejected("invalid", "A delete must not have data.")
-    if song is None:
-        # The client wants the song gone, and it is.
+    if record is None:
+        # The client wants the record gone, and it is.
         return await _applied(db, mutation, exists=False)
-    if song.deleted_at is not None:
+    if record.deleted_at is not None:
         return await _applied(db, mutation)
-    overwritten = await _overwritten(db, song, base_seq)
-    song.deleted_at = datetime.now(timezone.utc)
+    overwritten = await _overwritten(db, mutation, record, base_seq)
+    record.deleted_at = datetime.now(timezone.utc)
     await db.flush()
+    return await _applied(db, mutation, overwritten=overwritten)
+
+
+async def _apply_song(
+    db: AsyncSession, mutation: SyncMutationIn, records: _Records
+) -> SyncMutationResult:
+    song = records.songs.get(mutation.id)
+
+    if mutation.op == "create":
+        data = _data(mutation, SyncSongData)
+        _check_create(mutation, song)
+        song = Song(id=mutation.id, version=1)
+        await _write_song(db, song, data)
+        records.songs[song.id] = song
+        return await _applied(db, mutation)
+
+    base_seq = _base_seq(mutation, records.has_cursor)
+    if mutation.op == "delete":
+        return await _delete(db, mutation, song, base_seq)
+
+    data = _data(mutation, SyncSongData)
+    _check_update(mutation, song)
+    overwritten = await _overwritten(db, mutation, song, base_seq)
+    song.version += 1
+    await _write_song(db, song, data)
+    return await _applied(db, mutation, overwritten=overwritten)
+
+
+async def _entry_songs(
+    db: AsyncSession, data: SyncSongbookData, records: _Records
+) -> dict[uuid.UUID, Song]:
+    """The songs the entries name, deleted ones included.
+
+    They are not locked: a song row is never removed while the library is
+    in use, and a deleted song is a valid entry that stays hidden.
+    """
+    ids = {entry.song_id for entry in data.entries}
+    songs = {song_id: records.songs[song_id] for song_id in ids & records.songs.keys()}
+    missing = ids - songs.keys()
+    if missing:
+        result = await db.execute(
+            select(Song).where(Song.id.in_(missing))
+            # An entry only needs to know whether its song is deleted.
+            .options(
+                load_only(Song.id, Song.deleted_at),
+                raiseload(Song.versions),
+                raiseload(Song.songbook_entries),
+                raiseload(Song.tags),
+            )
+        )
+        songs.update((song.id, song) for song in result.scalars())
+    unknown = sorted(ids - songs.keys(), key=str)
+    if unknown:
+        raise Rejected(
+            "unknown_song",
+            f"No song with id {unknown[0]} exists on the server. Push the "
+            "song first, or remove it from the songbook.",
+        )
+    return songs
+
+
+async def _check_entry_ids(
+    db: AsyncSession, data: SyncSongbookData, songbook_id: uuid.UUID
+) -> None:
+    """Entry ids are global, so a pushed entry must not belong to another book."""
+    ids = [entry.id for entry in data.entries]
+    if not ids:
+        return
+    taken = (
+        await db.execute(
+            select(SongbookEntry.id)
+            .where(SongbookEntry.id.in_(ids), SongbookEntry.songbook_id != songbook_id)
+            .order_by(SongbookEntry.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if taken is not None:
+        raise Rejected(
+            "id_conflict",
+            f"Entry {taken} belongs to another songbook. "
+            "Add it again with a new id.",
+        )
+
+
+async def _write_songbook(
+    db: AsyncSession, songbook: Songbook, data: SyncSongbookData, records: _Records
+) -> None:
+    songs = await _entry_songs(db, data, records)
+    await _check_entry_ids(db, data, songbook.id)
+    songbook.name = data.name
+    songbook.subtitle = data.subtitle
+    songbook.description = data.description
+    songbook.author = data.author
+    songbook.date = data.date
+    songbook.genre = data.genre
+    songbook.difficulty = data.difficulty
+    songbook.chord_diagrams = data.chord_diagrams
+    # Only the values that were set, as the REST API stores them, so the
+    # others keep following the global settings.
+    settings = data.print_settings
+    songbook.print_settings = (
+        settings.model_dump(exclude_none=True) if settings else None
+    ) or None
+    stored = {entry.id: entry for entry in songbook.entries}
+    entries = []
+    for item in data.entries:
+        entry = stored.get(item.id) or SongbookEntry(id=item.id)
+        # The object, not only the id, so the entry can tell at once whether
+        # it is hidden, for a later mutation of the same songbook.
+        entry.song = songs[item.song_id]
+        entry.transpose = item.transpose
+        entry.double_column = item.double_column
+        entry.capo = item.capo
+        entries.append(entry)
+    ordered = songbook.with_hidden_entries(entries)
+    for index, entry in enumerate(ordered):
+        entry.sort_order = index
+    # Stored entries left out of the list are deleted with it.
+    songbook.entries = ordered
+    # A change to a deleted songbook brings it back.
+    songbook.deleted_at = None
+    songbook.updated_at = datetime.now(timezone.utc)
+    db.add(songbook)
+    await db.flush()
+
+
+async def _apply_songbook(
+    db: AsyncSession, mutation: SyncMutationIn, records: _Records
+) -> SyncMutationResult:
+    songbook = records.songbooks.get(mutation.id)
+
+    if mutation.op == "create":
+        data = _data(mutation, SyncSongbookData)
+        _check_create(mutation, songbook)
+        # Every column is set, so none is left to load after the insert.
+        songbook = Songbook(id=mutation.id, cover_image_type=None, entries=[])
+        await _write_songbook(db, songbook, data, records)
+        records.songbooks[songbook.id] = songbook
+        return await _applied(db, mutation)
+
+    base_seq = _base_seq(mutation, records.has_cursor)
+    if mutation.op == "delete":
+        return await _delete(db, mutation, songbook, base_seq)
+
+    data = _data(mutation, SyncSongbookData)
+    _check_update(mutation, songbook)
+    overwritten = await _overwritten(db, mutation, songbook, base_seq)
+    await _write_songbook(db, songbook, data, records)
     return await _applied(db, mutation, overwritten=overwritten)

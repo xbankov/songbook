@@ -114,14 +114,20 @@ def test_a_push_without_a_length_answers_411(client, no_push):
     assert response.status_code == 411
 
 
-def test_songbook_mutations_are_refused_whole_until_supported(client, no_push):
-    mutations = [_mutation(), _mutation(type="songbook", data={"name": "Book"})]
+def test_songbook_mutations_reach_the_push(client, monkeypatch):
+    received = []
 
-    response = client.post("/api/sync/push", json={"mutations": mutations})
+    async def push_changes(db, push):
+        received.extend(push.mutations)
+        return {"results": []}
 
-    # 501 applies nothing, so the client keeps the change and retries later.
-    assert response.status_code == 501
-    assert "songbook changes" in response.json()["detail"]
+    monkeypatch.setattr("app.api.sync.push_changes", push_changes)
+    mutation = _mutation(type="songbook", data=SONGBOOK)
+
+    response = client.post("/api/sync/push", json={"mutations": [mutation]})
+
+    assert response.status_code == 200
+    assert [str(m.mutation_id) for m in received] == [mutation["mutation_id"]]
 
 
 @pytest.mark.parametrize(
