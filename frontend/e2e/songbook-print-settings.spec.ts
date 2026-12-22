@@ -136,6 +136,23 @@ test.describe('songbook print settings', () => {
     await expect(panel.getByRole('status')).toHaveText('Saved')
   })
 
+  test('saves long songs on a left page', async ({ page }) => {
+    await mockPrintApi(page)
+    await openPanel(page)
+    const panel = page.getByRole('region', { name: 'Print settings' })
+    const option = panel.getByLabel('Long songs on a left page')
+    await expect(option).toHaveValue('')
+    await expect(panel.getByText('needs no page turn')).toBeVisible()
+    await option.selectOption('true')
+
+    const put = page.waitForRequest((req) => req.method() === 'PUT')
+    await panel.getByRole('button', { name: 'Save print settings' }).click()
+    expect((await put).postDataJSON()).toEqual({
+      print_settings: { long_songs_start_left: true },
+    })
+    await expect(panel.getByRole('status')).toHaveText('Saved')
+  })
+
   test('does not save booklet printing on A4 paper', async ({ page }) => {
     await mockPrintApi(page)
     let saves = 0

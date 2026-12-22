@@ -277,6 +277,18 @@ onBeforeUnmount(() => {
           </select>
         </label>
         <label>
+          Long songs on a left page
+          <select
+            v-model="form.long_songs_start_left"
+            class="field"
+            aria-describedby="long-songs-hint"
+          >
+            <option value="">Default (off)</option>
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </select>
+        </label>
+        <label>
           Columns for new songs
           <select v-model="form.default_columns" class="field">
             <option value="">Default (1)</option>
@@ -288,6 +300,10 @@ onBeforeUnmount(() => {
       <p id="booklet-hint" class="hint">
         Booklet needs A5 portrait. Print the PDF on both sides of A4, flipping on the short edge,
         then fold the stack in the middle.
+      </p>
+      <p id="long-songs-hint" class="hint">
+        Long songs on a left page: a song longer than one page starts on a left page, so a two-page
+        song needs no page turn. A blank page is added before it when needed.
       </p>
 
       <p v-if="error" class="print-error" role="alert">{{ error }}</p>

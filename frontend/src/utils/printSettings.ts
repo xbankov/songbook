@@ -20,6 +20,7 @@ export const PRINT_SETTING_KEYS = [
   'section_labels',
   'default_columns',
   'booklet',
+  'long_songs_start_left',
 ] as const satisfies readonly (keyof SongbookPrintSettings)[]
 
 // The same limits as the server, checked here so the user gets a clear
@@ -31,7 +32,13 @@ const NUMBER_FIELDS: Partial<
   font_size: { label: 'Font size', min: 6, max: 24 },
   default_columns: { label: 'Columns', min: 1, max: 2 },
 }
-const BOOLEAN_KEYS = new Set(['page_numbers', 'cover_page', 'table_of_contents', 'booklet'])
+const BOOLEAN_KEYS = new Set([
+  'page_numbers',
+  'cover_page',
+  'table_of_contents',
+  'booklet',
+  'long_songs_start_left',
+])
 
 export function toPrintSettingsForm(settings: SongbookPrintSettings): PrintSettingsForm {
   const form = {} as PrintSettingsForm
