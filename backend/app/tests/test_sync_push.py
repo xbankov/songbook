@@ -12,6 +12,8 @@ from app.schemas.sync import (
     MAX_PUSH_BYTES,
     SyncMutationResult,
     SyncOverwritten,
+    SyncSongbook,
+    SyncSongbookData,
     SyncSongData,
 )
 from app.services.auth import create_access_token
@@ -20,6 +22,11 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 SONG = {"title": "Song", "artist": "Artist", "body": "[G]la"}
+SONGBOOK = {"name": "Book"}
+
+
+def _entry(**fields) -> dict:
+    return {"id": str(uuid4()), "song_id": str(uuid4()), **fields}
 
 
 def _mutation(**fields) -> dict:
@@ -201,6 +208,83 @@ def test_a_stored_result_reads_back_as_it_was_answered():
         status="applied",
         seq=7,
         overwritten=SyncOverwritten(deleted=False, data=song),
+    )
+
+    stored = json.loads(json.dumps(result.model_dump(mode="json")))
+
+    assert SyncMutationResult.model_validate(stored) == result
+
+
+def test_songbook_data_accepts_a_whole_songbook():
+    entries = [_entry(transpose=-2, double_column=1, capo=3), _entry()]
+    data = SyncSongbookData.model_validate(
+        {
+            **SONGBOOK,
+            "subtitle": " ",
+            "date": "2026-06-01",
+            "chord_diagrams": "uncommon",
+            "print_settings": {"paper_size": "A5", "font_size": None},
+            "entries": entries,
+        }
+    )
+    # Blank metadata is stored as null, as in the REST API.
+    assert data.subtitle is None
+    assert data.print_settings.paper_size == "A5"
+    assert [str(entry.id) for entry in data.entries] == [e["id"] for e in entries]
+    assert (data.entries[1].transpose, data.entries[1].capo) == (0, None)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": " "},
+        {"name": "x" * 513},
+        {"author": "x" * 257},
+        {"chord_diagrams": "some"},
+        {"print_settings": {"margin_mm": 1}},
+        {"print_settings": {"unknown": True}},
+        {"name": "Book\x00"},
+        {"description": "a\x00"},
+        {"entries": [_entry(transpose=12)]},
+        {"entries": [_entry(double_column=2)]},
+        {"entries": [_entry(capo=-1)]},
+        {"entries": [_entry(sort_order=1)]},
+        {"entries": [{"id": str(uuid4())}]},
+        # Server-owned fields of a pulled record.
+        {"has_cover_image": False},
+        {"updated_at": "2026-01-01T00:00:00Z"},
+    ],
+)
+def test_songbook_data_refuses_bad_or_server_owned_fields(change):
+    with pytest.raises(ValidationError):
+        SyncSongbookData.model_validate({**SONGBOOK, **change})
+
+
+def test_songbook_data_refuses_a_repeated_entry_id():
+    entry = _entry()
+
+    with pytest.raises(ValidationError, match="repeat an entry id"):
+        SyncSongbookData.model_validate({**SONGBOOK, "entries": [entry, entry]})
+
+
+def test_a_stored_songbook_result_reads_back_as_it_was_answered():
+    now = datetime.now(timezone.utc)
+    songbook = SyncSongbook(
+        id=uuid4(),
+        name="Web",
+        description="",
+        chord_diagrams="all",
+        created_at=now,
+        updated_at=now,
+        entries=[
+            {"id": uuid4(), "song_id": uuid4(), "transpose": 2, "double_column": 0}
+        ],
+    )
+    result = SyncMutationResult(
+        mutation_id=uuid4(),
+        status="applied",
+        seq=8,
+        overwritten=SyncOverwritten(deleted=False, data=songbook),
     )
 
     stored = json.loads(json.dumps(result.model_dump(mode="json")))
