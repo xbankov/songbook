@@ -1,12 +1,19 @@
 """Checks of the sync push that need no database (#71)."""
 
 import json
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
 from app.database import get_db
 from app.main import app
-from app.schemas.sync import MAX_PUSH_BYTES, SyncSongData
+from app.schemas.song import SongOut
+from app.schemas.sync import (
+    MAX_PUSH_BYTES,
+    SyncMutationResult,
+    SyncOverwritten,
+    SyncSongData,
+)
 from app.services.auth import create_access_token
 from app.services.sync_pull import CursorReset
 from fastapi.testclient import TestClient
@@ -171,3 +178,31 @@ def test_song_data_accepts_a_whole_song():
 def test_song_data_refuses_bad_or_server_owned_fields(change):
     with pytest.raises(ValidationError):
         SyncSongData.model_validate({**SONG, **change})
+
+
+def test_a_stored_result_reads_back_as_it_was_answered():
+    # The push stores results as JSON and reads them back for a replay.
+    now = datetime.now(timezone.utc)
+    song = SongOut(
+        id=uuid4(),
+        title="Web",
+        artist="Artist",
+        capo=0,
+        key=None,
+        body="[G]la",
+        metadata={"bpm": 90},
+        version=2,
+        created_at=now,
+        updated_at=now,
+        tags=["camp"],
+    )
+    result = SyncMutationResult(
+        mutation_id=uuid4(),
+        status="applied",
+        seq=7,
+        overwritten=SyncOverwritten(deleted=False, data=song),
+    )
+
+    stored = json.loads(json.dumps(result.model_dump(mode="json")))
+
+    assert SyncMutationResult.model_validate(stored) == result

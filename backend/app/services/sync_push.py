@@ -4,13 +4,16 @@ See docs/sync-protocol.md, "Push". Each mutation is applied in its own
 savepoint and gets its own result. The last write wins: a stale mutation is
 still applied, and its result carries the server copy it replaced, so the
 client can warn instead of losing that copy silently.
+
+Every result is stored by the mutation's client id. A mutation sent again
+gets its stored result back, marked as replayed, and is not applied twice.
 """
 
 import uuid
 from datetime import datetime, timezone
 
 from app.models.song import Song
-from app.models.sync import SyncChange
+from app.models.sync import SyncChange, SyncMutation
 from app.schemas.song import SongOut
 from app.schemas.sync import (
     SyncErrorOut,
@@ -24,9 +27,12 @@ from app.schemas.sync import (
 from app.services.sync_pull import check_cursor, current_epoch
 from app.services.tags import resolve_tags
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload
+
+# Arbitrary constant key for pg_advisory_xact_lock ("syncpush" in ASCII hex).
+PUSH_LOCK_ID = 0x73796E6370757368
 
 # Enough to find the problem without echoing a large, broken record back.
 MAX_REPORTED_ERRORS = 5
@@ -49,12 +55,51 @@ async def push_changes(db: AsyncSession, push: SyncPushIn) -> SyncPushOut:
     """
     has_cursor = bool(push.cursor)
     check_cursor(push.cursor, await current_epoch(db))
+    # One push at a time, held to the end of the transaction. Two pushes of
+    # the same mutation, such as a retry sent while the first push is still
+    # running, would otherwise both find no stored result and both apply it.
+    # It is taken before any other lock, so it cannot cause a deadlock.
+    await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PUSH_LOCK_ID})
     songs = await _lock_songs(db, [m.id for m in push.mutations if m.type == "song"])
-    return SyncPushOut(
-        results=[
-            await _apply(db, mutation, songs, has_cursor) for mutation in push.mutations
-        ]
+    stored = await _stored_results(db, [m.mutation_id for m in push.mutations])
+    results = []
+    for mutation in push.mutations:
+        result = stored.get(mutation.mutation_id)
+        if result is None:
+            result = await _apply(db, mutation, songs, has_cursor)
+            # A repeat within the same push is a replay too.
+            stored[mutation.mutation_id] = result
+            results.append(result)
+        else:
+            results.append(result.model_copy(update={"replayed": True}))
+    return SyncPushOut(results=results)
+
+
+async def _stored_results(
+    db: AsyncSession, mutation_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, SyncMutationResult]:
+    if not mutation_ids:
+        return {}
+    rows = await db.execute(
+        select(SyncMutation.mutation_id, SyncMutation.result).where(
+            SyncMutation.mutation_id.in_(mutation_ids)
+        )
     )
+    return {
+        mutation_id: SyncMutationResult.model_validate(result)
+        for mutation_id, result in rows
+    }
+
+
+async def _store_result(db: AsyncSession, result: SyncMutationResult) -> None:
+    db.add(
+        SyncMutation(
+            mutation_id=result.mutation_id,
+            received_at=datetime.now(timezone.utc),
+            result=result.model_dump(mode="json", exclude={"replayed"}),
+        )
+    )
+    await db.flush()
 
 
 async def _lock_songs(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, Song]:
@@ -85,14 +130,22 @@ async def _apply(
 ) -> SyncMutationResult:
     try:
         # A rejection raised inside rolls back whatever this mutation wrote.
+        # The result is stored in the same savepoint, so the change and the
+        # record that it was applied commit together or not at all.
         async with db.begin_nested():
-            return await _apply_song(db, mutation, songs, has_cursor)
+            result = await _apply_song(db, mutation, songs, has_cursor)
+            await _store_result(db, result)
+            return result
     except Rejected as rejection:
-        return SyncMutationResult(
+        result = SyncMutationResult(
             mutation_id=mutation.mutation_id,
             status="rejected",
             error=SyncErrorOut(code=rejection.code, detail=rejection.detail),
         )
+    # Stored too, so a replay is answered the same way even if the library
+    # has changed since and the mutation would now apply.
+    await _store_result(db, result)
+    return result
 
 
 def _base_seq(mutation: SyncMutationIn, has_cursor: bool) -> int:

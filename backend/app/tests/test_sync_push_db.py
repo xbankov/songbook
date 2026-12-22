@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
 import pytest
@@ -334,3 +335,110 @@ def test_deleting_a_song_in_a_songbook_hides_its_entry(client):
     pulled = _changes_after(client, after_add)
     assert pulled[song_id]["op"] == "delete"
     assert pulled[book["id"]]["data"]["entries"] == []
+
+
+def test_a_replayed_create_returns_the_stored_result(client, session_factory):
+    cursor = _cursor(client)
+    song_id = str(uuid4())
+    create = _mutation("create", song_id, data=_song("Once"))
+    [first] = _push(client, cursor, create)
+    after_first = _cursor(client)
+
+    [replay] = _push(client, cursor, create)
+
+    assert first["status"] == "applied" and first["replayed"] is False
+    assert replay == {**first, "replayed": True}
+    # Not applied again: no id_conflict, no new seq and no new version.
+    assert _changes_after(client, after_first) == {}
+    assert _versions(session_factory, song_id) == [1]
+
+
+def test_a_replayed_update_is_not_applied_again(client, session_factory):
+    cursor = _cursor(client)
+    song_id, seq = _create(client, cursor, "Mine")
+    update = _mutation("update", song_id, seq, data=_song("Edited"))
+    [first] = _push(client, cursor, update)
+    # The web app edits the song after the push; a replay must not undo it.
+    client.put(f"/api/songs/{song_id}", json={"title": "Web"})
+
+    [replay] = _push(client, cursor, update)
+
+    assert replay == {**first, "replayed": True}
+    assert replay["overwritten"] is None
+    assert client.get(f"/api/songs/{song_id}").json()["title"] == "Web"
+    assert _versions(session_factory, song_id) == [1, 2, 3]
+
+
+def test_a_replay_keeps_the_overwritten_copy_of_the_first_answer(client):
+    cursor = _cursor(client)
+    song_id, seq = _create(client, cursor, "Phone")
+    client.put(f"/api/songs/{song_id}", json={"title": "Web"})
+    update = _mutation("update", song_id, seq, data=_song("Phone again"))
+    [first] = _push(client, cursor, update)
+
+    [replay] = _push(client, cursor, update)
+
+    assert first["overwritten"]["data"]["title"] == "Web"
+    assert replay == {**first, "replayed": True}
+
+
+def test_a_replayed_rejection_stays_rejected(client):
+    cursor = _cursor(client)
+    song_id = str(uuid4())
+    update = _mutation("update", song_id, 1, data=_song("Late"))
+    [first] = _push(client, cursor, update)
+    # The song now exists, but the replay must answer as the first push did.
+    _push(client, cursor, _mutation("create", song_id, data=_song("Now here")))
+
+    [replay] = _push(client, cursor, update)
+
+    assert first["status"] == "rejected"
+    assert first["error"]["code"] == "not_found"
+    assert replay == {**first, "replayed": True}
+    assert client.get(f"/api/songs/{song_id}").json()["title"] == "Now here"
+
+
+def test_a_mutation_repeated_in_one_push_is_applied_once(client, session_factory):
+    cursor = _cursor(client)
+    song_id = str(uuid4())
+    create = _mutation("create", song_id, data=_song("Twice"))
+
+    first, repeat = _push(client, cursor, create, create)
+
+    assert first["status"] == "applied" and first["replayed"] is False
+    assert repeat == {**first, "replayed": True}
+    assert _versions(session_factory, song_id) == [1]
+
+
+def test_a_rejected_push_stores_no_result(client):
+    # A push answered 410 applies nothing, so its mutations are not stored.
+    old_cursor = _cursor(client)
+    asyncio.run(rotate_epoch(DATABASE_URL))
+    song_id = str(uuid4())
+    create = _mutation("create", song_id, data=_song("After reset"))
+
+    stale = client.post(
+        "/api/sync/push", json={"cursor": old_cursor, "mutations": [create]}
+    )
+    [result] = _push(client, _cursor(client), create)
+
+    assert stale.status_code == 410
+    assert result["status"] == "applied" and result["replayed"] is False
+
+
+def test_concurrent_pushes_of_the_same_mutation_apply_it_once(client, session_factory):
+    cursor = _cursor(client)
+    song_id = str(uuid4())
+    create = _mutation("create", song_id, data=_song("Raced"))
+    body = {"cursor": cursor, "mutations": [create]}
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(
+            pool.map(lambda _: client.post("/api/sync/push", json=body), range(2))
+        )
+
+    assert [response.status_code for response in responses] == [200, 200]
+    results = [response.json()["results"][0] for response in responses]
+    assert sorted(result["replayed"] for result in results) == [False, True]
+    assert all(result["status"] == "applied" for result in results)
+    assert _versions(session_factory, song_id) == [1]
