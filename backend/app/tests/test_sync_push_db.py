@@ -442,3 +442,285 @@ def test_concurrent_pushes_of_the_same_mutation_apply_it_once(client, session_fa
     assert sorted(result["replayed"] for result in results) == [False, True]
     assert all(result["status"] == "applied" for result in results)
     assert _versions(session_factory, song_id) == [1]
+
+
+def _book(name: str = "Book", entries: list[dict] | None = None, **fields) -> dict:
+    return {"name": name, "entries": entries or [], **fields}
+
+
+def _entry(song_id: str, entry_id: str | None = None, **fields) -> dict:
+    return {"id": entry_id or str(uuid4()), "song_id": song_id, **fields}
+
+
+def _book_mutation(
+    op: str, songbook_id: str, base_seq: int | None = None, **fields
+) -> dict:
+    return {
+        "mutation_id": str(uuid4()),
+        "type": "songbook",
+        "op": op,
+        "id": songbook_id,
+        "base_seq": base_seq,
+        "data": None if op == "delete" else _book(),
+        **fields,
+    }
+
+
+def _create_book(
+    client: TestClient, cursor: str | None, entries: list[dict]
+) -> tuple[str, int]:
+    songbook_id = str(uuid4())
+    [result] = _push(
+        client,
+        cursor,
+        _book_mutation("create", songbook_id, data=_book(entries=entries)),
+    )
+    assert result["status"] == "applied", result
+    return songbook_id, result["seq"]
+
+
+def _pulled_entries(client: TestClient, cursor: str, songbook_id: str) -> list:
+    data = _changes_after(client, cursor)[songbook_id]["data"]
+    return [(entry["id"], entry["song_id"]) for entry in data["entries"]]
+
+
+def test_a_songbook_created_with_new_songs_reaches_the_feed(client):
+    cursor = _cursor(client)
+    song_id, songbook_id = str(uuid4()), str(uuid4())
+    entry = _entry(song_id, transpose=-2, double_column=1, capo=3)
+    data = _book(
+        f"Camp {uuid4()}",
+        [entry],
+        subtitle="Summer",
+        chord_diagrams="all",
+        print_settings={"paper_size": "A5"},
+    )
+
+    created_song, created_book = _push(
+        client,
+        None,
+        _mutation("create", song_id, data=_song("New")),
+        _book_mutation("create", songbook_id, data=data),
+    )
+
+    assert created_song["status"] == "applied"
+    assert created_book["status"] == "applied" and created_book["seq"] is not None
+    pulled = _changes_after(client, cursor)[songbook_id]
+    assert pulled["seq"] == created_book["seq"]
+    assert pulled["data"]["name"] == data["name"]
+    assert pulled["data"]["subtitle"] == "Summer"
+    assert pulled["data"]["chord_diagrams"] == "all"
+    assert pulled["data"]["print_settings"]["paper_size"] == "A5"
+    assert pulled["data"]["entries"] == [entry]
+    rest = client.get(f"/api/songbooks/{songbook_id}").json()
+    assert [e["song"]["title"] for e in rest["entries"]] == ["New"]
+
+
+def test_a_songbook_update_replaces_its_entries(client):
+    cursor = _cursor(client)
+    first, _ = _create(client, cursor, "First")
+    second, _ = _create(client, cursor, "Second")
+    kept, dropped = _entry(first), _entry(second)
+    songbook_id, seq = _create_book(client, cursor, [kept, dropped])
+    added = _entry(second)
+    edited = {**kept, "transpose": 5}
+
+    [result] = _push(
+        client,
+        cursor,
+        _book_mutation(
+            "update", songbook_id, seq, data=_book("Renamed", [added, edited])
+        ),
+    )
+
+    assert result["status"] == "applied" and result["overwritten"] is None
+    assert result["seq"] > seq
+    pulled = _changes_after(client, cursor)[songbook_id]["data"]
+    assert pulled["name"] == "Renamed"
+    assert [e["id"] for e in pulled["entries"]] == [added["id"], kept["id"]]
+    assert pulled["entries"][1]["transpose"] == 5
+
+
+def test_a_stale_songbook_update_returns_the_overwritten_copy(client):
+    cursor = _cursor(client)
+    song_id, _ = _create(client, cursor, "In it")
+    entry = _entry(song_id)
+    songbook_id, seq = _create_book(client, cursor, [entry])
+    edited = client.put(f"/api/songbooks/{songbook_id}", json={"name": "Web"})
+    assert edited.status_code == 200, edited.text
+    update = _book_mutation("update", songbook_id, seq, data=_book("Phone", [entry]))
+
+    [result] = _push(client, cursor, update)
+    [replay] = _push(client, cursor, update)
+
+    assert result["status"] == "applied"
+    assert result["overwritten"]["deleted"] is False
+    assert result["overwritten"]["data"]["name"] == "Web"
+    assert result["overwritten"]["data"]["entries"] == [
+        {**entry, "transpose": 0, "double_column": 0, "capo": None}
+    ]
+    assert replay == {**result, "replayed": True}
+    assert client.get(f"/api/songbooks/{songbook_id}").json()["name"] == "Phone"
+
+
+def test_a_songbook_update_restores_a_deleted_songbook(client):
+    cursor = _cursor(client)
+    songbook_id, seq = _create_book(client, cursor, [])
+    assert client.delete(f"/api/songbooks/{songbook_id}").status_code == 204
+
+    [result] = _push(
+        client,
+        cursor,
+        _book_mutation("update", songbook_id, seq, data=_book("Back")),
+    )
+
+    assert result["status"] == "applied"
+    assert result["overwritten"] == {"deleted": True, "data": None}
+    assert client.get(f"/api/songbooks/{songbook_id}").json()["name"] == "Back"
+
+
+def test_a_songbook_delete_reaches_the_feed(client):
+    cursor = _cursor(client)
+    songbook_id, seq = _create_book(client, cursor, [])
+
+    [deleted] = _push(client, cursor, _book_mutation("delete", songbook_id, seq))
+    [again] = _push(
+        client, cursor, _book_mutation("delete", songbook_id, deleted["seq"])
+    )
+
+    assert deleted["status"] == "applied" and deleted["overwritten"] is None
+    assert again["status"] == "applied" and again["seq"] == deleted["seq"]
+    assert _changes_after(client, cursor)[songbook_id]["op"] == "delete"
+    assert client.get(f"/api/songbooks/{songbook_id}").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "mutation, code",
+    [
+        (
+            lambda book_id, seq, song_id: _book_mutation(
+                "update", book_id, seq, data=_book(entries=[_entry(str(uuid4()))])
+            ),
+            "unknown_song",
+        ),
+        (
+            lambda book_id, seq, song_id: _book_mutation("create", book_id),
+            "id_conflict",
+        ),
+        (
+            lambda book_id, seq, song_id: _book_mutation("update", str(uuid4()), seq),
+            "not_found",
+        ),
+        (
+            lambda book_id, seq, song_id: _book_mutation(
+                "update", book_id, seq, data={"name": "No entries", "id": book_id}
+            ),
+            "invalid",
+        ),
+        (
+            lambda book_id, seq, song_id: _book_mutation(
+                "update", book_id, None, data=_book("No base_seq")
+            ),
+            "invalid",
+        ),
+    ],
+)
+def test_rejected_songbook_mutations_change_nothing(client, mutation, code):
+    cursor = _cursor(client)
+    song_id, _ = _create(client, cursor, "Kept")
+    songbook_id, seq = _create_book(client, cursor, [_entry(song_id)])
+    after_create = _cursor(client)
+
+    [result] = _push(client, cursor, mutation(songbook_id, seq, song_id))
+
+    assert result["status"] == "rejected"
+    assert result["error"]["code"] == code
+    assert _changes_after(client, after_create) == {}
+    stored = client.get(f"/api/songbooks/{songbook_id}").json()
+    assert stored["name"] == "Book"
+    assert [e["song_id"] for e in stored["entries"]] == [song_id]
+
+
+def test_an_entry_id_of_another_songbook_is_an_id_conflict(client):
+    cursor = _cursor(client)
+    song_id, _ = _create(client, cursor, "Shared")
+    entry = _entry(song_id)
+    _create_book(client, cursor, [entry])
+    songbook_id = str(uuid4())
+
+    [result] = _push(
+        client,
+        cursor,
+        _book_mutation("create", songbook_id, data=_book(entries=[entry])),
+    )
+
+    assert result["status"] == "rejected"
+    assert result["error"]["code"] == "id_conflict"
+    assert entry["id"] in result["error"]["detail"]
+    assert client.get(f"/api/songbooks/{songbook_id}").status_code == 404
+
+
+def test_an_entry_may_name_a_deleted_song_and_stays_hidden(client):
+    cursor = _cursor(client)
+    song_id, song_seq = _create(client, cursor, "Gone")
+    _push(client, cursor, _mutation("delete", song_id, song_seq))
+    entry = _entry(song_id)
+
+    songbook_id, _ = _create_book(client, cursor, [entry])
+
+    assert _pulled_entries(client, cursor, songbook_id) == []
+    # Restoring the song brings the entry back.
+    _push(client, cursor, _mutation("update", song_id, 0, data=_song("Back")))
+    assert _pulled_entries(client, cursor, songbook_id) == [(entry["id"], song_id)]
+
+
+def test_a_songbook_update_keeps_hidden_entries_in_place(client):
+    cursor = _cursor(client)
+    ids = [_create(client, cursor, title)[0] for title in ("A", "B", "C")]
+    a, b, c = (_entry(song_id) for song_id in ids)
+    songbook_id, _ = _create_book(client, cursor, [a, b, c])
+    assert client.delete(f"/api/songs/{ids[1]}").status_code == 204
+    after_delete = _cursor(client)
+    seq = _changes_after(client, cursor)[songbook_id]["seq"]
+
+    # The client only sees A and C; it reorders them.
+    [result] = _push(
+        client,
+        after_delete,
+        _book_mutation("update", songbook_id, seq, data=_book(entries=[c, a])),
+    )
+
+    assert result["status"] == "applied" and result["overwritten"] is None
+    assert _pulled_entries(client, cursor, songbook_id) == [
+        (c["id"], ids[2]),
+        (a["id"], ids[0]),
+    ]
+    # B was stored after A, so it comes back after A.
+    _push(client, after_delete, _mutation("update", ids[1], 0, data=_song("B")))
+    assert [e for e, _ in _pulled_entries(client, cursor, songbook_id)] == [
+        c["id"],
+        a["id"],
+        b["id"],
+    ]
+
+
+def test_a_song_and_songbook_pushed_together_stay_consistent(client):
+    # The song is deleted and the songbook edited in one push; the songbook's
+    # later copy must still hide the entry of the deleted song.
+    cursor = _cursor(client)
+    song_id, song_seq = _create(client, cursor, "Leaving")
+    entry = _entry(song_id)
+    songbook_id, seq = _create_book(client, cursor, [entry])
+
+    deleted, updated = _push(
+        client,
+        cursor,
+        _mutation("delete", song_id, song_seq),
+        _book_mutation("update", songbook_id, 0, data=_book("Edited", [entry])),
+    )
+
+    assert deleted["status"] == "applied" and updated["status"] == "applied"
+    # base_seq 0 is stale: the overwritten copy no longer shows the entry.
+    assert updated["overwritten"]["data"]["entries"] == []
+    pulled = _changes_after(client, cursor)[songbook_id]["data"]
+    assert (pulled["name"], pulled["entries"]) == ("Edited", [])

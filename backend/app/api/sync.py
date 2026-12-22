@@ -58,7 +58,6 @@ async def get_changes(
     responses={
         status.HTTP_410_GONE: {"model": SyncErrorOut},
         status.HTTP_413_CONTENT_TOO_LARGE: {},
-        status.HTTP_501_NOT_IMPLEMENTED: {},
     },
 )
 async def push(body: SyncPushIn, db: AsyncSession = Depends(get_db)):
@@ -68,14 +67,6 @@ async def push(body: SyncPushIn, db: AsyncSession = Depends(get_db)):
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"A push holds at most {MAX_PUSH_MUTATIONS} mutations. "
             "Send the rest in another push.",
-        )
-    if any(mutation.type == "songbook" for mutation in body.mutations):
-        # A rejected result would make the client drop the change from its
-        # outbox. A 5xx applies nothing, so the client keeps it and retries.
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail="This server cannot apply songbook changes yet. "
-            "Keep them in the outbox and push again after a server update.",
         )
     try:
         return await push_changes(db, body)
