@@ -1,5 +1,7 @@
 """Offline sync for the mobile app (docs/sync-protocol.md)."""
 
+import logging
+
 from app.database import get_db
 from app.schemas.sync import SyncErrorOut, SyncPullOut
 from app.services.sync_pull import CursorReset, pull_changes
@@ -7,10 +9,14 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
 
-def cursor_reset_response(error: CursorReset) -> JSONResponse:
+def cursor_reset_response() -> JSONResponse:
+    # The detail is fixed so no exception text reaches the client; the
+    # reason for the reset goes to the log instead.
     return JSONResponse(
         status_code=status.HTTP_410_GONE,
         content={
@@ -35,4 +41,5 @@ async def get_changes(
     try:
         return await pull_changes(db, since, limit)
     except CursorReset as error:
-        return cursor_reset_response(error)
+        logger.info("Sync cursor reset: %s", error)
+        return cursor_reset_response()

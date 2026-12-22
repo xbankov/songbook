@@ -191,3 +191,28 @@ def test_pull_rejects_a_bad_limit(limit):
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 422
+
+
+def test_a_cursor_reset_logs_its_reason_but_sends_a_fixed_detail(monkeypatch, caplog):
+    async def no_db():
+        yield None
+
+    async def reset(db, since, limit):
+        raise CursorReset("The library was restored since the cursor was written.")
+
+    monkeypatch.setattr("app.api.sync.pull_changes", reset)
+    app.dependency_overrides[get_db] = no_db
+    try:
+        with caplog.at_level("INFO", logger="app.api.sync"):
+            response = TestClient(
+                app, headers={"Authorization": f"Bearer {create_access_token()}"}
+            ).get("/api/sync/changes", params={"since": "x"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 410
+    assert response.json() == {
+        "detail": "Cursor is no longer valid. Drop the cursor and sync again from the start.",
+        "code": "cursor_reset",
+    }
+    assert "The library was restored" in caplog.text
