@@ -269,6 +269,14 @@ onBeforeUnmount(() => {
           </select>
         </label>
         <label>
+          Booklet (A5 on A4)
+          <select v-model="form.booklet" class="field" aria-describedby="booklet-hint">
+            <option value="">Default (off)</option>
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </select>
+        </label>
+        <label>
           Columns for new songs
           <select v-model="form.default_columns" class="field">
             <option value="">Default (1)</option>
@@ -277,6 +285,10 @@ onBeforeUnmount(() => {
           </select>
         </label>
       </div>
+      <p id="booklet-hint" class="hint">
+        Booklet needs A5 portrait. Print the PDF on both sides of A4, flipping on the short edge,
+        then fold the stack in the middle.
+      </p>
 
       <p v-if="error" class="print-error" role="alert">{{ error }}</p>
       <div class="print-actions">

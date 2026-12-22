@@ -28,6 +28,8 @@ export interface SongbookPrintSettings {
   section_labels?: 'underlined' | 'plain' | 'hidden'
   /** Column layout a song starts with when it is added to the songbook. */
   default_columns?: 1 | 2
+  /** Two A5 pages per side of an A4 sheet, in booklet order. Needs A5 portrait. */
+  booklet?: boolean
 }
 
 export interface SongbookPrintPreset {
