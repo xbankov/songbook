@@ -566,3 +566,43 @@ def test_sync_mutations_migration_adds_an_empty_table_and_downgrades(clean_db):
 
     assert "sync_mutations" not in _run(_tables)
     assert _run(lambda connection: count(connection, "songs")) == 1
+
+
+@needs_postgres
+def test_catalog_key_migration_fills_keys_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0012")
+
+    def insert_songs(connection):
+        connection.execute(
+            text(
+                "INSERT INTO catalog_songs (wikidata_id, title, artist, genres) "
+                "VALUES ('Q1', 'Hey, Jude!', 'Beatles; Paul McCartney', '{}'), "
+                "('Q2', 'Café', NULL, '{rock}')"
+            )
+        )
+
+    def read_songs(connection):
+        rows = connection.execute(
+            text("SELECT * FROM catalog_songs ORDER BY wikidata_id")
+        )
+        return [row._asdict() for row in rows]
+
+    _run(insert_songs)
+    command.upgrade(config, "0013")
+
+    upgraded = _run(read_songs)
+    assert [(r["title_key"], r["artist_keys"]) for r in upgraded] == [
+        ("hey jude", ["beatles", "paul mccartney", "beatles paul mccartney"]),
+        ("cafe", []),
+    ]
+    assert [r["title"] for r in upgraded] == ["Hey, Jude!", "Café"]
+
+    command.downgrade(config, "0012")
+
+    downgraded = _run(read_songs)
+    assert {"title_key", "artist_keys"}.isdisjoint(downgraded[0])
+    assert [(r["title"], r["genres"]) for r in downgraded] == [
+        ("Hey, Jude!", []),
+        ("Café", ["rock"]),
+    ]

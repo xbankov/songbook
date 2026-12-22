@@ -1,5 +1,5 @@
 from app.database import Base
-from sqlalchemy import Column, Integer, SmallInteger, String
+from sqlalchemy import Column, Index, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 
 
@@ -11,6 +11,7 @@ class CatalogSong(Base):
     """
 
     __tablename__ = "catalog_songs"
+    __table_args__ = (Index("ix_catalog_songs_title_key", "title_key"),)
 
     # The Wikidata item (for example "Q123"): stable across catalog releases.
     wikidata_id = Column(String(16), primary_key=True)
@@ -24,3 +25,7 @@ class CatalogSong(Base):
     musicbrainz_recording_id = Column(UUID(as_uuid=True), nullable=True)
     # How well known the song is: the number of Wikipedia articles about it.
     popularity = Column(Integer, nullable=True)
+    # The title and each performer reduced by `catalog_key`, so a lookup
+    # ignores case, accents and punctuation and still uses the index.
+    title_key = Column(Text, nullable=False)
+    artist_keys = Column(ARRAY(Text), nullable=False)
