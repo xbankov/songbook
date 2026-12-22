@@ -9,9 +9,9 @@ pytest-asyncio==1.5.0
 pytest-cov==7.1.0
 httpx==0.29.0
 # Read by the formatter version test.
-pyyaml==6.0.4
+pyyaml==6.0.5
 
 # Formatting and linting
-black==26.10.1
+black==26.12.0
 isort==9.0.2
-ruff==0.17.6
+ruff==0.17.7
