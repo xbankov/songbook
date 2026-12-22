@@ -1,0 +1,165 @@
+"""Checks of the sync push that need no database (#71)."""
+
+import json
+from uuid import uuid4
+
+import pytest
+from app.database import get_db
+from app.main import app
+from app.schemas.sync import MAX_PUSH_BYTES, SyncSongData
+from app.services.auth import create_access_token
+from app.services.sync_pull import CursorReset
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+SONG = {"title": "Song", "artist": "Artist", "body": "[G]la"}
+
+
+def _mutation(**fields) -> dict:
+    return {
+        "mutation_id": str(uuid4()),
+        "type": "song",
+        "op": "create",
+        "id": str(uuid4()),
+        "base_seq": None,
+        "data": SONG,
+        **fields,
+    }
+
+
+@pytest.fixture
+def client():
+    async def no_db():
+        yield None
+
+    app.dependency_overrides[get_db] = no_db
+    try:
+        yield TestClient(
+            app, headers={"Authorization": f"Bearer {create_access_token()}"}
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def no_push(monkeypatch):
+    """Fails the test if the push reaches the service."""
+
+    async def push_changes(db, push):
+        raise AssertionError("the push should have been refused before applying")
+
+    monkeypatch.setattr("app.api.sync.push_changes", push_changes)
+
+
+def test_push_requires_login():
+    response = TestClient(app).post(
+        "/api/sync/push", json={"cursor": None, "mutations": [_mutation()]}
+    )
+    assert response.status_code == 401
+
+
+def test_more_than_100_mutations_answer_413(client, no_push):
+    mutations = [_mutation() for _ in range(101)]
+
+    response = client.post("/api/sync/push", json={"mutations": mutations})
+
+    assert response.status_code == 413
+    assert "at most 100 mutations" in response.json()["detail"]
+
+
+def test_a_push_over_2_mib_answers_413_before_it_is_parsed(client, no_push):
+    # Not valid JSON: a 422 would mean the body was parsed.
+    body = b"{" + b" " * MAX_PUSH_BYTES
+
+    response = client.post(
+        "/api/sync/push", content=body, headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code == 413
+    assert "at most 2 MiB" in response.json()["detail"]
+
+
+def test_the_size_check_answers_401_without_login(no_push):
+    body = b"{" + b" " * MAX_PUSH_BYTES
+
+    response = TestClient(app).post("/api/sync/push", content=body)
+
+    assert response.status_code == 401
+
+
+def test_a_push_without_a_length_answers_411(client, no_push):
+    def chunks():
+        yield json.dumps({"mutations": []}).encode()
+
+    response = client.post(
+        "/api/sync/push",
+        content=chunks(),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 411
+
+
+def test_songbook_mutations_are_refused_whole_until_supported(client, no_push):
+    mutations = [_mutation(), _mutation(type="songbook", data={"name": "Book"})]
+
+    response = client.post("/api/sync/push", json={"mutations": mutations})
+
+    # 501 applies nothing, so the client keeps the change and retries later.
+    assert response.status_code == 501
+    assert "songbook changes" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"op": "replace"},
+        {"type": "tag"},
+        {"base_seq": -1},
+        {"id": "not-a-uuid"},
+        {"mutation_id": None},
+    ],
+)
+def test_a_malformed_mutation_answers_422(client, no_push, change):
+    response = client.post("/api/sync/push", json={"mutations": [_mutation(**change)]})
+    assert response.status_code == 422
+
+
+def test_a_cursor_reset_on_push_answers_410(client, monkeypatch):
+    async def reset(db, push):
+        raise CursorReset("The library was restored since the cursor was written.")
+
+    monkeypatch.setattr("app.api.sync.push_changes", reset)
+
+    response = client.post(
+        "/api/sync/push", json={"cursor": "old", "mutations": [_mutation()]}
+    )
+
+    assert response.status_code == 410
+    assert response.json()["code"] == "cursor_reset"
+
+
+def test_song_data_accepts_a_whole_song():
+    data = SyncSongData.model_validate(
+        {**SONG, "capo": 2, "key": "G", "metadata": {"bpm": 90}, "tags": ["camp"]}
+    )
+    assert (data.capo, data.key, data.tags) == (2, "G", ["camp"])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"title": " "},
+        {"artist": ""},
+        {"title": "x" * 513},
+        {"key": "x" * 17},
+        {"capo": 2**31},
+        {"tags": ["x" * 129]},
+        # Server-owned fields of a pulled record.
+        {"version": 3},
+        {"updated_at": "2026-01-01T00:00:00Z"},
+    ],
+)
+def test_song_data_refuses_bad_or_server_owned_fields(change):
+    with pytest.raises(ValidationError):
+        SyncSongData.model_validate({**SONG, **change})

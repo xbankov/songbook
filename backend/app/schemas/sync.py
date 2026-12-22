@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 MAX_SEQ = 2**63 - 1
 # A client with a longer outbox sends it in several pushes.
 MAX_PUSH_MUTATIONS = 100
+MAX_PUSH_BYTES = 2 * 1024 * 1024
+MAX_PUSH_LABEL = "2 MiB"
 # Within the Integer columns, so a bad value is rejected instead of failing
 # in the database.
 INT32_MIN, INT32_MAX = -(2**31), 2**31 - 1
