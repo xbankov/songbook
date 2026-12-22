@@ -24,6 +24,7 @@ describe('print settings form', () => {
       section_labels: 'hidden',
       default_columns: 2,
       booklet: false,
+      long_songs_start_left: true,
     } as const
     const form = toPrintSettingsForm(settings)
     expect(form.page_numbers).toBe('false')

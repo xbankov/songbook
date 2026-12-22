@@ -30,6 +30,8 @@ export interface SongbookPrintSettings {
   default_columns?: 1 | 2
   /** Two A5 pages per side of an A4 sheet, in booklet order. Needs A5 portrait. */
   booklet?: boolean
+  /** Songs longer than one page start on a left page, adding a blank page when needed. */
+  long_songs_start_left?: boolean
 }
 
 export interface SongbookPrintPreset {
