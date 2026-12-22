@@ -33,6 +33,11 @@ def test_a_cursor_reads_back_as_written():
     assert decode_cursor(encode_cursor(cursor)) == cursor
 
 
+def test_a_cursor_at_the_largest_seq_reads_back():
+    cursor = Cursor(epoch=uuid4(), seq=2**63 - 1)
+    assert decode_cursor(encode_cursor(cursor)) == cursor
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -43,6 +48,7 @@ def test_a_cursor_reads_back_as_written():
         _b64(f"{uuid4().hex}:five".encode()),
         _b64(f"{uuid4().hex}:1:2".encode()),
         _b64(b"\xff\xfe:1"),
+        _b64(f"{uuid4().hex}:{2**63}".encode()),
         "A" * 129,
     ],
 )
