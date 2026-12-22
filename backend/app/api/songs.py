@@ -6,7 +6,7 @@ from typing import Literal
 
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
-from app.models.song import Song, SongSource, SongVersion
+from app.models.song import Song, SongSource
 from app.models.tag import Tag, song_tags
 from app.schemas.song import SongCreate, SongOut, SongSourceOut, SongUpdate
 from app.services.converters import (
@@ -121,16 +121,7 @@ async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)):
     await db.flush()
     await db.refresh(song)
 
-    version = SongVersion(
-        song_id=song.id,
-        version=1,
-        title=song.title,
-        artist=song.artist,
-        capo=song.capo,
-        key=song.key,
-        body=song.body,
-    )
-    db.add(version)
+    db.add(song.current_version())
     await db.flush()
     await db.refresh(song)
     return song
@@ -180,17 +171,7 @@ async def update_song(
         song.tags = await resolve_tags(db, tag_names)
 
     song.version += 1
-
-    version = SongVersion(
-        song_id=song.id,
-        version=song.version,
-        title=song.title,
-        artist=song.artist,
-        capo=song.capo,
-        key=song.key,
-        body=song.body,
-    )
-    db.add(version)
+    db.add(song.current_version())
     await db.flush()
     await db.refresh(song)
     return song
@@ -238,16 +219,7 @@ async def transpose_song(
     song.body = transpose_chordpro_body(song.body, interval)
     song.key = transpose_key(song.key, interval)
     song.version += 1
-    version = SongVersion(
-        song_id=song.id,
-        version=song.version,
-        title=song.title,
-        artist=song.artist,
-        capo=song.capo,
-        key=song.key,
-        body=song.body,
-    )
-    db.add(version)
+    db.add(song.current_version())
     await db.flush()
     await db.refresh(song)
     return song
