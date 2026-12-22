@@ -57,6 +57,24 @@ def test_update_songbook_stores_switched_off_page_options():
     }
 
 
+@pytest.mark.parametrize("orientation", [None, "portrait"])
+def test_update_songbook_stores_booklet_printing_for_a5_portrait(orientation):
+    songbook = _songbook()
+    settings = {"paper_size": "A5", "orientation": orientation, "booklet": True}
+
+    response = _put(songbook, {"print_settings": settings})
+
+    assert response.status_code == 200
+    assert songbook.print_settings["booklet"] is True
+    assert response.json()["print_settings"]["booklet"] is True
+
+
+def test_booklet_printing_off_is_allowed_on_any_paper():
+    settings = SongbookPrintSettings(paper_size="Letter", booklet=False)
+
+    assert settings.booklet is False
+
+
 def test_update_songbook_replaces_the_print_settings():
     songbook = _songbook(print_settings={"paper_size": "A5", "font_size": 12})
 
@@ -104,6 +122,10 @@ def test_update_songbook_without_print_settings_keeps_them():
         {"section_labels": "boxed"},
         {"default_columns": 3},
         {"default_columns": "two"},
+        {"booklet": "yes"},
+        {"booklet": True},
+        {"booklet": True, "paper_size": "A4"},
+        {"booklet": True, "paper_size": "A5", "orientation": "landscape"},
         {"unknown": 1},
     ],
 )

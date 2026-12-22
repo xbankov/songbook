@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.models.settings import Settings
 from app.schemas.songbook import SongbookPrintSettings
+from app.services.booklet import impose_booklet
 from app.services.music_theory import SongModel
 from jinja2 import Environment, FileSystemLoader
 
@@ -14,6 +15,9 @@ logger = logging.getLogger(__name__)
 # Portrait page heights and widths in millimetres.
 PAGE_SIZES_MM = {"A4": (297, 210), "A5": (210, 148), "Letter": (279, 216)}
 DEFAULT_MARGIN_MM = 15
+POINTS_PER_MM = 72 / 25.4
+# Booklets print two A5 pages on each side of a landscape A4 sheet.
+BOOKLET_SHEET_POINTS = (297 * POINTS_PER_MM, 210 * POINTS_PER_MM)
 # Height kept free for the cover text next to an image: a one-line title and
 # subtitle, a description of up to three lines and the four details.
 COVER_TEXT_HEIGHT_MM = 95
@@ -357,6 +361,7 @@ def generate_songbook_pdf(
             "double_column", bool(settings.double_column)
         )
         songs_data.append(data)
+    print_settings = print_settings or SongbookPrintSettings()
     html = template.render(
         songbook_title=title,
         songbook_subtitle=subtitle,
@@ -366,7 +371,9 @@ def generate_songbook_pdf(
         songs=songs_data,
         font=settings.font,
         display_mode="above",
-        **_songbook_layout(settings, print_settings or SongbookPrintSettings()),
+        **_songbook_layout(settings, print_settings),
     )
     pdf_bytes = html_class(string=html).write_pdf()
+    if print_settings.booklet:
+        pdf_bytes = impose_booklet(pdf_bytes, BOOKLET_SHEET_POINTS)
     return io.BytesIO(pdf_bytes)

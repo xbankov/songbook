@@ -272,6 +272,33 @@ def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
     assert len(html_class(string=without_cover).render().pages) == 1
 
 
+def test_songbook_pdf_prints_a5_pages_as_an_a4_booklet():
+    from types import SimpleNamespace
+
+    from app.services import pdf
+    from app.services.music_theory import SongModel
+    from pypdf import PdfReader
+
+    if pdf._load_weasyprint_html() is None:
+        pytest.skip("WeasyPrint cannot load on this machine")
+    song = SongModel.from_chordpro("{title: Song}\n[A]Hello [E]world\n")
+    settings = SimpleNamespace(
+        double_column=0, transpose=0, font="DejaVu Sans Mono", font_size=10
+    )
+    print_settings = SongbookPrintSettings(paper_size="A5", booklet=True)
+
+    # A cover, the contents and five songs on a page each: seven A5 pages.
+    result = pdf.generate_songbook_pdf(
+        [song] * 5, settings=settings, print_settings=print_settings
+    )
+
+    pages = PdfReader(result).pages
+    assert len(pages) == 4
+    for page in pages:
+        assert float(page.mediabox.width) == pytest.approx(297 * 72 / 25.4)
+        assert float(page.mediabox.height) == pytest.approx(210 * 72 / 25.4)
+
+
 def _cover_image(size: tuple[int, int]) -> str:
     buffer = io.BytesIO()
     Image.new("RGB", size, "red").save(buffer, "PNG")
