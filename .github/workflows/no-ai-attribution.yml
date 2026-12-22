@@ -33,9 +33,9 @@ jobs:
           COMMITS_URL: ${{ github.event.pull_request.commits_url }}
         run: |
           set -euo pipefail
-          # Matches the trailer and the footer, not plain mentions such as
-          # "Claude review".
-          pattern='co-authored-by:.*(claude|anthropic)|generated (with|by) .*claude'
+          # A trailer or footer starts its line, so text that only quotes one,
+          # or a mention such as "Claude review", does not match.
+          pattern='^[^[:alnum:]]*(co-authored-by:.*(claude|anthropic)|generated (with|by) \[?claude)'
           failed=0
 
           if printf '%s\n' "$BODY" | grep -qiE "$pattern"; then
@@ -45,7 +45,7 @@ jobs:
 
           commits=$(gh api --paginate "$COMMITS_URL" |
             jq -r --arg p "$pattern" \
-              '.[] | select(.commit.message | test($p; "i")) | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
+              '.[] | select(.commit.message | split("\n") | any(test($p; "i"))) | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"')
           if [[ -n "$commits" ]]; then
             {
               echo "::error title=AI attribution::These commits have an AI attribution trailer:"
