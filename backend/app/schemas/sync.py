@@ -1,12 +1,20 @@
 """Records and responses of the offline sync API (docs/sync-protocol.md)."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from app.schemas.song import SongOut
 from app.schemas.songbook import SongbookOut
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+# The largest value of the BigInteger seq column.
+MAX_SEQ = 2**63 - 1
+# A client with a longer outbox sends it in several pushes.
+MAX_PUSH_MUTATIONS = 100
+# Within the Integer columns, so a bad value is rejected instead of failing
+# in the database.
+INT32_MIN, INT32_MAX = -(2**31), 2**31 - 1
 
 
 class SyncSongbookEntry(BaseModel):
@@ -55,3 +63,73 @@ class SyncPullOut(BaseModel):
 class SyncErrorOut(BaseModel):
     detail: str
     code: str
+
+
+class SyncSongData(BaseModel):
+    """The fields of a song that a client sets on push.
+
+    Server-owned fields (`id`, `version`, `created_at`, `updated_at`) are
+    refused instead of ignored, so a client that sends a pulled record back
+    unchanged learns about it at once.
+    """
+
+    title: str = Field(min_length=1, max_length=512)
+    artist: str = Field(min_length=1, max_length=512)
+    capo: int = Field(0, ge=INT32_MIN, le=INT32_MAX)
+    key: str | None = Field(None, max_length=16)
+    body: str = ""
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    tags: list[Annotated[str, StringConstraints(max_length=128)]] = Field(
+        default_factory=list
+    )
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("title", "artist")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+
+class SyncMutationIn(BaseModel):
+    """One change from a client's outbox.
+
+    `data` is checked per mutation when it is applied, so one bad record is
+    rejected on its own instead of failing the whole push.
+    """
+
+    mutation_id: UUID
+    type: Literal["song", "songbook"]
+    op: Literal["create", "update", "delete"]
+    id: UUID
+    base_seq: int | None = Field(None, ge=0, le=MAX_SEQ)
+    data: dict[str, Any] | None = None
+
+
+class SyncPushIn(BaseModel):
+    cursor: str | None = None
+    # The count limit answers 413, so the route checks it, not the schema.
+    mutations: list[SyncMutationIn]
+
+
+class SyncOverwritten(BaseModel):
+    """The server's copy of a record just before a stale push replaced it."""
+
+    deleted: bool
+    data: SongOut | SyncSongbook | None
+
+
+class SyncMutationResult(BaseModel):
+    mutation_id: UUID
+    status: Literal["applied", "rejected"]
+    # The record's seq after the mutation; None when no record exists.
+    seq: int | None = None
+    replayed: bool = False
+    overwritten: SyncOverwritten | None = None
+    error: SyncErrorOut | None = None
+
+
+class SyncPushOut(BaseModel):
+    results: list[SyncMutationResult]
