@@ -9,7 +9,7 @@ from sqlalchemy import (
     Sequence,
     String,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 # Every change to a synced record takes the next value, so clients can ask
 # for everything after the last value they have seen.
@@ -53,3 +53,17 @@ class SyncState(Base):
     rotated_at = Column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (CheckConstraint("id = 1", name="ck_sync_state_single_row"),)
+
+
+class SyncMutation(Base):
+    """The result of one pushed mutation, kept so a repeat is not applied again.
+
+    A client that lost the response to a push sends the same mutations again
+    with the same ids. The stored result answers them instead.
+    """
+
+    __tablename__ = "sync_mutations"
+
+    mutation_id = Column(UUID(as_uuid=True), primary_key=True)
+    received_at = Column(DateTime(timezone=True), nullable=False)
+    result = Column(JSONB, nullable=False)

@@ -147,6 +147,11 @@ async def restore_backup(filename: str):
                 "-c",
                 "DROP SEQUENCE IF EXISTS sync_changes_seq",
             ]
+        if not _dump_has_table(filepath, "sync_mutations"):
+            # Results of pushes the dump does not hold would answer a replay
+            # of those pushes without applying them again, and the migration
+            # below could not create the table while it is still there.
+            command += ["-c", "DROP TABLE IF EXISTS sync_mutations"]
         if not _dump_has_alembic_version(filepath):
             # A pre-Alembic dump does not replace alembic_version; drop it so
             # the migration below re-adopts the restored schema (#69).

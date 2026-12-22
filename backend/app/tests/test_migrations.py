@@ -536,3 +536,33 @@ def test_cover_image_migration_keeps_songbooks_and_downgrades(clean_db):
     downgraded = _run(read_songbook)
     assert {"cover_image", "cover_image_type"}.isdisjoint(downgraded)
     assert (downgraded["name"], downgraded["subtitle"]) == ("Book", "Sub")
+
+
+@needs_postgres
+def test_sync_mutations_migration_adds_an_empty_table_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0011")
+    song_id = uuid4()
+
+    def insert_song(connection):
+        connection.execute(
+            text(
+                "INSERT INTO songs (id, title, artist, capo, body, metadata, "
+                "version, created_at, updated_at) VALUES (:song_id, 'Song', "
+                "'Artist', 0, '[G]la', '{}'::jsonb, 1, now(), now())"
+            ),
+            {"song_id": song_id},
+        )
+
+    def count(connection, table: str) -> int:
+        return connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+    _run(insert_song)
+    command.upgrade(config, "0012")
+
+    assert _run(lambda connection: count(connection, "sync_mutations")) == 0
+
+    command.downgrade(config, "0011")
+
+    assert "sync_mutations" not in _run(_tables)
+    assert _run(lambda connection: count(connection, "songs")) == 1
