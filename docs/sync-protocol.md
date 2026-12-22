@@ -295,6 +295,11 @@ songbook `update` are kept, as "Records" describes.
   lost the response and retries, and the replay after a `cursor_reset`.
 - The stored result is written in the same savepoint as the change, so a
   change and its record of being applied commit together or not at all.
+- A `rejected` result is stored too, so a replay gets the same answer even
+  when the library has changed since and the mutation would now apply.
+- A mutation repeated within one push is a replay of its first copy.
+- Pushes take a transaction-level advisory lock of their own, so a retry
+  sent while the first push still runs waits for it and then replays.
 - Rows are kept in v1; each is small.
 
 ## Errors
