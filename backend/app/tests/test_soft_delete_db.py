@@ -21,6 +21,7 @@ from app.services.auth import create_access_token
 from app.services.song_packs import preview_pack
 from app.tests.guitar_pro_files import binary_tab
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -63,6 +64,12 @@ def _set_deleted(session_factory, model, record_id, deleted_at) -> None:
             await db.commit()
 
     asyncio.run(go())
+
+
+def _png() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (4, 3)).save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 def _delete(session_factory, model, record_id) -> None:
@@ -231,6 +238,9 @@ def test_deleted_songbook_is_hidden_and_answers_404(client, session_factory, lib
         ("DELETE", entry, {}),
         ("GET", f"/api/export/songbook/{library.book}/pdf", {}),
         ("GET", f"/api/export/songbook/{library.book}/chordpro", {}),
+        ("GET", f"{book}/cover-image", {}),
+        ("POST", f"{book}/cover-image", {"files": {"file": ("c.png", _png())}}),
+        ("DELETE", f"{book}/cover-image", {}),
     ]
     _delete(session_factory, Songbook, library.book)
 

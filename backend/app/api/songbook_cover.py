@@ -32,7 +32,9 @@ router = APIRouter(prefix="/api/songbooks/{songbook_id}/cover-image", tags=["cov
 async def _load_songbook(
     db: AsyncSession, songbook_id: uuid.UUID, *, with_image: bool = False
 ) -> Songbook:
-    query = select(Songbook).where(Songbook.id == songbook_id)
+    query = select(Songbook).where(
+        Songbook.id == songbook_id, Songbook.deleted_at.is_(None)
+    )
     if with_image:
         query = query.options(undefer(Songbook.cover_image))
     songbook = (await db.execute(query)).scalar_one_or_none()
