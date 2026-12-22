@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID, uuid4
 
@@ -9,11 +10,11 @@ import pytest
 from app.database import get_db
 from app.main import app
 from app.migrate import upgrade_database
-from app.models.song import SongVersion
+from app.models.song import Song, SongVersion
 from app.services.auth import create_access_token
 from app.sync_epoch import rotate_epoch
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -724,3 +725,48 @@ def test_a_song_and_songbook_pushed_together_stay_consistent(client):
     assert updated["overwritten"]["data"]["entries"] == []
     pulled = _changes_after(client, cursor)[songbook_id]["data"]
     assert (pulled["name"], pulled["entries"]) == ("Edited", [])
+
+
+def test_a_new_entry_does_not_deadlock_with_an_edit_of_its_song(
+    client, session_factory
+):
+    cursor = _cursor(client)
+    song_id, _ = _create(client, cursor, "Before")
+    book_id, seq = _create_book(client, cursor, [])
+    # The new song is written first, so the push holds the feed lock when it
+    # adds the entry.
+    mutations = [
+        _mutation("create", str(uuid4())),
+        _book_mutation("update", book_id, seq, data=_book(entries=[_entry(song_id)])),
+    ]
+
+    async def edit_song_during_the_push(pool: ThreadPoolExecutor):
+        async with session_factory() as edit, session_factory() as watch:
+            # What a REST edit does: lock the song, then wait for the feed
+            # lock when the change is flushed.
+            song = (
+                await edit.execute(
+                    select(Song).where(Song.id == UUID(song_id)).with_for_update()
+                )
+            ).scalar_one()
+            pid = (await edit.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+            push = pool.submit(_push, client, cursor, *mutations)
+            blocked = text(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE :pid = ANY(pg_blocking_pids(pid))"
+            )
+            deadline = time.monotonic() + 10
+            while (await watch.execute(blocked, {"pid": pid})).scalar_one() == 0:
+                assert time.monotonic() < deadline, "the push never met the song lock"
+                await asyncio.sleep(0.02)
+            song.title = "Edited"
+            await edit.commit()
+        return push
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        results = asyncio.run(edit_song_during_the_push(pool)).result(timeout=10)
+
+    assert [result["status"] for result in results] == ["applied", "applied"]
+    assert client.get(f"/api/songs/{song_id}").json()["title"] == "Edited"
+    [entry] = client.get(f"/api/songbooks/{book_id}").json()["entries"]
+    assert entry["song_id"] == song_id

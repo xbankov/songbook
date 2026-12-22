@@ -52,6 +52,9 @@ class _Records:
     has_cursor: bool
     songs: dict[uuid.UUID, Song] = field(default_factory=dict)
     songbooks: dict[uuid.UUID, Songbook] = field(default_factory=dict)
+    # Songs that pushed entries name but the push does not change. Only their
+    # id and deleted_at are loaded.
+    entry_songs: dict[uuid.UUID, Song] = field(default_factory=dict)
 
 
 class Rejected(Exception):
@@ -76,9 +79,11 @@ async def push_changes(db: AsyncSession, push: SyncPushIn) -> SyncPushOut:
     # running, would otherwise both find no stored result and both apply it.
     # It is taken before any other lock, so it cannot cause a deadlock.
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PUSH_LOCK_ID})
+    songs = await _lock_songs(db, _ids(push, "song"))
     records = _Records(
         has_cursor=has_cursor,
-        songs=await _lock_songs(db, _ids(push, "song")),
+        songs=songs,
+        entry_songs=await _lock_entry_songs(db, _entry_song_ids(push) - songs.keys()),
         songbooks=await _lock_songbooks(db, _ids(push, "songbook")),
     )
     stored = await _stored_results(db, [m.mutation_id for m in push.mutations])
@@ -142,6 +147,48 @@ async def _lock_songs(db: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID,
         .order_by(Song.id)
         .options(raiseload(Song.versions), raiseload(Song.songbook_entries))
         .with_for_update()
+    )
+    return {song.id: song for song in result.scalars()}
+
+
+def _entry_song_ids(push: SyncPushIn) -> set[uuid.UUID]:
+    """The songs named by the entries of the pushed songbooks."""
+    ids: set[uuid.UUID] = set()
+    for mutation in push.mutations:
+        if mutation.type != "songbook" or mutation.data is None:
+            continue
+        try:
+            data = SyncSongbookData.model_validate(mutation.data)
+        except ValidationError:
+            # Nothing to lock: applying the mutation rejects it with the reason.
+            continue
+        ids.update(entry.song_id for entry in data.entries)
+    return ids
+
+
+async def _lock_entry_songs(
+    db: AsyncSession, ids: set[uuid.UUID]
+) -> dict[uuid.UUID, Song]:
+    """The songs that pushed entries name, deleted ones included.
+
+    Adding an entry makes Postgres take a key-share lock on its song, which
+    waits for a REST request that is editing the song. The same lock is taken
+    here, before the first flush, for the reason given in `_lock_songs`.
+    """
+    if not ids:
+        return {}
+    result = await db.execute(
+        select(Song)
+        .where(Song.id.in_(ids))
+        .order_by(Song.id)
+        # An entry only needs to know whether its song is deleted.
+        .options(
+            load_only(Song.id, Song.deleted_at),
+            raiseload(Song.versions),
+            raiseload(Song.songbook_entries),
+            raiseload(Song.tags),
+        )
+        .with_for_update(read=True, key_share=True)
     )
     return {song.id: song for song in result.scalars()}
 
@@ -359,37 +406,21 @@ async def _apply_song(
     return await _applied(db, mutation, overwritten=overwritten)
 
 
-async def _entry_songs(
-    db: AsyncSession, data: SyncSongbookData, records: _Records
-) -> dict[uuid.UUID, Song]:
+def _entry_songs(data: SyncSongbookData, records: _Records) -> dict[uuid.UUID, Song]:
     """The songs the entries name, deleted ones included.
 
-    They are not locked: a song row is never removed while the library is
-    in use, and a deleted song is a valid entry that stays hidden.
+    A deleted song is a valid entry that stays hidden.
     """
     ids = {entry.song_id for entry in data.entries}
-    songs = {song_id: records.songs[song_id] for song_id in ids & records.songs.keys()}
-    missing = ids - songs.keys()
-    if missing:
-        result = await db.execute(
-            select(Song).where(Song.id.in_(missing))
-            # An entry only needs to know whether its song is deleted.
-            .options(
-                load_only(Song.id, Song.deleted_at),
-                raiseload(Song.versions),
-                raiseload(Song.songbook_entries),
-                raiseload(Song.tags),
-            )
-        )
-        songs.update((song.id, song) for song in result.scalars())
-    unknown = sorted(ids - songs.keys(), key=str)
+    known = records.entry_songs | records.songs
+    unknown = sorted(ids - known.keys(), key=str)
     if unknown:
         raise Rejected(
             "unknown_song",
             f"No song with id {unknown[0]} exists on the server. Push the "
             "song first, or remove it from the songbook.",
         )
-    return songs
+    return {song_id: known[song_id] for song_id in ids}
 
 
 async def _check_entry_ids(
@@ -418,7 +449,7 @@ async def _check_entry_ids(
 async def _write_songbook(
     db: AsyncSession, songbook: Songbook, data: SyncSongbookData, records: _Records
 ) -> None:
-    songs = await _entry_songs(db, data, records)
+    songs = _entry_songs(data, records)
     await _check_entry_ids(db, data, songbook.id)
     songbook.name = data.name
     songbook.subtitle = data.subtitle
