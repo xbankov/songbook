@@ -23,6 +23,7 @@ PRINT_PRESETS: tuple[SongbookPrintPreset, ...] = (
             section_labels="plain",
             default_columns=2,
             booklet=False,
+            long_songs_start_left=False,
         ),
     ),
     SongbookPrintPreset(
@@ -42,6 +43,7 @@ PRINT_PRESETS: tuple[SongbookPrintPreset, ...] = (
             section_labels="underlined",
             default_columns=1,
             booklet=False,
+            long_songs_start_left=False,
         ),
     ),
     SongbookPrintPreset(
@@ -61,6 +63,7 @@ PRINT_PRESETS: tuple[SongbookPrintPreset, ...] = (
             section_labels="underlined",
             default_columns=1,
             booklet=False,
+            long_songs_start_left=False,
         ),
     ),
 )

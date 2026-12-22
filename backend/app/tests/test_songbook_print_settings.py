@@ -75,6 +75,16 @@ def test_booklet_printing_off_is_allowed_on_any_paper():
     assert settings.booklet is False
 
 
+def test_update_songbook_stores_long_songs_on_a_left_page():
+    songbook = _songbook()
+
+    response = _put(songbook, {"print_settings": {"long_songs_start_left": True}})
+
+    assert response.status_code == 200
+    assert songbook.print_settings == {"long_songs_start_left": True}
+    assert response.json()["print_settings"]["long_songs_start_left"] is True
+
+
 def test_update_songbook_replaces_the_print_settings():
     songbook = _songbook(print_settings={"paper_size": "A5", "font_size": 12})
 
@@ -123,6 +133,7 @@ def test_update_songbook_without_print_settings_keeps_them():
         {"default_columns": 3},
         {"default_columns": "two"},
         {"booklet": "yes"},
+        {"long_songs_start_left": "left"},
         {"booklet": True},
         {"booklet": True, "paper_size": "A4"},
         {"booklet": True, "paper_size": "A5", "orientation": "landscape"},
