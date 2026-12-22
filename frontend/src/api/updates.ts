@@ -184,14 +184,59 @@ export async function checkForUpdate(options: CheckOptions = {}): Promise<Availa
       update = await fetchLatestRelease(fetchImpl)
       writeCache(update, now)
     }
-
-    const latest = update && parseVersion(update.version)
-    return latest && isNewer(latest, installed) ? update : null
+    return newerThanInstalled(update, installed)
   } catch (e: unknown) {
     // Offline, GitHub down or rate limited: the app works without updates.
     console.warn('Update check failed', e)
     return null
   }
+}
+
+function newerThanInstalled(
+  update: AvailableUpdate | null,
+  installed: number[],
+): AvailableUpdate | null {
+  const latest = update && parseVersion(update.version)
+  return latest && isNewer(latest, installed) ? update : null
+}
+
+/**
+ * Ask GitHub now, ignoring the cached answer, because the user asked for it.
+ * Unlike the check at launch, a failure is thrown with a message the user
+ * can act on.
+ */
+export async function checkForUpdateNow(
+  options: CheckOptions = {},
+): Promise<AvailableUpdate | null> {
+  const {
+    fetchImpl = fetch,
+    getVersion = () => Updater.getVersion(),
+    now = Date.now(),
+    online = navigator.onLine,
+  } = options
+  if (!online) {
+    throw new Error('You are offline. Connect to the internet and try again.')
+  }
+  let versionName: string
+  try {
+    versionName = (await getVersion()).versionName
+  } catch (e: unknown) {
+    console.warn('Could not read the installed version', e)
+    throw new Error('Could not read the installed version of Songbook.')
+  }
+  const installed = parseVersion(versionName)
+  if (!installed) {
+    throw new Error(`This build (${versionName}) is not a release, so it cannot be updated.`)
+  }
+  let update: AvailableUpdate | null
+  try {
+    update = await fetchLatestRelease(fetchImpl)
+  } catch (e: unknown) {
+    console.warn('Update check failed', e)
+    throw new Error('Could not reach GitHub to check for updates. Try again later.')
+  }
+  writeCache(update, now)
+  return newerThanInstalled(update, installed)
 }
 
 let launchCheck: Promise<AvailableUpdate | null> | null = null
