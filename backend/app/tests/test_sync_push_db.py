@@ -262,6 +262,26 @@ def test_invalid_data_is_rejected_alone_with_the_reason(client):
     assert good_id in pulled and bad_id not in pulled
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [{"body": "[G]la\x00"}, {"metadata": {"links": [{"url": "x\x00"}]}}],
+)
+def test_a_nul_character_rejects_only_its_mutation(client, fields):
+    cursor = _cursor(client)
+    bad_id, good_id = str(uuid4()), str(uuid4())
+    bad = _mutation("create", bad_id, data=_song(**fields))
+    good = _mutation("create", good_id)
+
+    rejected, applied = _push(client, cursor, bad, good)
+
+    assert rejected["status"] == "rejected"
+    assert rejected["error"]["code"] == "invalid"
+    assert "NUL" in rejected["error"]["detail"]
+    assert applied["status"] == "applied"
+    pulled = _changes_after(client, cursor)
+    assert good_id in pulled and bad_id not in pulled
+
+
 def test_a_push_without_a_cursor_may_only_create(client):
     song_id, seq = _create(client, None, "First")
 
