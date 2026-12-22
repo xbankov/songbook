@@ -28,6 +28,8 @@ requests==2.34.2
 # PDF
 fpdf2==2.9.0
 weasyprint==70.0
+# Booklet imposition of the rendered PDF
+pypdf==7.4.2
 
 # Cover image checks
 pillow==13.0.0

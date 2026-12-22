@@ -4,7 +4,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from app.schemas.song import SongOut
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class SongbookMetadata(BaseModel):
@@ -48,6 +48,17 @@ class SongbookPrintSettings(BaseModel):
     # Each entry stores its own column layout, so this is only the layout a
     # song starts with when it is added to the songbook.
     default_columns: Literal[1, 2] | None = None
+    # Prints the A5 pages two to a landscape A4 sheet, in the order that
+    # gives a booklet when the sheets are printed on both sides and folded.
+    booklet: bool | None = None
+
+    @model_validator(mode="after")
+    def _booklet_needs_a5_portrait(self) -> "SongbookPrintSettings":
+        if self.booklet and (
+            self.paper_size != "A5" or self.orientation == "landscape"
+        ):
+            raise ValueError("Booklet printing needs A5 paper in portrait orientation")
+        return self
 
 
 class SongbookPrintPreset(BaseModel):
