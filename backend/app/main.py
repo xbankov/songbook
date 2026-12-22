@@ -24,6 +24,7 @@ from app.api import (
 from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
+from app.schemas.sync import MAX_PUSH_BYTES, MAX_PUSH_LABEL
 from app.services.auth import decode_token
 from app.services.cover_image import MAX_COVER_IMAGE_BYTES, MAX_COVER_IMAGE_LABEL
 from app.services.song_audio import MAX_AUDIO_BYTES, MAX_AUDIO_LABEL
@@ -77,6 +78,20 @@ def upload_is_too_large(content_length: str | None, max_bytes: int) -> bool:
     return int(content_length) > max_bytes + 1024 * 1024
 
 
+def has_access_token(request: Request) -> bool:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    payload = decode_token(token) if scheme.lower() == "bearer" and token else None
+    return payload is not None and payload.get("type") == "access"
+
+
+def not_authenticated() -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Not authenticated"},
+        status_code=401,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 @app.middleware("http")
 async def guard_uploads(request: Request, call_next):
     """Reject large uploads before FastAPI parses/spools the multipart body."""
@@ -88,14 +103,8 @@ async def guard_uploads(request: Request, call_next):
         return await call_next(request)
     max_bytes, label = limit
 
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    payload = decode_token(token) if scheme.lower() == "bearer" and token else None
-    if payload is None or payload.get("type") != "access":
-        return JSONResponse(
-            {"detail": "Not authenticated"},
-            status_code=401,
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    if not has_access_token(request):
+        return not_authenticated()
 
     length = request.headers.get("content-length")
     if length is None:
@@ -106,6 +115,30 @@ async def guard_uploads(request: Request, call_next):
     if upload_is_too_large(length, max_bytes):
         return JSONResponse(
             {"detail": f"That file is too large. The limit is {label}."},
+            status_code=413,
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def guard_sync_push(request: Request, call_next):
+    """Reject an oversized sync push before its JSON is read and parsed."""
+    if request.method != "POST" or request.url.path != "/api/sync/push":
+        return await call_next(request)
+    if not has_access_token(request):
+        return not_authenticated()
+    length = request.headers.get("content-length")
+    if length is None:
+        return JSONResponse(
+            {"detail": "Content-Length is required for a sync push."},
+            status_code=411,
+        )
+    if not length.isdigit() or int(length) > MAX_PUSH_BYTES:
+        return JSONResponse(
+            {
+                "detail": f"A push is at most {MAX_PUSH_LABEL}. "
+                "Send the outbox in smaller pushes."
+            },
             status_code=413,
         )
     return await call_next(request)
