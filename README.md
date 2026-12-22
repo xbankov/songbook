@@ -148,6 +148,27 @@ builds the same debug APK on every PR that changes `frontend/` and keeps it
 as the `songbook-debug-apk` artifact for 7 days. A debug APK is signed with
 Android's shared debug key, so use it for testing only.
 
+#### Installing and updating the Android app
+
+1. On the phone, open the latest
+   [release](https://github.com/xbankov/songbook/releases/latest) and download
+   `songbook-<version>.apk`.
+2. Open the file. Android asks to allow "Install unknown apps" for the
+   browser or file manager you opened it from; allow it, then install.
+3. Start Songbook and enter the address of your server.
+
+The app updates itself from GitHub Releases. At each start (at most every 6
+hours) it checks for a newer release and shows a banner. Settings → App
+Updates → "Check for updates" asks again at once. Tapping "Update" downloads
+the APK, checks it against its `.sha256` file and opens Android's install
+dialog; nothing downloads before that tap. The first time, Android asks to
+allow "Install unknown apps" for Songbook; the banner links to that screen.
+An update keeps the app's data, such as the server address.
+
+If you would rather use a dedicated updater app,
+[Obtainium](https://github.com/ImranR98/Obtainium) can track
+`https://github.com/xbankov/songbook` and install the same APKs.
+
 #### Android app releases
 
 Every release tag (`v2.1.0`) also builds a release APK signed with the
