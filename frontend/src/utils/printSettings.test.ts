@@ -23,6 +23,7 @@ describe('print settings form', () => {
       page_breaks: 'keep_together',
       section_labels: 'hidden',
       default_columns: 2,
+      booklet: false,
     } as const
     const form = toPrintSettingsForm(settings)
     expect(form.page_numbers).toBe('false')
@@ -47,6 +48,28 @@ describe('print settings form', () => {
     const form = toPrintSettingsForm({})
     form[key] = value
     expect(() => fromPrintSettingsForm(form)).toThrow(error)
+  })
+
+  it('keeps booklet printing for A5 portrait paper', () => {
+    const form = toPrintSettingsForm({ paper_size: 'A5', booklet: true })
+    expect(fromPrintSettingsForm(form)).toEqual({ paper_size: 'A5', booklet: true })
+    form.orientation = 'portrait'
+    expect(fromPrintSettingsForm(form)).toEqual({
+      paper_size: 'A5',
+      orientation: 'portrait',
+      booklet: true,
+    })
+  })
+
+  it.each([
+    ['default paper', {}],
+    ['A4 paper', { paper_size: 'A4' }],
+    ['landscape A5', { paper_size: 'A5', orientation: 'landscape' }],
+  ] as const)('rejects booklet printing on %s', (_name, settings) => {
+    const form = toPrintSettingsForm({ ...settings, booklet: true })
+    expect(() => fromPrintSettingsForm(form)).toThrow(
+      'Booklet printing needs A5 paper in portrait orientation',
+    )
   })
 
   it('compares forms by their values', () => {

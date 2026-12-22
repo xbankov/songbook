@@ -119,6 +119,40 @@ test.describe('songbook print settings', () => {
     expect(saves).toBe(0)
   })
 
+  test('saves booklet printing for A5 paper', async ({ page }) => {
+    await mockPrintApi(page)
+    await openPanel(page)
+    const panel = page.getByRole('region', { name: 'Print settings' })
+    await expect(panel.getByLabel('Booklet (A5 on A4)')).toHaveValue('')
+    await expect(panel.getByText('flipping on the short edge')).toBeVisible()
+    await panel.getByLabel('Paper size').selectOption('A5')
+    await panel.getByLabel('Booklet (A5 on A4)').selectOption('true')
+
+    const put = page.waitForRequest((req) => req.method() === 'PUT')
+    await panel.getByRole('button', { name: 'Save print settings' }).click()
+    expect((await put).postDataJSON()).toEqual({
+      print_settings: { paper_size: 'A5', booklet: true },
+    })
+    await expect(panel.getByRole('status')).toHaveText('Saved')
+  })
+
+  test('does not save booklet printing on A4 paper', async ({ page }) => {
+    await mockPrintApi(page)
+    let saves = 0
+    page.on('request', (req) => {
+      if (req.method() === 'PUT') saves += 1
+    })
+    await openPanel(page)
+    const panel = page.getByRole('region', { name: 'Print settings' })
+    await panel.getByLabel('Paper size').selectOption('A4')
+    await panel.getByLabel('Booklet (A5 on A4)').selectOption('true')
+    await panel.getByRole('button', { name: 'Save print settings' }).click()
+    await expect(panel.getByRole('alert')).toHaveText(
+      'Booklet printing needs A5 paper in portrait orientation',
+    )
+    expect(saves).toBe(0)
+  })
+
   test('shows the server error when saving fails', async ({ page }) => {
     await mockPrintApi(page)
     await page.route(`**/api/songbooks/${songbook.id}`, async (route) => {
