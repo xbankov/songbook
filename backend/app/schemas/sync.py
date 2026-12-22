@@ -5,8 +5,19 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from app.schemas.song import SongOut
-from app.schemas.songbook import SongbookOut
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from app.schemas.songbook import (
+    SongbookMetadata,
+    SongbookOut,
+    SongbookPrintSettings,
+)
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 # The largest value of the BigInteger seq column.
 MAX_SEQ = 2**63 - 1
@@ -45,7 +56,10 @@ class SyncSongbookEntry(BaseModel):
 class SyncSongbook(SongbookOut):
     chord_diagrams: str
     # Entries of deleted songs stay stored on the server but are not sent.
-    entries: list[SyncSongbookEntry] = Field(validation_alias="visible_entries")
+    # "entries" reads back a copy stored as JSON with a push result.
+    entries: list[SyncSongbookEntry] = Field(
+        validation_alias=AliasChoices("visible_entries", "entries")
+    )
 
 
 class SyncUpsert(BaseModel):
@@ -113,6 +127,59 @@ class SyncSongData(BaseModel):
         if _has_nul(value):
             raise ValueError("must not contain a NUL character")
         return value
+
+
+class SyncSongbookEntryData(BaseModel):
+    """One entry of a pushed songbook, with the REST API's limits."""
+
+    id: UUID
+    song_id: UUID
+    transpose: int = Field(0, ge=-11, le=11)
+    # Stored as 0 or 1: one or two columns.
+    double_column: int = Field(0, ge=0, le=1)
+    # Null follows the song's own capo.
+    capo: int | None = Field(None, ge=0, le=11)
+
+    model_config = {"extra": "forbid"}
+
+
+class SyncSongbookData(SongbookMetadata):
+    """The fields of a songbook that a client sets on push.
+
+    Server-owned fields (`id`, `has_cover_image`, `created_at`,
+    `updated_at`) are refused, as for songs. The cover image itself is not
+    synced in v1.
+    """
+
+    name: str = Field(min_length=1, max_length=512)
+    description: str | None = ""
+    chord_diagrams: Literal["none", "uncommon", "all"] = "none"
+    print_settings: SongbookPrintSettings | None = None
+    entries: list[SyncSongbookEntryData] = Field(default_factory=list)
+
+    model_config = {"extra": "forbid"}
+
+    @field_validator("name")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value
+
+    # Postgres text refuses NUL; see SyncSongData.
+    @field_validator("name", "description", "subtitle", "author", "genre", "difficulty")
+    @classmethod
+    def _no_nul(cls, value: Any) -> Any:
+        if _has_nul(value):
+            raise ValueError("must not contain a NUL character")
+        return value
+
+    @model_validator(mode="after")
+    def _unique_entry_ids(self) -> "SyncSongbookData":
+        ids = [entry.id for entry in self.entries]
+        if len(ids) != len(set(ids)):
+            raise ValueError("entries must not repeat an entry id")
+        return self
 
 
 class SyncMutationIn(BaseModel):
