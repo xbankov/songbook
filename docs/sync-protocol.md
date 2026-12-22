@@ -57,6 +57,9 @@ that history.
 An entry is `{id, song_id, transpose, double_column, capo}`. Its position in
 the list is its order. Adding, removing, reordering or editing an entry is a
 change to the songbook, so the entry list never needs its own merge rules.
+On push, `transpose` is -11 to 11, `double_column` is 0 or 1 and `capo` is
+null (the song's own capo) or 0 to 11, as in the REST API. Entry ids are
+client-generated for new entries and unique across all songbooks.
 
 An entry whose song is deleted stays stored but is left out of pulls and of
 the REST API. It comes back if the song is restored.
@@ -281,6 +284,7 @@ A mutation is stale when the record's current `seq` is greater than its
 | `delete`  | Never existed              | `applied`, no change (the client's goal is already met)           |
 | any       | Invalid `data`             | `rejected`, code `invalid`, with the validation message           |
 | songbook  | Entry names a missing song | `rejected`, code `unknown_song`                                   |
+| songbook  | Entry id is another book's | `rejected`, code `id_conflict`                                    |
 
 A songbook entry may name a deleted song: the entry is stored and stays
 hidden until the song is restored. Hidden entries the client left out of a
