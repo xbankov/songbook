@@ -1,8 +1,9 @@
 """Offline sync for the mobile app (docs/sync-protocol.md)."""
 
 import logging
+from typing import Annotated
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.schemas.sync import (
     MAX_PUSH_MUTATIONS,
     SyncErrorOut,
@@ -12,9 +13,8 @@ from app.schemas.sync import (
 )
 from app.services.sync_pull import CursorResetError, pull_changes
 from app.services.sync_push import push_changes
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -40,11 +40,12 @@ def cursor_reset_response() -> JSONResponse:
     responses={status.HTTP_410_GONE: {"model": SyncErrorOut}},
 )
 async def get_changes(
-    since: str | None = Query(
-        None, description="The cursor from the last pull; leave out for a full sync"
-    ),
-    limit: int = Query(500, ge=1, le=1000),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    since: Annotated[
+        str | None,
+        Query(description="The cursor from the last pull; leave out for a full sync"),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
 ) -> SyncPullOut | JSONResponse:
     try:
         return await pull_changes(db, since, limit)
@@ -61,9 +62,7 @@ async def get_changes(
         status.HTTP_413_CONTENT_TOO_LARGE: {},
     },
 )
-async def push(
-    body: SyncPushIn, db: AsyncSession = Depends(get_db)
-) -> SyncPushOut | JSONResponse:
+async def push(body: SyncPushIn, db: DbSession) -> SyncPushOut | JSONResponse:
     """Apply the client's outbox; see docs/sync-protocol.md, "Push"."""
     if len(body.mutations) > MAX_PUSH_MUTATIONS:
         raise HTTPException(
