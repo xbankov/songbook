@@ -66,6 +66,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "app/tests/**" = ["S101", "ANN", "PLR2004", "ARG", "S105", "S106", "SLF001"]
 "migrations/**" = ["ANN", "ERA", "INP001"]
+# The first argument of Rejected is a short code for the client, not a message.
+"app/services/sync_push.py" = ["EM101"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = [

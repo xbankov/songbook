@@ -255,13 +255,11 @@ async def _apply(
 def _base_seq(mutation: SyncMutationIn, has_cursor: bool) -> int:
     """The base_seq of an update or delete, checked against the push rules."""
     if mutation.base_seq is None:
-        msg = "invalid"
-        raise Rejected(msg, f"An {mutation.op} needs the record's base_seq.")
+        raise Rejected("invalid", f"An {mutation.op} needs the record's base_seq.")
     if not has_cursor:
         # base_seq counts from an epoch; without a cursor it cannot be checked.
-        msg = "invalid"
         raise Rejected(
-            msg,
+            "invalid",
             f"Pull before you push an {mutation.op}: a push without a cursor "
             "can only create records.",
         )
@@ -270,8 +268,9 @@ def _base_seq(mutation: SyncMutationIn, has_cursor: bool) -> int:
 
 def _data[Data: BaseModel](mutation: SyncMutationIn, model: type[Data]) -> Data:
     if mutation.data is None:
-        msg = "invalid"
-        raise Rejected(msg, f"A {mutation.op} needs the whole {mutation.type} in data.")
+        raise Rejected(
+            "invalid", f"A {mutation.op} needs the whole {mutation.type} in data."
+        )
     try:
         return model.model_validate(mutation.data)
     except ValidationError as error:
@@ -279,8 +278,7 @@ def _data[Data: BaseModel](mutation: SyncMutationIn, model: type[Data]) -> Data:
             f"{'.'.join(str(part) for part in item['loc']) or 'data'}: {item['msg']}"
             for item in error.errors()[:MAX_REPORTED_ERRORS]
         ]
-        msg = "invalid"
-        raise Rejected(msg, "; ".join(problems)) from error
+        raise Rejected("invalid", "; ".join(problems)) from error
 
 
 async def _current_seq(
@@ -348,12 +346,10 @@ async def _applied(
 
 def _check_create(mutation: SyncMutationIn, record: Song | Songbook | None) -> None:
     if mutation.base_seq is not None:
-        msg = "invalid"
-        raise Rejected(msg, "A create must not have a base_seq.")
+        raise Rejected("invalid", "A create must not have a base_seq.")
     if record is not None:
-        msg = "id_conflict"
         raise Rejected(
-            msg,
+            "id_conflict",
             f"A {mutation.type} with this id already exists. "
             "Create it again with a new id.",
         )
@@ -361,8 +357,9 @@ def _check_create(mutation: SyncMutationIn, record: Song | Songbook | None) -> N
 
 def _check_update(mutation: SyncMutationIn, record: Song | Songbook | None) -> None:
     if record is None:
-        msg = "not_found"
-        raise Rejected(msg, f"No {mutation.type} with this id exists on the server.")
+        raise Rejected(
+            "not_found", f"No {mutation.type} with this id exists on the server."
+        )
 
 
 async def _delete(
@@ -372,8 +369,7 @@ async def _delete(
     base_seq: int,
 ) -> SyncMutationResult:
     if mutation.data is not None:
-        msg = "invalid"
-        raise Rejected(msg, "A delete must not have data.")
+        raise Rejected("invalid", "A delete must not have data.")
     if record is None:
         # The client wants the record gone, and it is.
         return await _applied(db, mutation, exists=False)
@@ -419,9 +415,8 @@ def _entry_songs(data: SyncSongbookData, records: _Records) -> dict[uuid.UUID, S
     known = records.entry_songs | records.songs
     unknown = sorted(ids - known.keys(), key=str)
     if unknown:
-        msg = "unknown_song"
         raise Rejected(
-            msg,
+            "unknown_song",
             f"No song with id {unknown[0]} exists on the server. Push the "
             "song first, or remove it from the songbook.",
         )
@@ -444,9 +439,8 @@ async def _check_entry_ids(
         )
     ).scalar_one_or_none()
     if taken is not None:
-        msg = "id_conflict"
         raise Rejected(
-            msg,
+            "id_conflict",
             f"Entry {taken} belongs to another songbook. "
             "Add it again with a new id.",
         )
