@@ -45,7 +45,7 @@ def parse_listening_link(text: str) -> dict[str, str]:
     url = text if "://" in text else f"https://{text}"
     try:
         parsed = urlparse(url)
-        parsed.port  # Raises ValueError for a port that is not a number.
+        _ = parsed.port  # Raises ValueError for a port that is not a number.
     except ValueError as exc:
         msg = f"Not a web link: {text}"
         raise InvalidListeningLink(msg) from exc

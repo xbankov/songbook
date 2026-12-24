@@ -57,16 +57,18 @@ async def create_backup() -> dict[str, Any]:
                 status_code=500,
                 detail="Backup failed. See the server log for details.",
             )
-        logger.info(f"Backup created: {filepath}")
-        return {
-            "filename": filename,
-            "size": (await asyncio.to_thread(filepath.stat)).st_size,
-            "created_at": timestamp,
-        }
-    except FileNotFoundError:
-        raise HTTPException(status_code=500, detail="pg_dump not found on server")
-    except subprocess.TimeoutExpired:
-        raise HTTPException(status_code=500, detail="Backup timed out")
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=500, detail="pg_dump not found on server"
+        ) from e
+    except subprocess.TimeoutExpired as e:
+        raise HTTPException(status_code=500, detail="Backup timed out") from e
+    logger.info(f"Backup created: {filepath}")
+    return {
+        "filename": filename,
+        "size": (await asyncio.to_thread(filepath.stat)).st_size,
+        "created_at": timestamp,
+    }
 
 
 def _list_backups() -> list[dict[str, Any]]:
@@ -179,22 +181,20 @@ async def restore_backup(filename: str) -> dict[str, Any]:
                 detail="Restore failed; the database was not changed. "
                 "See the server log for details.",
             )
-        # Bring an older backup's schema up to the current revision.
-        await init_db()
-        try:
-            await rotate_epoch()
-        except SQLAlchemyError:
-            logger.exception(
-                "Restored %s, but could not write a new sync epoch", filename
-            )
-            raise HTTPException(
-                status_code=500,
-                detail="The backup was restored, but sync clients were not told "
-                "to start over. Run `python -m app.sync_epoch` in the backend "
-                "container.",
-            )
-        return {"status": "ok", "message": f"Restored from {filename}"}
-    except FileNotFoundError:
-        raise HTTPException(status_code=500, detail="psql not found on server")
-    except subprocess.TimeoutExpired:
-        raise HTTPException(status_code=500, detail="Restore timed out")
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=500, detail="psql not found on server") from e
+    except subprocess.TimeoutExpired as e:
+        raise HTTPException(status_code=500, detail="Restore timed out") from e
+    # Bring an older backup's schema up to the current revision.
+    await init_db()
+    try:
+        await rotate_epoch()
+    except SQLAlchemyError as e:
+        logger.exception("Restored %s, but could not write a new sync epoch", filename)
+        raise HTTPException(
+            status_code=500,
+            detail="The backup was restored, but sync clients were not told "
+            "to start over. Run `python -m app.sync_epoch` in the backend "
+            "container.",
+        ) from e
+    return {"status": "ok", "message": f"Restored from {filename}"}

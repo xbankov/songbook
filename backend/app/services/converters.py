@@ -1,8 +1,11 @@
+import logging
 import re
 from typing import Any
 
 from app.models.song import Song, SongVersion
 from app.services.music_theory import Chord, SongModel
+
+logger = logging.getLogger(__name__)
 
 
 def chordpro_to_text(song: SongModel) -> str:
@@ -123,7 +126,7 @@ def transpose_key(key: str | None, interval: int) -> str | None:
         return key
     try:
         return str(Chord.parse(key).transpose(interval))
-    except Exception:
+    except KeyError:
         return key
 
 
@@ -135,9 +138,9 @@ def transpose_chordpro_body(body: str, interval: int) -> str:
     def replace_chord(match: re.Match) -> str:
         try:
             chord = Chord.parse(match.group(1).strip())
-            return f"[{chord.transpose(interval)}]"
-        except Exception:
+        except KeyError:
             return match.group(0)
+        return f"[{chord.transpose(interval)}]"
 
     def replace_key(match: re.Match) -> str:
         return f"{{key: {transpose_key(match.group(1).strip(), interval)}}}"
@@ -319,6 +322,7 @@ def parse_bulk_chordpro(text: str) -> list[SongModel]:
         if raw:
             try:
                 songs.append(SongModel.from_chordpro(raw))
-            except Exception:
-                pass
+            except (KeyError, IndexError, ValueError) as e:
+                # One unreadable song must not fail the whole import.
+                logger.warning("Skipped a song that is not valid ChordPro: %r", e)
     return songs

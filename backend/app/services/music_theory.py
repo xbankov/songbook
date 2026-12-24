@@ -330,13 +330,13 @@ class SongModel(BaseModel):
         if key:
             try:
                 key = str(Chord.parse(key).transpose(interval))
-            except Exception:
+            except KeyError:
                 key = self.key
         starting_note = self.starting_note
         if starting_note:
             try:
                 starting_note = str(Chord.parse(starting_note).transpose(interval))
-            except Exception:
+            except KeyError:
                 starting_note = self.starting_note
         return SongModel(
             sections=[s.transpose(interval) for s in self.sections],

@@ -64,11 +64,11 @@ async def upload_audio(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
             )
         await run_in_threadpool(partial.replace, filepath)
-    except AudioTooLargeError:
+    except AudioTooLargeError as e:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"That file is too large. The limit is {MAX_AUDIO_LABEL}.",
-        )
+        ) from e
     finally:
         await run_in_threadpool(partial.unlink, missing_ok=True)
 

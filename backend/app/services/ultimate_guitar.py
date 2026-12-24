@@ -106,7 +106,7 @@ def fetch(url: str) -> str:
                 url, timeout=TIMEOUT_SECONDS, headers={"User-Agent": USER_AGENT}
             )
         except requests.RequestException as e:
-            logger.error(f"Ultimate Guitar request failed: {url}: {e}")
+            logger.exception("Ultimate Guitar request failed: %s", url)
             msg = "Could not reach Ultimate Guitar."
             raise UltimateGuitarError(msg) from e
         finally:

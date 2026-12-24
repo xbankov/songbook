@@ -19,7 +19,7 @@ def lookup_artist(artist_name: str) -> dict | None:
                 "country": artist.get("country"),
                 "disambiguation": artist.get("disambiguation"),
             }
-    except Exception as e:
+    except musicbrainzngs.MusicBrainzError as e:
         logger.warning(f"MusicBrainz lookup failed for artist '{artist_name}': {e}")
     return None
 
@@ -41,7 +41,7 @@ def lookup_recording(song_title: str, artist_name: str) -> dict | None:
                     else None
                 ),
             }
-    except Exception as e:
+    except musicbrainzngs.MusicBrainzError as e:
         logger.warning(
             f"MusicBrainz lookup failed for '{song_title}' by '{artist_name}': {e}"
         )

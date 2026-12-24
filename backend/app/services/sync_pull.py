@@ -58,18 +58,14 @@ def decode_cursor(value: str) -> Cursor:
         raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
         epoch_hex, seq_text = raw.decode("ascii").split(":")
         epoch = uuid.UUID(hex=epoch_hex)
-        if not seq_text.isdigit():
-            msg = "seq is not a non-negative integer"
-            raise ValueError(msg)
-        seq = int(seq_text)
-        # A larger seq cannot be compared in the database.
-        if seq > MAX_SEQ:
-            msg = "seq is larger than the seq column allows"
-            raise ValueError(msg)
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
         msg = "The cursor cannot be read."
         raise CursorReset(msg) from error
-    return Cursor(epoch=epoch, seq=seq)
+    # A larger seq cannot be compared in the database.
+    if not seq_text.isdigit() or int(seq_text) > MAX_SEQ:
+        msg = "The cursor does not hold a valid seq."
+        raise CursorReset(msg)
+    return Cursor(epoch=epoch, seq=int(seq_text))
 
 
 async def current_epoch(db: AsyncSession) -> uuid.UUID:

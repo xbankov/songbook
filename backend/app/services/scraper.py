@@ -119,13 +119,15 @@ def scrape_supermusic(url: str) -> SongModel:
     try:
         html = fetch_url(url, ("supermusic.cz", "supermusic.sk"))
     except requests.HTTPError as e:
-        logger.error("Supermusic refused %s: %s", _loggable(url), _loggable(str(e)))
+        logger.error(  # noqa: TRY400  a traceback would log the URL unescaped
+            "Supermusic refused %s: %s", _loggable(url), _loggable(str(e))
+        )
         if e.response is not None and e.response.status_code in BLOCKED_STATUSES:
             raise SongImportError(SUPERMUSIC_BLOCKED) from e
         msg = "Could not download that supermusic page."
         raise SongImportError(msg) from e
     except requests.RequestException as e:
-        logger.error(
+        logger.error(  # noqa: TRY400  a traceback would log the URL unescaped
             "Failed to fetch supermusic URL: %s: %s", _loggable(url), _loggable(str(e))
         )
         msg = "Could not download that supermusic page."
@@ -149,7 +151,7 @@ def scrape_pisnicky(url: str) -> SongModel:
     try:
         html = fetch_url(url, ("pisnicky-akordy.cz",))
     except requests.HTTPError as e:
-        logger.error(
+        logger.error(  # noqa: TRY400  a traceback would log the URL unescaped
             "pisnicky-akordy.cz refused %s: %s", _loggable(url), _loggable(str(e))
         )
         if _is_challenge_response(e.response):
@@ -157,7 +159,7 @@ def scrape_pisnicky(url: str) -> SongModel:
         msg = "Could not download that pisnicky-akordy.cz page."
         raise SongImportError(msg) from e
     except requests.RequestException as e:
-        logger.error(
+        logger.error(  # noqa: TRY400  a traceback would log the URL unescaped
             "Failed to fetch pisnicky-akordy.cz URL: %s: %s",
             _loggable(url),
             _loggable(str(e)),

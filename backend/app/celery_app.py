@@ -38,11 +38,14 @@ def daily_backup() -> dict[str, str]:
     filepath = backup_dir / filename
     try:
         url = settings.database_url_sync
-        result = subprocess.run(
-            ["pg_dump", url, "--clean", "--if-exists", "-f", str(filepath)],
+        command = ["pg_dump", url, "--clean", "--if-exists", "-f", str(filepath)]
+        # Only the configured database URL and a path built here vary.
+        result = subprocess.run(  # noqa: S603  fixed argv, no shell
+            command,
             capture_output=True,
             text=True,
             timeout=120,
+            check=False,
         )
         if result.returncode != 0:
             logger.error(f"Auto backup failed: {result.stderr}")
@@ -57,7 +60,9 @@ def daily_backup() -> dict[str, str]:
                 if age_days > settings.backup_retention_days:
                     path.unlink()
                     logger.info(f"Removed old backup: {path.name}")
-        return {"status": "ok", "filename": filename}
     except Exception as e:
-        logger.error(f"Auto backup failed: {e}")
+        # The task boundary: any failure is logged with its traceback and
+        # reported in the task result instead of being lost in the worker.
+        logger.exception("Auto backup failed")
         return {"status": "error", "error": str(e)}
+    return {"status": "ok", "filename": filename}
