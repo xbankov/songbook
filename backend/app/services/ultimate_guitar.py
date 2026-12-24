@@ -112,7 +112,7 @@ def fetch(url: str) -> str:
         finally:
             _last_request = time.monotonic()
     if response.status_code != 200:
-        logger.error(f"Ultimate Guitar returned {response.status_code} for {url}")
+        logger.error("Ultimate Guitar returned %s for %s", response.status_code, url)
         msg = f"Ultimate Guitar answered with HTTP {response.status_code}."
         raise UltimateGuitarError(msg)
     return response.text

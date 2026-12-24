@@ -63,7 +63,7 @@ async def create_backup() -> dict[str, Any]:
         ) from e
     except subprocess.TimeoutExpired as e:
         raise HTTPException(status_code=500, detail="Backup timed out") from e
-    logger.info(f"Backup created: {filepath}")
+    logger.info("Backup created: %s", filepath)
     return {
         "filename": filename,
         "size": (await asyncio.to_thread(filepath.stat)).st_size,
