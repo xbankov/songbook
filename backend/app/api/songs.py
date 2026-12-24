@@ -1,9 +1,10 @@
 """Song create, read, update and delete, plus listing, transpose and key analysis."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
@@ -38,61 +39,74 @@ SORT_COLUMNS = {
 }
 
 
+@dataclass(frozen=True)
+class SongListQuery:
+    """The query parameters of the song list."""
+
+    search: Annotated[str | None, Query()] = None
+    artist: Annotated[str | None, Query()] = None
+    tag: Annotated[str | None, Query()] = None
+    difficulty: Annotated[str | None, Query()] = None
+    genre: Annotated[str | None, Query()] = None
+    letter: Annotated[
+        str | None, Query(min_length=1, max_length=1, pattern=r"^[A-Za-z#]$")
+    ] = None
+    sort: Annotated[SongSort, Query()] = "updated_at"
+    order: Annotated[Literal["asc", "desc"], Query()] = "desc"
+    limit: Annotated[int, Query(ge=1, le=200)] = 50
+    offset: Annotated[int, Query(ge=0)] = 0
+
+    def conditions(self) -> Iterator[ColumnElement[bool]]:
+        """What a song must match to be listed."""
+        yield Song.deleted_at.is_(None)
+        if self.search:
+            pattern = f"%{self.search}%"
+            yield Song.title.ilike(pattern) | Song.artist.ilike(pattern)
+        if self.artist:
+            yield Song.artist.ilike(f"%{self.artist}%")
+        if self.tag:
+            yield _has_tag(self.tag.strip())
+        if self.difficulty:
+            yield _has_tag(f"difficulty:{self.difficulty.strip().lower()}")
+        if self.genre:
+            yield _has_tag(f"genre:{self.genre.strip().lower()}")
+        if self.letter == "#":
+            yield Song.title.op("!~")("^[A-Za-z]")
+        elif self.letter:
+            yield Song.title.ilike(f"{self.letter}%")
+
+
+def _has_tag(name: str) -> ColumnElement[bool]:
+    return exists(
+        select(1)
+        .select_from(song_tags.join(Tag, Tag.id == song_tags.c.tag_id))
+        .where(song_tags.c.song_id == Song.id, Tag.name == name)
+    )
+
+
 @router.get("", response_model=list[SongOut])
 async def list_songs(
     response: Response,
-    search: str | None = Query(None),
-    artist: str | None = Query(None),
-    tag: str | None = Query(None),
-    difficulty: str | None = Query(None),
-    genre: str | None = Query(None),
-    letter: str | None = Query(
-        None, min_length=1, max_length=1, pattern=r"^[A-Za-z#]$"
-    ),
-    sort: SongSort = Query("updated_at"),
-    order: Literal["asc", "desc"] = Query("desc"),
-    limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
+    params: SongListQuery = Depends(),
     db: AsyncSession = Depends(get_db),
 ) -> list[Song]:
-    def has_tag(name: str) -> ColumnElement[bool]:
-        return exists(
-            select(1)
-            .select_from(song_tags.join(Tag, Tag.id == song_tags.c.tag_id))
-            .where(song_tags.c.song_id == Song.id, Tag.name == name)
-        )
-
-    query = select(Song).where(Song.deleted_at.is_(None))
-    if search:
-        query = query.where(
-            Song.title.ilike(f"%{search}%") | Song.artist.ilike(f"%{search}%")
-        )
-    if artist:
-        query = query.where(Song.artist.ilike(f"%{artist}%"))
-    if tag:
-        query = query.where(has_tag(tag.strip()))
-    if difficulty:
-        query = query.where(has_tag(f"difficulty:{difficulty.strip().lower()}"))
-    if genre:
-        query = query.where(has_tag(f"genre:{genre.strip().lower()}"))
-    if letter == "#":
-        query = query.where(Song.title.op("!~")("^[A-Za-z]"))
-    elif letter:
-        query = query.where(Song.title.ilike(f"{letter}%"))
-    total_column = func.count().over().label("total")
-    query = query.add_columns(total_column)
-    sort_col = SORT_COLUMNS[sort]
-    if order == "asc":
-        query = query.order_by(sort_col.asc(), Song.id.asc())
-    else:
-        query = query.order_by(sort_col.desc(), Song.id.desc())
-    query = query.offset(offset).limit(limit)
-    result = await db.execute(query)
+    sort_col = SORT_COLUMNS[params.sort]
+    ordering = (
+        (sort_col.asc(), Song.id.asc())
+        if params.order == "asc"
+        else (sort_col.desc(), Song.id.desc())
+    )
+    result = await db.execute(
+        select(Song, func.count().over().label("total"))
+        .where(*params.conditions())
+        .order_by(*ordering)
+        .offset(params.offset)
+        .limit(params.limit)
+    )
     rows = result.all()
-    items = [row[0] for row in rows]
     total = rows[0][1] if rows else 0
     response.headers["X-Total-Count"] = str(total)
-    return items
+    return [row[0] for row in rows]
 
 
 @router.post("", response_model=SongOut, status_code=status.HTTP_201_CREATED)
