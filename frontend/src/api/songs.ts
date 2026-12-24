@@ -227,6 +227,32 @@ export function setListeningLinks(id: string, links: string[]): Promise<SongResp
   return apiPut(`/api/songs/${id}/listening-links`, { links })
 }
 
+/** A catalog song offered or attached as a song's Spotify link. */
+export interface SpotifyTrack {
+  wikidata_id: string
+  title: string
+  artist: string | null
+  spotify_track_id: string
+}
+
+export interface SpotifyLookup {
+  song: SongResponse
+  /** The track that was attached; null when nothing certain was found. */
+  found: SpotifyTrack | null
+  /** Up to three tracks to choose from when nothing was attached. */
+  candidates: SpotifyTrack[]
+}
+
+/** Look up the song's Spotify track in the local catalog; attaches a certain match. */
+export function findSpotifyLink(id: string): Promise<SpotifyLookup> {
+  return apiPost(`/api/songs/${id}/spotify-link/find`)
+}
+
+/** Attach a track the user picked from a lookup's candidates. */
+export function chooseSpotifyLink(id: string, wikidataId: string): Promise<SongResponse> {
+  return apiPut(`/api/songs/${id}/spotify-link`, { wikidata_id: wikidataId })
+}
+
 export function analyzeSong(id: string): Promise<SongAnalysis> {
   return apiGet(`/api/songs/${id}/analyze`)
 }
