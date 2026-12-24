@@ -1,4 +1,5 @@
 import uuid
+from typing import Annotated
 
 from app.database import get_db
 from app.models.song import Song
@@ -10,9 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 security = HTTPBearer(auto_error=False)
 
+# One session per request; it commits when the request succeeds.
+DbSession = Annotated[AsyncSession, Depends(get_db)]
+
 
 async def require_auth(
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
 ) -> None:
     if credentials is None:
         raise HTTPException(
@@ -42,14 +46,12 @@ async def _load_song(db: AsyncSession, song_id: uuid.UUID, *, lock: bool) -> Son
     return song
 
 
-async def load_song(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Song:
+async def load_song(song_id: uuid.UUID, db: DbSession) -> Song:
     """The song named in the path, or 404."""
     return await _load_song(db, song_id, lock=False)
 
 
-async def load_song_for_update(
-    song_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> Song:
+async def load_song_for_update(song_id: uuid.UUID, db: DbSession) -> Song:
     """The song named in the path, locked until the request's transaction ends.
 
     Handlers that change the song or its files use this, so concurrent
