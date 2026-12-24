@@ -7,6 +7,7 @@ export interface GlobalSettings {
   font: string
   font_size: number
   display_mode: string
+  find_spotify_links: boolean
 }
 
 export interface GlobalSettingsUpdate {
@@ -15,6 +16,7 @@ export interface GlobalSettingsUpdate {
   font?: string
   font_size?: number
   display_mode?: string
+  find_spotify_links?: boolean
 }
 
 export function getSettings(): Promise<GlobalSettings> {

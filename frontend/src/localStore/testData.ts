@@ -51,5 +51,6 @@ export function settings(): GlobalSettings {
     font: 'DejaVu Sans Mono',
     font_size: 9,
     display_mode: 'above',
+    find_spotify_links: true,
   }
 }
