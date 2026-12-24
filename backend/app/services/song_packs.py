@@ -27,7 +27,7 @@ from app.services.batch_import import (
     collect_archive_entries,
     mark_duplicates,
 )
-from app.services.downloads import DownloadError, download_cached
+from app.services.downloads import DownloadError, RemoteFile, download_cached
 from app.services.tags import resolve_tags
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
@@ -132,11 +132,13 @@ def download_pack(
     archive = (cache_dir or CACHE_DIR) / f"{pack.id}.zip"
     try:
         return download_cached(
-            pack.url,
+            RemoteFile(
+                url=pack.url,
+                label=f"song pack {pack.id}",
+                max_bytes=pack.size_bytes,
+                sha256=pack.sha256,
+            ),
             archive,
-            label=f"song pack {pack.id}",
-            max_bytes=pack.size_bytes,
-            sha256=pack.sha256,
             check=lambda partial: _check_zip(pack, partial),
             session=session,
         )

@@ -11,6 +11,7 @@ import fcntl
 import hashlib
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import requests
@@ -31,24 +32,31 @@ class DownloadError(Exception):
     """The file cannot be downloaded or is not what was expected."""
 
 
+@dataclass(frozen=True)
+class RemoteFile:
+    """A file to download, with what is known about it beforehand."""
+
+    url: str
+    label: str  # names the file in messages, for example "song pack folk"
+    max_bytes: int
+    sha256: str | None = None
+
+
 def download_cached(
-    url: str,
+    remote: RemoteFile,
     target: Path,
     *,
-    label: str,
-    max_bytes: int,
-    sha256: str | None = None,
     check: Callable[[Path], None] | None = None,
     session: requests.Session | None = None,
 ) -> Path:
-    """The file at `url`, downloaded once to `target`.
+    """The remote file, downloaded once to `target`.
 
     An interrupted download leaves a ``.part`` file that the next call
     resumes with an HTTP range request. The file is cached only after it
     fits `max_bytes`, matches `sha256` (when given) and passes `check`, which
-    raises `DownloadError` to refuse it. `label` names the file in messages,
-    for example "song pack folk".
+    raises `DownloadError` to refuse it.
     """
+    label = remote.label
     if target.is_file():
         logger.info("Using the cached %s at %s", label, target)
         return target
@@ -65,9 +73,9 @@ def download_cached(
         if target.is_file():
             return target
         partial = target.with_name(target.name + ".part")
-        _fetch(url, partial, label, max_bytes, session or requests.Session())
-        if sha256 is not None:
-            _check_checksum(partial, label, sha256)
+        _fetch(remote, partial, session or requests.Session())
+        if remote.sha256 is not None:
+            _check_checksum(partial, label, remote.sha256)
         if check is not None:
             try:
                 check(partial)
@@ -79,9 +87,8 @@ def download_cached(
     return target
 
 
-def _fetch(
-    url: str, partial: Path, label: str, max_bytes: int, session: requests.Session
-) -> None:
+def _fetch(remote: RemoteFile, partial: Path, session: requests.Session) -> None:
+    label = remote.label
     offset = partial.stat().st_size if partial.is_file() else 0
     headers = {"User-Agent": USER_AGENT}
     if offset:
@@ -90,7 +97,7 @@ def _fetch(
     written = 0
     try:
         with session.get(
-            url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT
+            remote.url, headers=headers, stream=True, timeout=DOWNLOAD_TIMEOUT
         ) as response:
             mode = _write_mode(response, offset, partial, label)
             if mode is None:
@@ -99,7 +106,7 @@ def _fetch(
             with partial.open(mode) as file:
                 for chunk in response.iter_content(CHUNK_BYTES):
                     written += len(chunk)
-                    if written > max_bytes:
+                    if written > remote.max_bytes:
                         break
                     file.write(chunk)
     except requests.RequestException as e:
@@ -107,10 +114,10 @@ def _fetch(
         logger.warning("Download of the %s failed: %s", label, e)
         msg = f"Downloading the {label} failed ({e}); run the command again to resume."
         raise DownloadError(msg) from e
-    if written > max_bytes:
+    if written > remote.max_bytes:
         partial.unlink()
         msg = (
-            f"The {label} is larger than the {max_bytes} "
+            f"The {label} is larger than the {remote.max_bytes} "
             "bytes its definition allows; the download was deleted."
         )
         raise DownloadError(msg)
