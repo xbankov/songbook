@@ -3,7 +3,7 @@ import re
 from typing import Any
 
 from app.models.song import Song, SongVersion
-from app.services.music_theory import Chord, SongModel
+from app.services.music_theory import Chord, ChordQuality, SongModel
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,57 @@ def chordpro_to_abc(song: SongModel) -> str:
     return "\n".join(abc_lines)
 
 
+# LilyPond's default (Dutch) note names: sharps end in "is". Tones are
+# stored as sharps, so flats never need their own spelling.
+LY_NOTE_NAMES = ("c", "cis", "d", "dis", "e", "f", "fis", "g", "gis", "a", "ais", "b")
+
+# Chord mode modifiers written after the colon, e.g. ``a:m`` or ``g:7``.
+LY_CHORD_TYPES: dict[ChordQuality, str] = {
+    ChordQuality.major: "",
+    ChordQuality.minor: "m",
+    ChordQuality.dom7: "7",
+    ChordQuality.maj7: "maj7",
+    ChordQuality.min7: "m7",
+    ChordQuality.minmaj7: "m7+",
+    ChordQuality.dim: "dim",
+    ChordQuality.aug: "aug",
+    ChordQuality.dim7: "dim7",
+    ChordQuality.min7b5: "m7.5-",
+    ChordQuality.sus2: "sus2",
+    ChordQuality.sus4: "sus4",
+    ChordQuality.power: "1.5",
+    ChordQuality.add4: "5.4",
+    ChordQuality.minadd4: "m5.4",
+    ChordQuality.add6: "6",
+    ChordQuality.minadd6: "m6",
+    ChordQuality.maj9: "maj9",
+    ChordQuality.dom9: "9",
+    ChordQuality.dom9sus4: "9sus4",
+    ChordQuality.dom11: "11",
+}
+
+# A chord mode step can appear only once, so a chord holding both the fifth
+# and the raised fifth has no LilyPond name.
+LY_UNSUPPORTED_CHORD_TYPES = frozenset({ChordQuality.dom7adds5})
+
+
+def _ly_chord(chord: Chord, unsupported: set[str]) -> str:
+    """Spell a chord in LilyPond chord mode; collect chords it cannot name."""
+    name = LY_NOTE_NAMES[chord.root.value]
+    chord_type = (
+        LY_CHORD_TYPES.get(chord.quality)
+        if isinstance(chord.quality, ChordQuality)
+        else None
+    )
+    if chord_type is None:
+        unsupported.add(str(chord))
+    elif chord_type:
+        name += f":{chord_type}"
+    if chord.bass is not None:
+        name += f"/{LY_NOTE_NAMES[chord.bass.value]}"
+    return name
+
+
 def chordpro_to_ly(song: SongModel) -> str:
     ly_lines = [
         '\\version "2.24.0"',
@@ -81,31 +132,13 @@ def chordpro_to_ly(song: SongModel) -> str:
         "    \\new ChordNames {",
         "      \\chordmode {",
     ]
+    unsupported: set[str] = set()
     for section in song.sections:
         for line in section.lines:
             chord_strs = []
             for part in line.parts:
                 if isinstance(part, Chord):
-                    c = str(part.root).lower()
-                    q = str(part.quality)
-                    if q in ("m", "min", "minor"):
-                        chord_strs.append(f"{c}:m")
-                    elif q in ("dim", "diminished"):
-                        chord_strs.append(f"{c}:dim")
-                    elif q in ("aug", "augmented"):
-                        chord_strs.append(f"{c}:aug")
-                    elif q in ("7", "dom7"):
-                        chord_strs.append(f"{c}:7")
-                    elif q in ("maj7", "Maj7"):
-                        chord_strs.append(f"{c}:maj7")
-                    elif q in ("m7", "min7"):
-                        chord_strs.append(f"{c}:m7")
-                    elif q in ("sus4",):
-                        chord_strs.append(f"{c}:sus4")
-                    elif q in ("sus2",):
-                        chord_strs.append(f"{c}:sus2")
-                    else:
-                        chord_strs.append(c)
+                    chord_strs.append(_ly_chord(part, unsupported))
             if chord_strs:
                 ly_lines.append("        " + " ".join(chord_strs))
     ly_lines += [
@@ -117,6 +150,12 @@ def chordpro_to_ly(song: SongModel) -> str:
         "}",
         "",
     ]
+    if unsupported:
+        logger.warning(
+            "LilyPond has no name for chords %s in song %r; wrote their root only",
+            ", ".join(sorted(unsupported)),
+            song.title,
+        )
     return "\n".join(ly_lines)
 
 
