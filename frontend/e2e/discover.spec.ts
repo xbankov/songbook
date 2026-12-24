@@ -56,7 +56,8 @@ async function mockCatalog(
   {
     catalogGenres = genres,
     addStatus = 201,
-  }: { catalogGenres?: typeof genres; addStatus?: number } = {},
+    failGenre,
+  }: { catalogGenres?: typeof genres; addStatus?: number; failGenre?: string } = {},
 ) {
   const requests: string[] = []
   let added = false
@@ -70,6 +71,9 @@ async function mockCatalog(
     (route) => {
       const genre = new URL(route.request().url()).searchParams.get('genre')
       if (!catalogGenres.length) return route.fulfill({ json: [] })
+      if (failGenre && genre === failGenre) {
+        return route.fulfill({ status: 500, json: { detail: 'The catalog is not readable.' } })
+      }
       if (genre === 'folk') return route.fulfill({ json: [folkSong] })
       const loud = added
         ? { ...rockSong, library_song_id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' }
@@ -162,6 +166,19 @@ test.describe('Discover', () => {
     )
     await expect(page.locator('.discover-table tbody tr')).toHaveCount(2)
     expect(requests.filter((r) => r === 'GET /api/catalog/songs')).toHaveLength(2)
+  })
+
+  test('does not keep the old genre songs when a genre fails to load', async ({ page }) => {
+    await mockApi(page)
+    await mockCatalog(page, { failGenre: 'folk' })
+
+    await page.goto('/discover')
+    await expect(page.locator('.discover-table tbody tr')).toHaveCount(2)
+    await page.getByLabel('Genre').selectOption('folk')
+
+    await expect(page.getByText('The catalog is not readable.')).toBeVisible()
+    await expect(page.locator('.discover-table')).toHaveCount(0)
+    await expect(page.getByText('No catalog songs in this genre.')).toHaveCount(0)
   })
 
   test('explains how to import an empty catalog', async ({ page }) => {
