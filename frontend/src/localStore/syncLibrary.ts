@@ -24,14 +24,24 @@ function isCursorReset(error: unknown): boolean {
 /**
  * Pull every page after the stored cursor into `store`. Callers hold the
  * library lock (see `withLibraryLock`); `syncLibrary` does that for them.
+ *
+ * `signal` stops the run before the next request, for example when the user signs out
+ * and later requests would go out without a login. It rejects with the
+ * signal's reason; the pages stored before it stay, a page that arrives
+ * after it is not stored.
  */
-export async function pullLibrary(store: LocalStore, pull: PullPage): Promise<SyncResult> {
+export async function pullLibrary(
+  store: LocalStore,
+  pull: PullPage,
+  signal?: AbortSignal,
+): Promise<SyncResult> {
   let cursor = await store.getCursor()
   let changes = 0
   // The server asks for a fresh start only after a restore, so a second
   // request in the same run means something is wrong; it is not retried.
   let resetDone = false
   for (;;) {
+    signal?.throwIfAborted()
     let page: SyncPage
     try {
       page = await pull(cursor)
@@ -42,6 +52,7 @@ export async function pullLibrary(store: LocalStore, pull: PullPage): Promise<Sy
       cursor = null
       continue
     }
+    signal?.throwIfAborted()
     if (page.has_more && page.changes.length === 0) {
       // Pulling again with the same cursor would loop for ever.
       throw new Error('The server sent an empty page of library changes but said more follow.')
@@ -51,6 +62,7 @@ export async function pullLibrary(store: LocalStore, pull: PullPage): Promise<Sy
     cursor = page.cursor
     if (!page.has_more) break
   }
+  signal?.throwIfAborted()
   return { changes, removed: await store.dropUnconfirmed() }
 }
 
