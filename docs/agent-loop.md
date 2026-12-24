@@ -80,8 +80,8 @@ anything.
 
 A session that ends blocked or fails can leave commits on a local branch. The
 loop renames that branch to `agent-old/<branch>-<time>`, so it does not mark
-the issue as in progress, and names it in the comment. The next session can
-reuse the work.
+the issue as in progress, and names it in a comment on the issue. The next
+session can reuse the work.
 
 ### Commands in comments
 
