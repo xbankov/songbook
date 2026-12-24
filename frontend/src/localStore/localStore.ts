@@ -20,8 +20,10 @@ export interface LocalStore {
 
   /**
    * Store one page of the feed and its cursor in one transaction, so the
-   * cursor never points past changes that were not stored. A change older
-   * than the stored copy of its record is skipped.
+   * cursor never points past changes that were not stored. Changes are
+   * applied in feed order without comparing versions, so a later change to a
+   * record replaces an earlier one. Callers must not run two syncs at once;
+   * `syncLibrary` holds a lock for that.
    */
   applyChanges(changes: SyncChange[], cursor: string): Promise<void>
 
