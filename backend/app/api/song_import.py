@@ -308,65 +308,45 @@ async def _song_with_version(db: AsyncSession, entry: TabEntry) -> Song:
     return song
 
 
-@router.post("/import/guitar-pro")
-async def import_guitar_pro(
-    response: Response,
-    files: list[UploadFile] = File(...),
-    dry_run: bool = Query(True),
-    selected: str | None = Query(None),
-    db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
-    """Preview (default) or import a Guitar Pro collection, one song per file.
+async def _lock_matches(
+    db: AsyncSession, matches: dict[tuple[str, str], uuid.UUID]
+) -> dict[tuple[str, str], uuid.UUID]:
+    """Lock the matched songs; one that was deleted meanwhile is dropped.
 
-    Each file attaches to the library song with the same title and artist,
-    or creates a new song with no lyrics. The dry run reports every file as
-    new, matched, duplicate (already attached), unreadable or rejected, and
-    saves nothing. The import plans only the selected files, so a file that
-    shares a song with an unselected one still gets that song.
+    A single tab upload takes the same lock, so tab counts and defaults stay
+    consistent.
     """
-    try:
-        entries = await run_in_threadpool(_read_tab_entries, files)
-        chosen = parse_selection(selected, len(entries))
-    except BatchImportError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
-        ) from e
-    if not dry_run:
-        entries = [entry for entry in entries if entry.index in chosen]
-
-    songs = await db.execute(
-        select(Song.id, Song.title, Song.artist)
-        .where(Song.deleted_at.is_(None))
-        .order_by(Song.created_at.asc(), Song.id.asc())
+    if not matches:
+        return matches
+    locked = await db.execute(
+        select(Song.id)
+        .where(Song.id.in_(sorted(set(matches.values()))), Song.deleted_at.is_(None))
+        .with_for_update()
     )
-    matches = library_matches(entries, songs.all())
-    song_ids = sorted(set(matches.values()))
-    if not dry_run and song_ids:
-        # Lock the matched songs like a single tab upload does, so tab counts
-        # and defaults stay consistent; a song deleted meanwhile is dropped.
-        locked = await db.execute(
-            select(Song.id)
-            .where(Song.id.in_(song_ids), Song.deleted_at.is_(None))
-            .with_for_update()
-        )
-        kept = set(locked.scalars().all())
-        matches = {key: song_id for key, song_id in matches.items() if song_id in kept}
-        song_ids = sorted(kept)
-    library_tabs: dict[uuid.UUID, set[str]] = {song_id: set() for song_id in song_ids}
+    kept = set(locked.scalars().all())
+    return {key: song_id for key, song_id in matches.items() if song_id in kept}
+
+
+async def _tab_checksums(
+    db: AsyncSession, song_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, set[str]]:
+    """The checksums of the tabs each song already has."""
+    checksums: dict[uuid.UUID, set[str]] = {song_id: set() for song_id in song_ids}
     if song_ids:
         tabs = await db.execute(
             select(SongTab.song_id, SongTab.checksum).where(
-                SongTab.song_id.in_(song_ids)
+                SongTab.song_id.in_(sorted(song_ids))
             )
         )
         for song_id, checksum in tabs.all():
-            library_tabs[song_id].add(checksum)
-    plan(entries, matches, library_tabs)
+            checksums[song_id].add(checksum)
+    return checksums
 
-    if dry_run:
-        return {"entries": [entry.preview() for entry in entries]}
 
-    response.status_code = status.HTTP_201_CREATED
+async def _attach_tabs(
+    db: AsyncSession, entries: list[TabEntry], library_tabs: dict[uuid.UUID, set[str]]
+) -> dict[str, Any]:
+    """Save the planned files, each on its song or on a new one."""
     imported = []
     skipped = []
     created: dict[int, Song] = {}
@@ -400,3 +380,47 @@ async def import_guitar_pro(
             }
         )
     return {"imported": imported, "skipped": skipped}
+
+
+@router.post("/import/guitar-pro")
+async def import_guitar_pro(
+    response: Response,
+    files: list[UploadFile] = File(...),
+    dry_run: bool = Query(True),
+    selected: str | None = Query(None),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Preview (default) or import a Guitar Pro collection, one song per file.
+
+    Each file attaches to the library song with the same title and artist,
+    or creates a new song with no lyrics. The dry run reports every file as
+    new, matched, duplicate (already attached), unreadable or rejected, and
+    saves nothing. The import plans only the selected files, so a file that
+    shares a song with an unselected one still gets that song.
+    """
+    try:
+        entries = await run_in_threadpool(_read_tab_entries, files)
+        chosen = parse_selection(selected, len(entries))
+    except BatchImportError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
+    if not dry_run:
+        entries = [entry for entry in entries if entry.index in chosen]
+
+    songs = await db.execute(
+        select(Song.id, Song.title, Song.artist)
+        .where(Song.deleted_at.is_(None))
+        .order_by(Song.created_at.asc(), Song.id.asc())
+    )
+    matches = library_matches(entries, songs.all())
+    if not dry_run:
+        matches = await _lock_matches(db, matches)
+    library_tabs = await _tab_checksums(db, set(matches.values()))
+    plan(entries, matches, library_tabs)
+
+    if dry_run:
+        return {"entries": [entry.preview() for entry in entries]}
+
+    response.status_code = status.HTTP_201_CREATED
+    return await _attach_tabs(db, entries, library_tabs)
