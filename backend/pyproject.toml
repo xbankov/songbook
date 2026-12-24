@@ -15,8 +15,6 @@ ignore = [
   "CPY",     # No license headers in source files.
   "FIX",     # TODO policy lives in GitHub issues.
   "TD",      # TODO policy lives in GitHub issues.
-  "FAST002", # Until the Annotated dependency style is adopted.
-  "B008",    # Until the Annotated dependency style is adopted.
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -37,18 +35,6 @@ ignore = [
 "app/{catalog,song_packs}.py" = ["T201"]
 # The first argument of RejectedError is a short code for the client, not a message.
 "app/services/sync_push.py" = ["EM101"]
-
-[tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = [
-  "fastapi.Depends",
-  "fastapi.Query",
-  "fastapi.Path",
-  "fastapi.Body",
-  "fastapi.File",
-  "fastapi.Form",
-  "fastapi.Header",
-  "fastapi.Security",
-]
 
 [tool.ruff.lint.isort]
 # Match the isort config in the root pyproject.toml, which runs from the repo
