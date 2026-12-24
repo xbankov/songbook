@@ -107,6 +107,7 @@ def _songbook_html(
     print_settings: SongbookPrintSettings | None = None,
     **cover: str | list[tuple[str, str]],
 ) -> str:
+    """The HTML of a songbook; ``cover`` sets fields of its SongbookCover."""
     from types import SimpleNamespace
 
     from app.services import pdf
@@ -124,10 +125,10 @@ def _songbook_html(
     )
     pdf.generate_songbook_pdf(
         [song] * len(per_song),
-        settings=settings,
+        settings,
+        pdf.SongbookCover(**({"title": "Songbook"} | cover)),
         per_song=per_song,
         print_settings=print_settings,
-        **cover,
     )
     return _CapturingHtml.rendered[0]
 
@@ -289,7 +290,10 @@ def test_songbook_pdf_prints_a5_pages_as_an_a4_booklet():
 
     # A cover, the contents and five songs on a page each: seven A5 pages.
     result = pdf.generate_songbook_pdf(
-        [song] * 5, settings=settings, print_settings=print_settings
+        [song] * 5,
+        settings,
+        pdf.SongbookCover(title="Songbook"),
+        print_settings=print_settings,
     )
 
     pages = PdfReader(result).pages
@@ -366,7 +370,10 @@ def _songbook_start_pages(
         long_songs_start_left=long_songs_start_left,
     )
     result = pdf.generate_songbook_pdf(
-        songs, settings=settings, print_settings=print_settings
+        songs,
+        settings,
+        pdf.SongbookCover(title="Songbook"),
+        print_settings=print_settings,
     )
     return _song_start_pages(result, titles)
 
@@ -409,7 +416,7 @@ def _cover_image(size: tuple[int, int]) -> str:
 def test_songbook_pdf_shows_the_cover_image(monkeypatch):
     image = _cover_image((4, 3))
 
-    html = _songbook_html(monkeypatch, [{}], cover_image=image)
+    html = _songbook_html(monkeypatch, [{}], image=image)
 
     assert '<div class="songbook-cover with-image">' in html
     assert f'<img src="{image}" alt="">' in html
@@ -436,7 +443,7 @@ def test_songbook_cover_image_is_smaller_on_a_landscape_page(
         print_settings=SongbookPrintSettings(
             paper_size=paper_size, orientation="landscape", margin_mm=margin_mm
         ),
-        cover_image=_cover_image((4, 3)),
+        image=_cover_image((4, 3)),
     )
 
     assert f"max-height: {height_mm}mm;" in html
@@ -447,7 +454,7 @@ def test_songbook_pdf_without_a_cover_page_leaves_out_the_image(monkeypatch):
         monkeypatch,
         [{}],
         print_settings=SongbookPrintSettings(cover_page=False),
-        cover_image=_cover_image((4, 3)),
+        image=_cover_image((4, 3)),
     )
 
     assert "<img" not in html
@@ -478,7 +485,7 @@ def test_songbook_cover_with_an_image_stays_on_one_page(
             ("Genre", "Folk"),
             ("Difficulty", "Easy"),
         ],
-        cover_image=_cover_image(image_size),
+        image=_cover_image(image_size),
     )
 
     # The cover and one song.

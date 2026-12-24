@@ -17,6 +17,7 @@ from app.services.cover_image import cover_image_data_uri
 from app.services.http import content_disposition
 from app.services.pdf import (
     PdfRenderingUnavailable,
+    SongbookCover,
     generate_song_pdf,
     generate_songbook_pdf,
 )
@@ -87,8 +88,8 @@ async def export_selected_pdf(
         partial(
             generate_songbook_pdf,
             songs,
-            settings=settings,
-            title="Selected songs",
+            settings,
+            SongbookCover(title="Selected songs"),
             per_song=per_song,
         )
     )
@@ -110,6 +111,20 @@ def songbook_metadata(songbook: Songbook) -> list[tuple[str, str]]:
         ("Difficulty", songbook.difficulty),
     ]
     return [(label, value) for label, value in fields if value]
+
+
+def _songbook_cover(songbook: Songbook) -> SongbookCover:
+    return SongbookCover(
+        title=songbook.name,
+        subtitle=songbook.subtitle,
+        description=songbook.description or "",
+        metadata=songbook_metadata(songbook),
+        image=(
+            cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
+            if songbook.has_cover_image
+            else None
+        ),
+    )
 
 
 @router.get("/songbook/{songbook_id}/pdf")
@@ -151,19 +166,11 @@ async def export_songbook_pdf(
         partial(
             generate_songbook_pdf,
             songs,
-            settings=settings,
-            title=songbook.name,
-            subtitle=songbook.subtitle,
-            description=songbook.description or "",
+            settings,
+            _songbook_cover(songbook),
             per_song=per_song,
-            metadata=songbook_metadata(songbook),
             print_settings=SongbookPrintSettings.model_validate(
                 songbook.print_settings or {}
-            ),
-            cover_image=(
-                cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
-                if songbook.has_cover_image
-                else None
             ),
         ),
     )

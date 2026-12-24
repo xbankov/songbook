@@ -1,13 +1,15 @@
 import io
 import logging
 from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.models.settings import Settings
 from app.schemas.songbook import SongbookPrintSettings
 from app.services.booklet import impose_booklet
-from app.services.music_theory import Section, SongModel
+from app.services.converters import song_details
+from app.services.music_theory import Line, Section, SongModel
 from jinja2 import Environment, FileSystemLoader
 
 if TYPE_CHECKING:
@@ -79,19 +81,10 @@ def _build_section_data(section: Section) -> dict:
 
 
 def _build_song_data(song: SongModel) -> dict:
-    meta_parts = []
-    if song.capo:
-        meta_parts.append(f"Capo: {song.capo}")
-    if song.key:
-        meta_parts.append(f"Key: {song.key}")
-    if song.starting_note:
-        meta_parts.append(f"Starting note: {song.starting_note}")
-    if song.rhythm:
-        meta_parts.append(f"Rhythm: {song.rhythm}")
     return {
         "title": song.title,
         "artist": song.artist,
-        "meta": " | ".join(meta_parts),
+        "meta": " | ".join(song_details(song)),
         "sections": [_build_section_data(s) for s in song.sections],
     }
 
@@ -99,101 +92,67 @@ def _build_song_data(song: SongModel) -> dict:
 def _render_song_fpdf(pdf: "FPDF", song: SongModel, settings: Settings) -> None:
     if settings.transpose:
         song = song.transpose(settings.transpose)
+    _write_heading_fpdf(pdf, song)
+    for section in song.sections:
+        if section.label:
+            label = section.title or section.label.capitalize()
+            _write_section_label_fpdf(pdf, label.upper())
+        for line in section.lines:
+            _write_line_fpdf(pdf, line, settings.font_size)
+        pdf.ln(1)
 
+
+def _write_heading_fpdf(pdf: "FPDF", song: SongModel) -> None:
     pdf.set_font("DejaVu", "B", 16)
     pdf.set_text_color(0, 0, 0)
     pdf.cell(0, 8, song.title, new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("DejaVu", "", 11)
     pdf.set_text_color(85, 85, 85)
     pdf.cell(0, 6, song.artist, new_x="LMARGIN", new_y="NEXT")
-
-    meta_parts = []
-    if song.capo:
-        meta_parts.append(f"Capo: {song.capo}")
-    if song.key:
-        meta_parts.append(f"Key: {song.key}")
-    if song.starting_note:
-        meta_parts.append(f"Starting note: {song.starting_note}")
-    if song.rhythm:
-        meta_parts.append(f"Rhythm: {song.rhythm}")
-    if meta_parts:
+    details = song_details(song)
+    if details:
         pdf.set_font("DejaVu", "", 8)
         pdf.set_text_color(136, 136, 136)
-        pdf.cell(0, 5, " | ".join(meta_parts), new_x="LMARGIN", new_y="NEXT")
-
+        pdf.cell(0, 5, " | ".join(details), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
     pdf.set_text_color(0, 0, 0)
 
-    font_name = (
-        settings.font
-        if settings.font in ("DejaVuMono", "DejaVuSans", "DejaVu")
-        else "DejaVuMono"
-    )
-    display_mode = "above"
-    font_size = settings.font_size
 
-    for section in song.sections:
-        if section.label:
-            label_text = (section.title or section.label.capitalize()).upper()
-            pdf.set_font("DejaVu", "B", 10)
-            pdf.set_text_color(139, 69, 19)
-            pdf.cell(0, 6, label_text, new_x="LMARGIN", new_y="NEXT")
-            pdf.set_draw_color(224, 208, 176)
-            pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-            pdf.ln(2)
+def _write_section_label_fpdf(pdf: "FPDF", label: str) -> None:
+    pdf.set_font("DejaVu", "B", 10)
+    pdf.set_text_color(139, 69, 19)
+    pdf.cell(0, 6, label, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_draw_color(224, 208, 176)
+    pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
+    pdf.ln(2)
 
-        for line in section.lines:
-            if display_mode == "above":
-                text_parts = []
-                chord_positions: list[tuple[int, str]] = []
-                position = 0
-                for part in line.parts:
-                    if isinstance(part, str):
-                        text_parts.append(part)
-                        position += len(part)
-                    else:
-                        chord_positions.append((position, str(part)))
 
-                text_line = "".join(text_parts)
-                if chord_positions:
-                    grouped: dict[int, list[str]] = {}
-                    for chord_position, chord in chord_positions:
-                        grouped.setdefault(chord_position, []).append(chord)
-                    width = max(
-                        [len(text_line)]
-                        + [
-                            chord_position + len("/".join(chords))
-                            for chord_position, chords in grouped.items()
-                        ]
-                    )
-                    chord_line = [" "] * width
-                    for chord_position, chords in grouped.items():
-                        for offset, char in enumerate("/".join(chords)):
-                            chord_line[chord_position + offset] = char
-                    pdf.set_font("DejaVuMono", "B", font_size)
-                    pdf.set_text_color(44, 82, 130)
-                    pdf.cell(
-                        0,
-                        5,
-                        "".join(chord_line).rstrip() or " ",
-                        new_x="LMARGIN",
-                        new_y="NEXT",
-                    )
+def _write_line_fpdf(pdf: "FPDF", line: Line, font_size: int) -> None:
+    """Write the lyrics with their chords on a line above, in a fixed-width font."""
+    text = ""
+    chords: dict[int, list[str]] = {}
+    for part in line.parts:
+        if isinstance(part, str):
+            text += part
+        else:
+            chords.setdefault(len(text), []).append(str(part))
+    if chords:
+        pdf.set_font("DejaVuMono", "B", font_size)
+        pdf.set_text_color(44, 82, 130)
+        pdf.cell(0, 5, _chord_line(chords), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("DejaVuMono", "", font_size)
+    pdf.set_text_color(0, 0, 0)
+    pdf.cell(0, 5, text, new_x="LMARGIN", new_y="NEXT")
 
-                pdf.set_font("DejaVuMono", "", font_size)
-                pdf.set_text_color(0, 0, 0)
-                pdf.cell(0, 5, text_line, new_x="LMARGIN", new_y="NEXT")
-            else:
-                pdf.set_font(font_name, "", font_size)
-                pdf.set_text_color(0, 0, 0)
-                text_parts = []
-                for part in line.parts:
-                    if isinstance(part, str):
-                        text_parts.append(part)
-                    else:
-                        text_parts.append(f"[{part}]")
-                pdf.cell(0, 5, "".join(text_parts), new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(1)
+
+def _chord_line(chords: dict[int, list[str]]) -> str:
+    """The chords at their text positions; a later chord covers an overlap."""
+    names = {position: "/".join(group) for position, group in chords.items()}
+    width = max(position + len(name) for position, name in names.items())
+    line = [" "] * width
+    for position, name in names.items():
+        line[position : position + len(name)] = name
+    return "".join(line).rstrip()
 
 
 class PdfRenderingUnavailable(RuntimeError):
@@ -271,18 +230,6 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         uni=True,
     )
-    pdf.add_font(
-        "DejaVuSans",
-        "",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        uni=True,
-    )
-    pdf.add_font(
-        "DejaVuSans",
-        "B",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        uni=True,
-    )
     pdf.alias_nb_pages()
     pdf.add_page()
     _render_song_fpdf(pdf, song, settings)
@@ -345,22 +292,29 @@ def _songs_longer_than_a_page(pages: list) -> set[int]:
     return {number for number, count in page_counts.items() if count > 1}
 
 
+@dataclass(frozen=True)
+class SongbookCover:
+    """What the cover page of a songbook shows."""
+
+    title: str
+    subtitle: str | None = None
+    description: str = ""
+    metadata: list[tuple[str, str]] = field(default_factory=list)  # (label, value)
+    image: str | None = None  # a ``data:`` URI
+
+
 def generate_songbook_pdf(
     songs: list[SongModel],
     settings: Settings,
-    title: str = "Songbook",
-    subtitle: str | None = None,
-    description: str = "",
+    cover: SongbookCover,
+    *,
     per_song: list[dict] | None = None,
-    metadata: list[tuple[str, str]] | None = None,
     print_settings: SongbookPrintSettings | None = None,
-    cover_image: str | None = None,
 ) -> io.BytesIO:
     """Render a songbook PDF.
 
-    ``metadata`` is a list of (label, value) pairs for the cover.
+    ``per_song`` holds each song's transposition, capo and columns.
     ``print_settings`` is the songbook's own layout, if it has one.
-    ``cover_image`` is a ``data:`` URI of the picture on the cover.
     """
     per_song = per_song or [{} for _ in songs]
     html_class = _load_weasyprint_html()
@@ -387,11 +341,11 @@ def generate_songbook_pdf(
 
     def render_html(left_start_songs: set[int]) -> str:
         return template.render(
-            songbook_title=title,
-            songbook_subtitle=subtitle,
-            songbook_description=description,
-            songbook_metadata=metadata or [],
-            cover_image=cover_image,
+            songbook_title=cover.title,
+            songbook_subtitle=cover.subtitle,
+            songbook_description=cover.description,
+            songbook_metadata=cover.metadata,
+            cover_image=cover.image,
             songs=songs_data,
             font=settings.font,
             display_mode="above",

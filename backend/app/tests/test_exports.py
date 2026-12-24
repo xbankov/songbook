@@ -126,7 +126,7 @@ def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
     async def fake_settings(_db):
         return SimpleNamespace(double_column=1, transpose=0)
 
-    def fake_pdf(songs, **kwargs):
+    def fake_pdf(songs, settings, cover, **kwargs):
         captured.update(kwargs)
         return BytesIO(b"%PDF-1.4")
 

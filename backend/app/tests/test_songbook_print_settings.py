@@ -166,7 +166,7 @@ def _export_kwargs(monkeypatch, songbook) -> dict:
     async def fake_settings(_db):
         return SimpleNamespace(double_column=0, transpose=0)
 
-    def fake_pdf(songs, **kwargs):
+    def fake_pdf(songs, settings, cover, **kwargs):
         captured.update(kwargs)
         return BytesIO(b"%PDF-1.4")
 
