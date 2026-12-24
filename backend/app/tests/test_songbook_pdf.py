@@ -1,12 +1,16 @@
 import io
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from app.schemas.songbook import SongbookPrintSettings
+from app.services import pdf
 from app.services.cover_image import cover_image_data_uri
+from app.services.music_theory import SongModel
 from jinja2 import Environment, FileSystemLoader
 from PIL import Image
+from pypdf import PdfReader
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
@@ -108,11 +112,6 @@ def _songbook_html(
     **cover: str | list[tuple[str, str]],
 ) -> str:
     """The HTML of a songbook; ``cover`` sets fields of its SongbookCover."""
-    from types import SimpleNamespace
-
-    from app.services import pdf
-    from app.services.music_theory import SongModel
-
     _CapturingHtml.rendered = []
     monkeypatch.setattr(pdf, "_load_weasyprint_html", lambda: _CapturingHtml)
     song = SongModel.from_chordpro(
@@ -200,8 +199,6 @@ def test_songbook_pdf_fills_unset_print_settings_from_the_defaults(monkeypatch):
 
 
 def test_songbook_print_settings_change_the_rendered_page_size(monkeypatch):
-    from app.services import pdf
-
     html_class = pdf._load_weasyprint_html()
     if html_class is None:
         pytest.skip("WeasyPrint cannot load on this machine")
@@ -254,8 +251,6 @@ def test_songbook_pdf_shows_the_cover_page_when_enabled(monkeypatch):
 
 
 def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
-    from app.services import pdf
-
     html_class = pdf._load_weasyprint_html()
     if html_class is None:
         pytest.skip("WeasyPrint cannot load on this machine")
@@ -274,12 +269,6 @@ def test_songbook_pdf_without_a_cover_has_one_page_less(monkeypatch):
 
 
 def test_songbook_pdf_prints_a5_pages_as_an_a4_booklet():
-    from types import SimpleNamespace
-
-    from app.services import pdf
-    from app.services.music_theory import SongModel
-    from pypdf import PdfReader
-
     if pdf._load_weasyprint_html() is None:
         pytest.skip("WeasyPrint cannot load on this machine")
     song = SongModel.from_chordpro("{title: Song}\n[A]Hello [E]world\n")
@@ -304,10 +293,6 @@ def test_songbook_pdf_prints_a5_pages_as_an_a4_booklet():
 
 
 def test_songs_longer_than_a_page_counts_the_pages_of_each_song():
-    from types import SimpleNamespace
-
-    from app.services import pdf
-
     pages = [
         SimpleNamespace(anchors={}),
         SimpleNamespace(anchors={"song-1": (0, 0), "song-2": (0, 0)}),
@@ -328,8 +313,6 @@ def test_songbook_pdf_marks_no_song_for_a_left_page_by_default(monkeypatch):
 
 def _song_start_pages(pdf_file: io.BytesIO, titles: list[str]) -> dict[str, int]:
     """Page number (from 1) where each title is first printed."""
-    from pypdf import PdfReader
-
     starts: dict[str, int] = {}
     for number, page in enumerate(PdfReader(pdf_file).pages, start=1):
         text = page.extract_text()
@@ -346,11 +329,6 @@ def _songbook_start_pages(
 
     Titles starting with "Long" are songs of two pages.
     """
-    from types import SimpleNamespace
-
-    from app.services import pdf
-    from app.services.music_theory import SongModel
-
     if pdf._load_weasyprint_html() is None:
         pytest.skip("WeasyPrint cannot load on this machine")
     long_body = "".join(f"[A]Line {n} of a long song\n" for n in range(20))
@@ -466,8 +444,6 @@ def test_songbook_pdf_without_a_cover_page_leaves_out_the_image(monkeypatch):
 def test_songbook_cover_with_an_image_stays_on_one_page(
     monkeypatch, paper_size, orientation, image_size
 ):
-    from app.services import pdf
-
     html_class = pdf._load_weasyprint_html()
     if html_class is None:
         pytest.skip("WeasyPrint cannot load on this machine")
@@ -521,8 +497,6 @@ def test_songbook_pdf_can_hide_section_labels(monkeypatch):
 
 
 def test_songbook_keep_together_puts_short_songs_on_one_page(monkeypatch):
-    from app.services import pdf
-
     html_class = pdf._load_weasyprint_html()
     if html_class is None:
         pytest.skip("WeasyPrint cannot load on this machine")

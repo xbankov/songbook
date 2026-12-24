@@ -12,6 +12,7 @@ from app.database import get_db
 from app.main import app
 from app.models.songbook import Songbook
 from app.schemas.songbook import SongbookUpdate
+from app.services import pdf
 from app.services.auth import create_access_token
 from app.services.music_theory import SongModel
 from app.services.pdf import SongbookCover, generate_songbook_pdf
@@ -81,9 +82,7 @@ def test_songbook_pdf_shows_metadata_and_no_chord_chart(monkeypatch):
         def write_pdf(self) -> bytes:
             return b"%PDF-1.4"
 
-    import weasyprint
-
-    monkeypatch.setattr(weasyprint, "HTML", _HTML)
+    monkeypatch.setattr(pdf, "_load_weasyprint_html", lambda: _HTML)
     settings = SimpleNamespace(
         transpose=0, double_column=0, font="DejaVu Sans Mono", font_size=9
     )

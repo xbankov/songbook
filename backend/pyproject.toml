@@ -29,7 +29,6 @@ ignore = [
   "N812",
   "PERF401",
   "PERF402",
-  "PLC0415", # Imports inside functions; some avoid import cycles.
   "PLW0603",
   "PLW2901",
   "PT006",

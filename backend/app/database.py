@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from app.config import settings
+from app.migrate import upgrade_database
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -29,7 +30,5 @@ async def get_db() -> AsyncIterator[AsyncSession]:
 
 async def init_db() -> None:
     """Migrate the schema to the latest Alembic revision (see app.migrate)."""
-    from app.migrate import upgrade_database
-
     # Alembic's env.py runs its own event loop, so use a worker thread.
     await asyncio.to_thread(upgrade_database)
