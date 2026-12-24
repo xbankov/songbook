@@ -7,6 +7,7 @@ from app.services.music_theory import (
     analyze_key,
     detect_key,
 )
+from app.services.pdf import _build_line_data
 
 
 class TestKeyAnalysis:
@@ -177,8 +178,6 @@ class TestLine:
         assert str(line) == "bri[C]ght"
 
     def test_chord_inside_word_renders_at_the_right_position(self):
-        from app.services.pdf import _build_line_data
-
         line = Line.from_chordpro("bri[C]ght")
         data = _build_line_data(line.parts)
         assert data["text"] == "bright"

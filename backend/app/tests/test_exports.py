@@ -1,3 +1,4 @@
+import builtins
 from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
@@ -9,6 +10,8 @@ from app.main import app
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.services.auth import create_access_token
+from app.services.converters import song_model_from_row
+from app.services.pdf import generate_song_pdf
 from fastapi.testclient import TestClient
 
 
@@ -152,8 +155,6 @@ def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
 
 def _broken_weasyprint(monkeypatch):
     """Make importing WeasyPrint fail as it does without its system libs (#207)."""
-    import builtins
-
     real_import = builtins.__import__
 
     def fake_import(name, *args, **kwargs):
@@ -172,9 +173,6 @@ def _pdf_settings():
 
 
 def test_song_pdf_falls_back_when_weasyprint_libraries_are_missing(monkeypatch):
-    from app.services.converters import song_model_from_row
-    from app.services.pdf import generate_song_pdf
-
     _broken_weasyprint(monkeypatch)
     song = song_model_from_row(_song("Fallback", "[G]Hello world"))
 

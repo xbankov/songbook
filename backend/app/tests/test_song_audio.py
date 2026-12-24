@@ -17,6 +17,7 @@ from app.services.song_audio import (
     upload_path,
 )
 from fastapi.testclient import TestClient
+from starlette.formparsers import MultiPartParser
 
 SONG_ID = uuid4()
 
@@ -118,8 +119,6 @@ def test_upload_rejects_an_oversized_file_while_streaming(upload_dir, monkeypatc
 
 
 def test_upload_rejects_an_oversized_body_before_parsing(monkeypatch):
-    from starlette.formparsers import MultiPartParser
-
     parsed = []
 
     async def spy(self, *args, **kwargs):

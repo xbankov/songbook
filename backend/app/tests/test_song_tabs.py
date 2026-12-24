@@ -18,6 +18,7 @@ from app.tests.midi_files import two_track_midi
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartParser
 
 SONG_ID = uuid4()
 
@@ -679,8 +680,6 @@ def test_tab_upload_keeps_cors_headers_on_early_errors():
 
 
 def test_tab_upload_auth_guard_skips_the_multipart_parser(monkeypatch):
-    from starlette.formparsers import MultiPartParser
-
     parsed = []
     original = MultiPartParser.parse
 

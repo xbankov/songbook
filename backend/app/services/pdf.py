@@ -3,17 +3,14 @@ import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from app.models.settings import Settings
 from app.schemas.songbook import SongbookPrintSettings
 from app.services.booklet import impose_booklet
 from app.services.converters import song_details
 from app.services.music_theory import Line, Section, SongModel
+from fpdf import FPDF
 from jinja2 import Environment, FileSystemLoader
-
-if TYPE_CHECKING:
-    from fpdf import FPDF
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
@@ -166,7 +163,7 @@ def _load_weasyprint_html() -> type | None:
     libraries raise OSError rather than ImportError (#207).
     """
     try:
-        from weasyprint import HTML
+        from weasyprint import HTML  # noqa: PLC0415  see above
     except (ImportError, OSError):
         logger.exception("WeasyPrint is unavailable; PDF rendering is degraded")
         return None
@@ -196,18 +193,17 @@ def generate_song_pdf(song: SongModel, settings: Settings) -> io.BytesIO:
     return io.BytesIO(pdf_bytes)
 
 
+class _NumberedPDF(FPDF):
+    def footer(self) -> None:
+        self.set_y(-15)
+        self.set_font("DejaVu", "", 8)
+        self.set_text_color(102, 102, 102)
+        self.cell(0, 10, f"{self.page_no()} / {{nb}}", align="C")
+
+
 def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
     """Plain fallback when WeasyPrint is unavailable."""
-    from fpdf import FPDF
-
-    class NumberedPDF(FPDF):
-        def footer(self) -> None:
-            self.set_y(-15)
-            self.set_font("DejaVu", "", 8)
-            self.set_text_color(102, 102, 102)
-            self.cell(0, 10, f"{self.page_no()} / {{nb}}", align="C")
-
-    pdf = NumberedPDF(orientation="P", unit="mm", format="A4")
+    pdf = _NumberedPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=20)
     pdf.add_font(
         "DejaVu", "", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", uni=True
