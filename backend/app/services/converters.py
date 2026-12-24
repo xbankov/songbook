@@ -144,12 +144,13 @@ def chordpro_to_ly(song: SongModel) -> str:
     unsupported: set[str] = set()
     for section in song.sections:
         for line in section.lines:
-            chord_strs = []
-            for part in line.parts:
-                if isinstance(part, Chord):
-                    chord_strs.append(_ly_chord(part, unsupported))
-            if chord_strs:
-                ly_lines.append("        " + " ".join(chord_strs))
+            chords = [
+                _ly_chord(part, unsupported)
+                for part in line.parts
+                if isinstance(part, Chord)
+            ]
+            if chords:
+                ly_lines.append("        " + " ".join(chords))
     ly_lines += [
         "      }",
         "    }",
@@ -357,17 +358,13 @@ def ensure_chordpro_metadata(
 
 
 def export_songs_as_chordpro(songs: list[SongModel]) -> str:
-    parts = []
-    for song in songs:
-        parts.append(str(song))
-    return "\n\n---\n\n".join(parts)
+    return "\n\n---\n\n".join(str(song) for song in songs)
 
 
 def parse_bulk_chordpro(text: str) -> list[SongModel]:
     raw_songs = re.split(r"\n---+\n", text)
     songs = []
-    for raw in raw_songs:
-        raw = raw.strip()
+    for raw in map(str.strip, raw_songs):
         if raw:
             try:
                 songs.append(SongModel.from_chordpro(raw))

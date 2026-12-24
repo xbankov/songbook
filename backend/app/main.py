@@ -46,7 +46,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Songbook API",
-    description="Personal guitar chords songbook with versioning, import, and PDF export.",
+    description=(
+        "Personal guitar chords songbook with versioning, import, and PDF export."
+    ),
     version=settings.app_version,
     lifespan=lifespan,
     docs_url="/api/docs",

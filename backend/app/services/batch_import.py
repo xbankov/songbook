@@ -114,8 +114,7 @@ def parse_selection(value: str | None, count: int) -> set[int]:
     if value is None:
         return set(range(count))
     chosen = set()
-    for part in value.split(","):
-        part = part.strip()
+    for part in map(str.strip, value.split(",")):
         if not part:
             continue
         try:
@@ -385,6 +384,7 @@ def _mark_chords(text: str) -> str:
     for line in text.split("\n"):
         tokens = line.split()
         if tokens and all(_is_chord_token(token) for token in tokens):
-            line = re.sub(r"[^\s]+", lambda m: f"[ch]{m.group(0)}[/ch]", line)
-        lines.append(line)
+            lines.append(re.sub(r"[^\s]+", lambda m: f"[ch]{m.group(0)}[/ch]", line))
+        else:
+            lines.append(line)
     return "\n".join(lines)

@@ -33,7 +33,7 @@ def _key(text: str) -> str:
 
 
 def _artist_keys(artist: str | None) -> list[str]:
-    names = (artist or "").split(";") + [artist or ""]
+    names = [*(artist or "").split(";"), artist or ""]
     return list(dict.fromkeys(key for key in map(_key, names) if key))
 
 

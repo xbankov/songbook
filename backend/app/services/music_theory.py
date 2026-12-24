@@ -252,8 +252,7 @@ class Section(BaseModel):
             if self.title is not None:
                 tag += f": {self.title}"
             lines.append(f"{{{tag}}}")
-        for line in self.lines:
-            lines.append(str(line))
+        lines.extend(str(line) for line in self.lines)
         if self.label is not None:
             lines.append(f"{{end_of_{self.label}}}")
         return "\n".join(lines)
@@ -300,8 +299,7 @@ class SongModel(BaseModel):
             lines.append(f"{{starting_note: {self.starting_note}}}")
         if self.rhythm:
             lines.append(f"{{rhythm: {self.rhythm}}}")
-        for section in self.sections:
-            lines.append(str(section))
+        lines.extend(str(section) for section in self.sections)
         return "\n\n".join(lines)
 
     @classmethod
@@ -433,7 +431,7 @@ def analyze_key(song: SongModel) -> dict[str, Any] | None:
     best_score = 0
     best_rank: tuple[int, int, int, int] | None = None
 
-    for key, diatonic in {**major_keys, **minor_keys}.items():
+    for key in (*major_keys, *minor_keys):
         key_type = "major" if key in major_keys else "minor"
         tonic = Chord.parse(key)
         score = sum(

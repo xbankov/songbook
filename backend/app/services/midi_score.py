@@ -468,7 +468,9 @@ def _write_score(
         etree.SubElement(midi_instrument, "midi-channel").text = str(channel + 1)
         etree.SubElement(midi_instrument, "midi-program").text = str(part.program + 1)
 
-    for number, (part, part_voices) in enumerate(zip(parts, voices), start=1):
+    for number, (part, part_voices) in enumerate(
+        zip(parts, voices, strict=True), start=1
+    ):
         _write_part(
             etree.SubElement(score, "part", id=f"P{number}"),
             part,

@@ -48,8 +48,7 @@ def _build_line_data(line_parts: list) -> dict:
         p, chord_str = cp
         while len(chord_line_chars) < p:
             chord_line_chars.append("\xa0")
-        for c in chord_str:
-            chord_line_chars.append(c)
+        chord_line_chars.extend(chord_str)
         if p > last_end:
             inline_parts.append(text[last_end:p])
         inline_parts.append(f"[{chord_str}]")
@@ -322,13 +321,14 @@ def generate_songbook_pdf(
     songs_data = []
     for index, song in enumerate(songs):
         options = per_song[index]
+        printed = song
         if settings.transpose:
-            song = song.transpose(settings.transpose)
+            printed = printed.transpose(settings.transpose)
         if options.get("transpose"):
-            song = song.transpose(options["transpose"])
+            printed = printed.transpose(options["transpose"])
         if options.get("capo") is not None:
-            song = song.with_capo(options["capo"])
-        data = _build_song_data(song)
+            printed = printed.with_capo(options["capo"])
+        data = _build_song_data(printed)
         data["double_column"] = options.get(
             "double_column", bool(settings.double_column)
         )

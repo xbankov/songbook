@@ -17,23 +17,12 @@ ignore = [
   "B008",    # Until the Annotated dependency style is adopted.
   # Temporary: small findings in many places, not fixed yet. Remove a line
   # together with its last finding.
-  "B007",
-  "B905",
   "C408",
-  "E501",
   "FLY002",
-  "FURB171",
-  "ISC004",
-  "N812",
-  "PERF401",
-  "PERF402",
-  "PLW2901",
   "PT006",
   "PT011",
   "PT018",
   "RUF001",
-  "RUF005",
-  "RUF012",
   "RUF043",
   "RUF059",
   "S105",    # Setting names and "bearer" are mistaken for passwords.

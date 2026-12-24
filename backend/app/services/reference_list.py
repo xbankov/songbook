@@ -193,8 +193,8 @@ def _delimiter(header: str, suffix: str) -> str:
 def _columns(header: list[str]) -> dict[str, int]:
     """Field name to column position; the first matching column wins."""
     columns: dict[str, int] = {}
-    for position, name in enumerate(header):
-        name = name.strip().lstrip("\ufeff").casefold()
+    for position, heading in enumerate(header):
+        name = heading.strip().lstrip("\ufeff").casefold()
         for field, aliases in _COLUMNS.items():
             if name in aliases and field not in columns:
                 columns[field] = position

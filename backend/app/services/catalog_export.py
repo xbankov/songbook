@@ -65,9 +65,11 @@ SONG_CLASSES = (
 )
 ITEM_QUERIES = (
     "SELECT DISTINCT ?item WHERE { ?item wdt:P2207 [] }",
-    "SELECT DISTINCT ?item WHERE { "
-    f"VALUES ?class {{ {' '.join(f'wd:{q}' for q in SONG_CLASSES)} }} "
-    "?item wdt:P1651 [] ; wdt:P175 [] ; wdt:P31 ?class }",
+    (
+        "SELECT DISTINCT ?item WHERE { "
+        f"VALUES ?class {{ {' '.join(f'wd:{q}' for q in SONG_CLASSES)} }} "
+        "?item wdt:P1651 [] ; wdt:P175 [] ; wdt:P31 ?class }"
+    ),
 )
 # Separates the names of several performers or genres in one query result;
 # a control character cannot appear in a name. The query spells it as a

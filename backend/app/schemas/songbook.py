@@ -1,5 +1,4 @@
-from datetime import date as Date
-from datetime import datetime
+import datetime as dt
 from typing import Literal
 from uuid import UUID
 
@@ -10,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 class SongbookMetadata(BaseModel):
     subtitle: str | None = Field(None, max_length=512)
     author: str | None = Field(None, max_length=256)
-    date: Date | None = None
+    date: dt.date | None = None
     genre: str | None = Field(None, max_length=128)
     difficulty: str | None = Field(None, max_length=64)
 
@@ -92,13 +91,13 @@ class SongbookOut(BaseModel):
     subtitle: str | None = None
     description: str | None
     author: str | None = None
-    date: Date | None = None
+    date: dt.date | None = None
     genre: str | None = None
     difficulty: str | None = None
     print_settings: SongbookPrintSettings = Field(default_factory=SongbookPrintSettings)
     has_cover_image: bool = False
-    created_at: datetime
-    updated_at: datetime
+    created_at: dt.datetime
+    updated_at: dt.datetime
 
     model_config = {"from_attributes": True}
 

@@ -13,6 +13,7 @@ from app.schemas.songbook import (
 from pydantic import (
     AliasChoices,
     BaseModel,
+    ConfigDict,
     Field,
     StringConstraints,
     field_validator,
@@ -159,7 +160,7 @@ class SyncSongbookData(SongbookMetadata):
     print_settings: SongbookPrintSettings | None = None
     entries: list[SyncSongbookEntryData] = Field(default_factory=list)
 
-    model_config = {"extra": "forbid"}
+    model_config = ConfigDict(extra="forbid")
 
     @field_validator("name")
     @classmethod

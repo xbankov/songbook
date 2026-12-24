@@ -194,7 +194,7 @@ def detect_source(url: str) -> str:
 
 
 def import_from_url(url: str) -> SongModel:
-    """Fetch and parse a song; raise SongImportError rather than return an empty song."""
+    """Fetch and parse a song; raise SongImportError when it would be empty."""
     source = detect_source(url)
     if source == "ultimate-guitar":
         song = scrape_ultimate_guitar(url)

@@ -444,7 +444,7 @@ async def test_a_refresh_replaces_rows_and_a_failure_keeps_them(tmp_path):
         # A file that breaks halfway leaves the catalog as it was.
         rows = [EMPTY_ROW | {"wikidata_id": f"Q{n}"} for n in range(3, 2003)]
         with pytest.raises(CatalogError, match="title is empty"):
-            await run(_write(broken, rows + [EMPTY_ROW | {"title": ""}]))
+            await run(_write(broken, [*rows, EMPTY_ROW | {"title": ""}]))
         assert await titles() == {"Q1": "Renamed"}
     finally:
         async with session_factory() as db:

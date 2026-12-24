@@ -2,6 +2,7 @@ import io
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from app.schemas.songbook import SongbookPrintSettings
@@ -96,7 +97,7 @@ def test_song_pdf_has_the_new_page_layout():
 class _CapturingHtml:
     """Stands in for WeasyPrint's HTML class and keeps the rendered markup."""
 
-    rendered: list[str] = []
+    rendered: ClassVar[list[str]] = []
 
     def __init__(self, string: str):
         self.rendered.append(string)

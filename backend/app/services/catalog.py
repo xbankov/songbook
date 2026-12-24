@@ -200,7 +200,7 @@ def parse_row(fields: list[str]) -> dict[str, Any]:
     if any("\x00" in value for value in fields):
         msg = "a field contains a NUL character"
         raise ValueError(msg)
-    values = dict(zip(COLUMNS, (value.strip() for value in fields)))
+    values = dict(zip(COLUMNS, map(str.strip, fields), strict=True))
     title = _text(values, "title")
     if title is None:
         msg = "title is empty"
@@ -316,7 +316,7 @@ def lookup_keys(title: str, artist: str | None) -> dict[str, Any]:
     The artist keys hold each performer and the whole list, so a lookup
     matches "Judy Collins" as well as "Judy Collins; Joan Baez".
     """
-    names = (artist or "").split(";") + [artist or ""]
+    names = [*(artist or "").split(";"), artist or ""]
     keys = dict.fromkeys(key for key in map(catalog_key, names) if key)
     return {"title_key": catalog_key(title), "artist_keys": list(keys)}
 
