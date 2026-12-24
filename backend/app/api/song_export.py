@@ -1,7 +1,8 @@
 """Song export as ChordPro, text, ABC or LilyPond: one, selected or all songs."""
 
-from app.database import get_db
-from app.dependencies import load_song
+from typing import Annotated
+
+from app.dependencies import DbSession, load_song
 from app.models.song import Song
 from app.schemas.song import SongIdsRequest
 from app.services.converters import (
@@ -18,15 +19,14 @@ from app.services.settings import get_or_create_settings as get_global_settings
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 
 @router.get("/export/bulk")
 async def bulk_export(
-    export_format: str = Query("chordpro", alias="format"),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    export_format: Annotated[str, Query(alias="format")] = "chordpro",
 ) -> Response:
     result = await db.execute(
         select(Song).where(Song.deleted_at.is_(None)).order_by(Song.artist, Song.title)
@@ -62,8 +62,8 @@ async def bulk_export(
 @router.post("/export/selected")
 async def export_selected_songs(
     body: SongIdsRequest,
-    export_format: str = Query("chordpro", alias="format"),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    export_format: Annotated[str, Query(alias="format")] = "chordpro",
 ) -> Response:
     ids = list(dict.fromkeys(body.ids))
     result = await db.execute(
@@ -114,9 +114,9 @@ async def export_selected_songs(
 
 @router.get("/{song_id}/export")
 async def export_song_format(
-    export_format: str = Query("chordpro", alias="format"),
-    song: Song = Depends(load_song),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song)],
+    db: DbSession,
+    export_format: Annotated[str, Query(alias="format")] = "chordpro",
 ) -> PlainTextResponse:
     settings = await get_global_settings(db)
     model = song_model_from_row(song)
