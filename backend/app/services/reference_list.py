@@ -4,9 +4,10 @@ A reference names a song (artist and title, maybe an album or ISRC) or points
 at a page with its chords (a URL). The list comes as pasted lines, a CSV/TSV
 export (Exportify works), a URL list or a browser bookmarks export.
 
-Nothing here touches the library. A line that cannot be read becomes a row
-with an error, so one bad line never hides the rest of the list. The input is
-hostile: its size and row count are limited and every URL is checked.
+Nothing here reads or writes the database: the caller passes in what the
+library holds. A line that cannot be read becomes a row with an error, so
+one bad line never hides the rest of the list. The input is hostile: its
+size and row count are limited and every URL is checked.
 """
 
 from __future__ import annotations
@@ -16,7 +17,14 @@ import re
 from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
+
+from app.services.catalog import catalog_key
+
+if TYPE_CHECKING:
+    import uuid
+    from collections.abc import Iterable, Sequence
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 1000
@@ -52,6 +60,11 @@ _ARTIST_TITLE = re.compile(r"\s+[-\u2013\u2014]\s+")
 _DURATION = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$", re.ASCII)
 _ISRC = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$", re.ASCII)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# The scheme and host of a URL, the parts where case never matters.
+_URL_ORIGIN = re.compile(r"^[a-z][a-z0-9+.-]*://[^/?#]*", re.IGNORECASE)
+# A URL key is a string and a song key a (title, artist) pair, so the two
+# kinds never match each other.
+_Key = str | tuple[str, str]
 
 
 class ReferenceListError(Exception):
@@ -77,6 +90,11 @@ class ReferenceRow:
     duration_seconds: int | None = None
     label: str | None = None
     error: str | None = None
+    duplicate: bool = False
+    # Set on a duplicate: the library song it repeats, or else the index of
+    # the earlier row in the same list.
+    library_song_id: uuid.UUID | None = None
+    duplicate_of: int | None = None
 
     def preview(self) -> dict:
         return asdict(self)
@@ -118,6 +136,66 @@ def parse_reference_list(text: str, filename: str | None = None) -> ReferenceLis
         msg = f"The list has too many rows (max {MAX_ROWS})."
         raise ReferenceListError(msg)
     return result
+
+
+def mark_duplicate_references(
+    rows: Sequence[ReferenceRow],
+    songs: Iterable[tuple[uuid.UUID, str, str]],
+    sources: Iterable[tuple[uuid.UUID, str]],
+) -> None:
+    """Flag rows whose song is already in the library or earlier in the list.
+
+    ``songs`` holds (id, title, artist) and ``sources`` (song id, URL) of the
+    library, oldest first, so the oldest song wins when the library holds a
+    song twice. A row is a duplicate when its URL or its title and artist
+    were seen before; rows with an error are left alone.
+    """
+    library: dict[_Key, uuid.UUID] = {}
+    for song_id, url in sources:
+        library.setdefault(_url_key(url), song_id)
+    for song_id, title, artist in songs:
+        if key := _song_key(title, artist):
+            library.setdefault(key, song_id)
+
+    earlier: dict[_Key, int] = {}
+    for row in rows:
+        if row.error:
+            continue
+        keys = _row_keys(row)
+        song_id = next((library[key] for key in keys if key in library), None)
+        first = next((earlier[key] for key in keys if key in earlier), None)
+        if song_id is not None:
+            row.duplicate, row.library_song_id = True, song_id
+        elif first is not None:
+            row.duplicate, row.duplicate_of = True, first
+        for key in keys:
+            earlier.setdefault(key, row.index)
+
+
+def _row_keys(row: ReferenceRow) -> list[_Key]:
+    keys: list[_Key] = []
+    if row.url:
+        keys.append(_url_key(row.url))
+    if song := _song_key(row.title, row.artist):
+        keys.append(song)
+    return keys
+
+
+def _song_key(title: str | None, artist: str | None) -> tuple[str, str] | None:
+    """Title and artist compared without case, accents or punctuation.
+
+    The library stores a missing artist as "Unknown", so a row without an
+    artist is compared the same way. A title without letters or digits has
+    no key, because it would match every other such title.
+    """
+    title_key = catalog_key(title or "")
+    if not title_key:
+        return None
+    return title_key, catalog_key(artist or "Unknown")
+
+
+def _url_key(url: str) -> str:
+    return _URL_ORIGIN.sub(lambda match: match.group().lower(), url, count=1)
 
 
 def _is_bookmarks(text: str, suffix: str) -> bool:

@@ -1,6 +1,9 @@
 """Reading a list of song references: lines, CSV/TSV, URLs, bookmarks (#153)."""
 
+from uuid import uuid4
+
 import pytest
+from app.database import get_db
 from app.main import app
 from app.services import reference_list
 from app.services.auth import create_access_token
@@ -10,6 +13,7 @@ from app.services.reference_list import (
     MAX_INPUT_BYTES,
     TABLE,
     ReferenceListError,
+    mark_duplicate_references,
     parse_reference_list,
 )
 from fastapi.testclient import TestClient
@@ -246,12 +250,43 @@ def test_fifty_rows_are_read_in_order():
     assert rows[49].title == "Song 49"
 
 
-def _post(**kwargs):
-    return TestClient(app).post(
-        "/api/songs/import/references",
-        headers={"Authorization": f"Bearer {create_access_token()}"},
-        **kwargs,
-    )
+class _Result:
+    def __init__(self, rows: list[tuple]):
+        self.rows = rows
+
+    def all(self) -> list[tuple]:
+        return self.rows
+
+
+class _Library:
+    """A session that answers the song query and then the source query."""
+
+    def __init__(self, songs: list[tuple] | None = None, sources=None):
+        self.answers = [songs or [], sources or []]
+        self.added: list = []
+
+    async def execute(self, *args, **kwargs):
+        return _Result(self.answers.pop(0))
+
+    def add(self, obj):
+        self.added.append(obj)
+
+
+def _post(library: _Library | None = None, **kwargs):
+    session = library or _Library()
+
+    async def override_get_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        return TestClient(app).post(
+            "/api/songs/import/references",
+            headers={"Authorization": f"Bearer {create_access_token()}"},
+            **kwargs,
+        )
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_the_endpoint_reads_pasted_text():
@@ -380,3 +415,128 @@ def test_a_duration_with_non_ascii_digits_is_a_row_error(column: str, value: str
 
     assert row.duration_seconds is None
     assert row.error == "The duration must be seconds, m:ss or h:mm:ss."
+
+
+def test_rows_already_in_the_library_are_duplicates():
+    wonderwall, creep = uuid4(), uuid4()
+    rows = _rows(
+        "oasis - WONDERWALL!\n"
+        "Radiohead - Creep\n"
+        "https://Tabs.Example.com/Creep\n"
+        "Blur - Song 2"
+    )
+
+    mark_duplicate_references(
+        rows,
+        songs=[(wonderwall, "Wonderwall", "Oasis")],
+        sources=[(creep, "https://tabs.example.com/Creep")],
+    )
+
+    assert [row.duplicate for row in rows] == [True, False, True, False]
+    assert rows[0].library_song_id == wonderwall
+    assert rows[2].library_song_id == creep
+    assert rows[2].duplicate_of is None
+
+
+def test_title_and_artist_ignore_case_accents_and_punctuation():
+    song_id = uuid4()
+    rows = _rows("Zluty pes - Pisnicka")
+
+    mark_duplicate_references(
+        rows, songs=[(song_id, "Písnička", "Žlutý  Pes")], sources=[]
+    )
+
+    assert rows[0].library_song_id == song_id
+
+
+def test_a_url_path_must_match_exactly():
+    rows = _rows("https://tabs.example.com/creep")
+
+    mark_duplicate_references(rows, [], [(uuid4(), "https://tabs.example.com/Creep")])
+
+    assert rows[0].duplicate is False
+
+
+def test_a_repeated_row_points_at_its_first_occurrence():
+    rows = _rows(
+        "Oasis - Wonderwall\n"
+        "https://tabs.example.com/a\n"
+        "OASIS – wonderwall\n"
+        "HTTPS://TABS.EXAMPLE.COM/a\n"
+        "https://tabs.example.com/A"
+    )
+
+    mark_duplicate_references(rows, [], [])
+
+    assert [row.duplicate_of for row in rows] == [None, None, 0, 1, None]
+    assert [row.duplicate for row in rows] == [False, False, True, True, False]
+    assert all(row.library_song_id is None for row in rows)
+
+
+def test_a_table_row_matches_by_url_or_by_title_and_artist():
+    song_id = uuid4()
+    rows = _rows(
+        "title,artist,url\n"
+        "Creep,Radiohead,https://tabs.example.com/creep\n"
+        "Other,Band,https://tabs.example.com/creep\n"
+        "Creep,Radiohead,https://tabs.example.com/other\n",
+        "list.csv",
+    )
+
+    mark_duplicate_references(rows, [(song_id, "Creep", "Radiohead")], [])
+
+    assert [row.library_song_id for row in rows] == [song_id, None, song_id]
+    assert [row.duplicate_of for row in rows] == [None, 0, None]
+
+
+def test_a_row_without_an_artist_matches_an_unknown_artist():
+    song_id = uuid4()
+    rows = _rows("title\nCreep\n", "list.csv")
+
+    mark_duplicate_references(rows, [(song_id, "Creep", "Unknown")], [])
+
+    assert rows[0].library_song_id == song_id
+
+
+def test_the_oldest_library_song_wins():
+    first, second = uuid4(), uuid4()
+    rows = _rows("Oasis - Wonderwall")
+
+    mark_duplicate_references(
+        rows, [(first, "Wonderwall", "Oasis"), (second, "wonderwall", "oasis")], []
+    )
+
+    assert rows[0].library_song_id == first
+
+
+def test_rows_with_errors_or_without_a_title_key_are_not_duplicates():
+    rows = _rows("nonsense\nnonsense\nBand - !!!\nBand - ???")
+
+    mark_duplicate_references(rows, [(uuid4(), "nonsense", "Unknown")], [])
+
+    assert [row.duplicate for row in rows] == [False] * 4
+
+
+def test_the_endpoint_marks_duplicates_and_saves_nothing():
+    song_id = uuid4()
+    library = _Library(
+        songs=[(song_id, "Wonderwall", "Oasis")],
+        sources=[(song_id, "https://tabs.example.com/wonderwall")],
+    )
+
+    response = _post(
+        library,
+        data={
+            "text": "Oasis - Wonderwall\n"
+            "https://tabs.example.com/wonderwall\n"
+            "Blur - Song 2\n"
+            "Blur - Song 2"
+        },
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert [row["duplicate"] for row in rows] == [True, True, False, True]
+    assert [row["library_song_id"] for row in rows] == [str(song_id)] * 2 + [None] * 2
+    assert [row["duplicate_of"] for row in rows] == [None, None, None, 2]
+    assert library.added == []
