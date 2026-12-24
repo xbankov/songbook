@@ -8,9 +8,6 @@ from app.api import (
     chords,
     export,
     search_import,
-)
-from app.api import settings as settings_router
-from app.api import (
     song_export,
     song_import,
     song_media,
@@ -22,6 +19,7 @@ from app.api import (
     tabs,
     tags,
 )
+from app.api.settings import router as settings_router
 from app.config import settings
 from app.database import init_db
 from app.dependencies import require_auth
@@ -176,7 +174,7 @@ app.include_router(export.router, dependencies=[Depends(require_auth)])
 app.include_router(search_import.router, dependencies=[Depends(require_auth)])
 app.include_router(backup.router, dependencies=[Depends(require_auth)])
 app.include_router(catalog.router, dependencies=[Depends(require_auth)])
-app.include_router(settings_router.router, dependencies=[Depends(require_auth)])
+app.include_router(settings_router, dependencies=[Depends(require_auth)])
 app.include_router(tags.router, dependencies=[Depends(require_auth)])
 app.include_router(sync.router, dependencies=[Depends(require_auth)])
 
