@@ -54,4 +54,16 @@ test.describe('Offline library copy', () => {
       'Updating the offline copy of your library failed: Sync is unavailable',
     )
   })
+
+  test('removes the library copy on sign-out', async ({ page }) => {
+    await mockApi(page, { seedAuthOnce: true })
+    await page.goto('/songs')
+    await expect.poll(async () => (await readLocal(page, 'songs')) as string[]).toHaveLength(2)
+
+    await page.getByRole('button', { name: 'Logout' }).click()
+
+    await expect(page).toHaveURL(/\/login$/)
+    await expect.poll(() => readLocal(page, 'songs')).toEqual([])
+    expect(await readLocal(page, 'meta')).toEqual([])
+  })
 })

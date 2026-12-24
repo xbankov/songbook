@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { nextTick } from 'vue'
 import { apiPost } from '../api/client'
+import { librarySync } from '../localStore/librarySync'
 
 interface AuthState {
   accessToken: string | null
@@ -27,6 +28,8 @@ export const useAuthStore = defineStore('auth', {
       // after that write so no auth state is left behind.
       await nextTick()
       localStorage.removeItem('auth')
+      // The songs stay on a shared device otherwise.
+      await librarySync.clear()
     },
   },
   persist: true,
