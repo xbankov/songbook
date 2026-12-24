@@ -81,19 +81,19 @@ def _feed_row(entity_type: str, entity_id, *, deleted: bool = False) -> SyncChan
 
 
 def _song(**fields) -> Song:
-    values = dict(
-        id=uuid4(),
-        title="Song",
-        artist="Artist",
-        capo=2,
-        key="G",
-        body="[G]la",
-        metadata_={"bpm": 90},
-        version=3,
-        created_at=NOW,
-        updated_at=NOW,
-        deleted_at=None,
-    )
+    values = {
+        "id": uuid4(),
+        "title": "Song",
+        "artist": "Artist",
+        "capo": 2,
+        "key": "G",
+        "body": "[G]la",
+        "metadata_": {"bpm": 90},
+        "version": 3,
+        "created_at": NOW,
+        "updated_at": NOW,
+        "deleted_at": None,
+    }
     values.update(fields)
     song = Song(**values)
     song.tags = []

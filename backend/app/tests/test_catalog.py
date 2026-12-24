@@ -280,7 +280,7 @@ def test_a_download_timeout_stops_with_a_clear_message(tmp_path):
 
     dataset = _dataset("https://example.org/catalog.csv.gz", b"x")
 
-    with pytest.raises(CatalogError, match="read timed out.*run the command again"):
+    with pytest.raises(CatalogError, match=r"read timed out.*run the command again"):
         download_dataset(dataset, tmp_path, session=TimingOut())
 
 

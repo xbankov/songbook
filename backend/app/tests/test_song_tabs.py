@@ -81,17 +81,17 @@ class _Session:
 
 
 def _tab(**overrides) -> SongTab:
-    values = dict(
-        id=uuid4(),
-        song_id=SONG_ID,
-        filename="riff.gp5",
-        format="gp5",
-        size=7,
-        checksum=hashlib.sha256(b"GP5data").hexdigest(),
-        content=b"GP5data",
-        is_default=False,
-        created_at=datetime.now(UTC),
-    )
+    values = {
+        "id": uuid4(),
+        "song_id": SONG_ID,
+        "filename": "riff.gp5",
+        "format": "gp5",
+        "size": 7,
+        "checksum": hashlib.sha256(b"GP5data").hexdigest(),
+        "content": b"GP5data",
+        "is_default": False,
+        "created_at": datetime.now(UTC),
+    }
     values.update(overrides)
     return SongTab(**values)
 

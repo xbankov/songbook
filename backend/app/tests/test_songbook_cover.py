@@ -83,7 +83,7 @@ def _file(content: bytes, name: str = "cover.png") -> dict:
 
 
 @pytest.mark.parametrize(
-    "image_format, media_type",
+    ("image_format", "media_type"),
     [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")],
 )
 def test_upload_stores_the_image_with_the_type_of_its_content(
@@ -166,7 +166,7 @@ def test_unknown_songbook_is_not_found(request_cover, method):
 
 
 @pytest.mark.parametrize(
-    "content, detail",
+    ("content", "detail"),
     [
         (b"", "The file is empty."),
         (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "Choose a JPEG, PNG or WebP"),

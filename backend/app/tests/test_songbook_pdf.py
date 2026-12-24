@@ -404,7 +404,7 @@ def test_songbook_pdf_shows_the_cover_image(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "paper_size, margin_mm, height_mm",
+    ("paper_size", "margin_mm", "height_mm"),
     [
         # 210 mm less two 15 mm margins and 95 mm for the text.
         ("A4", 15, 85),

@@ -99,7 +99,8 @@ def test_first_sync_returns_the_whole_library(client, session_factory):
 
     found = _by_id(changes)
     song = found[song_id]
-    assert song["type"] == "song" and song["op"] == "upsert"
+    assert song["type"] == "song"
+    assert song["op"] == "upsert"
     assert song["data"]["tags"] == ["sync"]
     assert song["data"]["body"] == "[G]la"
     book = found[book_id]

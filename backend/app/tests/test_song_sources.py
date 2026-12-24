@@ -43,15 +43,15 @@ class _Session:
 
 
 def _source(**overrides) -> SongSource:
-    values = dict(
-        id=uuid4(),
-        song_id=SONG_ID,
-        source_type="ultimate-guitar",
-        source_url="https://tabs.ultimate-guitar.com/tab/a/b-chords-1",
-        fetched_at=datetime.now(UTC),
-        content_hash="abc",
-        parser_version="1",
-    )
+    values = {
+        "id": uuid4(),
+        "song_id": SONG_ID,
+        "source_type": "ultimate-guitar",
+        "source_url": "https://tabs.ultimate-guitar.com/tab/a/b-chords-1",
+        "fetched_at": datetime.now(UTC),
+        "content_hash": "abc",
+        "parser_version": "1",
+    }
     values.update(overrides)
     return SongSource(**values)
 

@@ -125,7 +125,8 @@ def test_a_pushed_create_reaches_the_feed_with_its_history(client, session_facto
     [result] = _push(client, None, _mutation("create", song_id, data=data))
 
     assert result["status"] == "applied"
-    assert result["overwritten"] is None and result["error"] is None
+    assert result["overwritten"] is None
+    assert result["error"] is None
     pulled = _changes_after(client, cursor)[song_id]
     assert pulled["seq"] == result["seq"]
     assert pulled["data"]["title"] == data["title"]
@@ -181,7 +182,8 @@ def test_an_update_restores_a_deleted_song(client):
     assert result["status"] == "applied"
     assert result["overwritten"] == {"deleted": True, "data": None}
     pulled = _changes_after(client, cursor)[song_id]
-    assert pulled["op"] == "upsert" and pulled["data"]["title"] == "Back"
+    assert pulled["op"] == "upsert"
+    assert pulled["data"]["title"] == "Back"
     assert client.get(f"/api/songs/{song_id}").status_code == 200
 
 
@@ -192,9 +194,11 @@ def test_a_delete_reaches_the_feed_and_can_be_repeated(client):
     [deleted] = _push(client, cursor, _mutation("delete", song_id, seq))
     [again] = _push(client, cursor, _mutation("delete", song_id, deleted["seq"]))
 
-    assert deleted["status"] == "applied" and deleted["overwritten"] is None
+    assert deleted["status"] == "applied"
+    assert deleted["overwritten"] is None
     # Already deleted: nothing changes, so there is no new seq.
-    assert again["status"] == "applied" and again["seq"] == deleted["seq"]
+    assert again["status"] == "applied"
+    assert again["seq"] == deleted["seq"]
     assert _changes_after(client, cursor)[song_id]["op"] == "delete"
     assert client.get(f"/api/songs/{song_id}").status_code == 404
 
@@ -219,7 +223,7 @@ def test_a_delete_of_an_unknown_song_is_applied_without_a_seq(client):
 
 
 @pytest.mark.parametrize(
-    "mutation, code",
+    ("mutation", "code"),
     [
         (lambda song_id, seq: _mutation("create", song_id), "id_conflict"),
         (lambda song_id, seq: _mutation("update", str(uuid4()), seq), "not_found"),
@@ -261,7 +265,8 @@ def test_invalid_data_is_rejected_alone_with_the_reason(client):
     assert "version" in rejected["error"]["detail"]
     assert applied["status"] == "applied"
     pulled = _changes_after(client, cursor)
-    assert good_id in pulled and bad_id not in pulled
+    assert good_id in pulled
+    assert bad_id not in pulled
 
 
 @pytest.mark.parametrize(
@@ -281,7 +286,8 @@ def test_a_nul_character_rejects_only_its_mutation(client, fields):
     assert "NUL" in rejected["error"]["detail"]
     assert applied["status"] == "applied"
     pulled = _changes_after(client, cursor)
-    assert good_id in pulled and bad_id not in pulled
+    assert good_id in pulled
+    assert bad_id not in pulled
 
 
 def test_a_push_without_a_cursor_may_only_create(client):
@@ -347,7 +353,8 @@ def test_a_replayed_create_returns_the_stored_result(client, session_factory):
 
     [replay] = _push(client, cursor, create)
 
-    assert first["status"] == "applied" and first["replayed"] is False
+    assert first["status"] == "applied"
+    assert first["replayed"] is False
     assert replay == {**first, "replayed": True}
     # Not applied again: no id_conflict, no new seq and no new version.
     assert _changes_after(client, after_first) == {}
@@ -406,7 +413,8 @@ def test_a_mutation_repeated_in_one_push_is_applied_once(client, session_factory
 
     first, repeat = _push(client, cursor, create, create)
 
-    assert first["status"] == "applied" and first["replayed"] is False
+    assert first["status"] == "applied"
+    assert first["replayed"] is False
     assert repeat == {**first, "replayed": True}
     assert _versions(session_factory, song_id) == [1]
 
@@ -424,7 +432,8 @@ def test_a_rejected_push_stores_no_result(client):
     [result] = _push(client, _cursor(client), create)
 
     assert stale.status_code == 410
-    assert result["status"] == "applied" and result["replayed"] is False
+    assert result["status"] == "applied"
+    assert result["replayed"] is False
 
 
 def test_concurrent_pushes_of_the_same_mutation_apply_it_once(client, session_factory):
@@ -505,7 +514,8 @@ def test_a_songbook_created_with_new_songs_reaches_the_feed(client):
     )
 
     assert created_song["status"] == "applied"
-    assert created_book["status"] == "applied" and created_book["seq"] is not None
+    assert created_book["status"] == "applied"
+    assert created_book["seq"] is not None
     pulled = _changes_after(client, cursor)[songbook_id]
     assert pulled["seq"] == created_book["seq"]
     assert pulled["data"]["name"] == data["name"]
@@ -534,7 +544,8 @@ def test_a_songbook_update_replaces_its_entries(client):
         ),
     )
 
-    assert result["status"] == "applied" and result["overwritten"] is None
+    assert result["status"] == "applied"
+    assert result["overwritten"] is None
     assert result["seq"] > seq
     pulled = _changes_after(client, cursor)[songbook_id]["data"]
     assert pulled["name"] == "Renamed"
@@ -589,14 +600,16 @@ def test_a_songbook_delete_reaches_the_feed(client):
         client, cursor, _book_mutation("delete", songbook_id, deleted["seq"])
     )
 
-    assert deleted["status"] == "applied" and deleted["overwritten"] is None
-    assert again["status"] == "applied" and again["seq"] == deleted["seq"]
+    assert deleted["status"] == "applied"
+    assert deleted["overwritten"] is None
+    assert again["status"] == "applied"
+    assert again["seq"] == deleted["seq"]
     assert _changes_after(client, cursor)[songbook_id]["op"] == "delete"
     assert client.get(f"/api/songbooks/{songbook_id}").status_code == 404
 
 
 @pytest.mark.parametrize(
-    "mutation, code",
+    ("mutation", "code"),
     [
         (
             lambda book_id, seq, song_id: _book_mutation(
@@ -691,7 +704,8 @@ def test_a_songbook_update_keeps_hidden_entries_in_place(client):
         _book_mutation("update", songbook_id, seq, data=_book(entries=[c, a])),
     )
 
-    assert result["status"] == "applied" and result["overwritten"] is None
+    assert result["status"] == "applied"
+    assert result["overwritten"] is None
     assert _pulled_entries(client, cursor, songbook_id) == [
         (c["id"], ids[2]),
         (a["id"], ids[0]),
@@ -711,7 +725,7 @@ def test_a_song_and_songbook_pushed_together_stay_consistent(client):
     cursor = _cursor(client)
     song_id, song_seq = _create(client, cursor, "Leaving")
     entry = _entry(song_id)
-    songbook_id, seq = _create_book(client, cursor, [entry])
+    songbook_id, _seq = _create_book(client, cursor, [entry])
 
     deleted, updated = _push(
         client,
@@ -720,7 +734,8 @@ def test_a_song_and_songbook_pushed_together_stay_consistent(client):
         _book_mutation("update", songbook_id, 0, data=_book("Edited", [entry])),
     )
 
-    assert deleted["status"] == "applied" and updated["status"] == "applied"
+    assert deleted["status"] == "applied"
+    assert updated["status"] == "applied"
     # base_seq 0 is stale: the overwritten copy no longer shows the entry.
     assert updated["overwritten"]["data"]["entries"] == []
     pulled = _changes_after(client, cursor)[songbook_id]["data"]

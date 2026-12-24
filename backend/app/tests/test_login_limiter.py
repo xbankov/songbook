@@ -90,5 +90,5 @@ def test_expired_clients_are_dropped_before_live_ones(clock: FakeClock):
     [{"max_failures": 0}, {"window_seconds": 0}, {"max_tracked_clients": 0}],
 )
 def test_rejects_invalid_settings(kwargs: dict):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be positive"):
         LoginRateLimiter(**kwargs)

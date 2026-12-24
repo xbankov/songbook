@@ -37,18 +37,18 @@ async def session_factory():
 
 def _song(**fields) -> Song:
     now = datetime.now(UTC)
-    values = dict(
-        id=uuid4(),
-        title="Song",
-        artist="Artist",
-        capo=0,
-        key=None,
-        body="[G]la",
-        metadata_={},
-        version=1,
-        created_at=now,
-        updated_at=now,
-    )
+    values = {
+        "id": uuid4(),
+        "title": "Song",
+        "artist": "Artist",
+        "capo": 0,
+        "key": None,
+        "body": "[G]la",
+        "metadata_": {},
+        "version": 1,
+        "created_at": now,
+        "updated_at": now,
+    }
     values.update(fields)
     return Song(**values)
 

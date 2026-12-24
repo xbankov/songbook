@@ -49,7 +49,7 @@ def test_page_order_pads_ten_pages_to_three_sheets():
     ]
 
 
-@pytest.mark.parametrize("page_count, sides", [(1, 2), (4, 2), (5, 4), (8, 4)])
+@pytest.mark.parametrize(("page_count", "sides"), [(1, 2), (4, 2), (5, 4), (8, 4)])
 def test_page_order_fills_whole_sheets(page_count, sides):
     order = booklet_page_order(page_count)
 

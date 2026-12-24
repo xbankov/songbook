@@ -247,7 +247,7 @@ def _add_song(songbook):
 
 
 @pytest.mark.parametrize(
-    "print_settings, expected",
+    ("print_settings", "expected"),
     [
         (None, 0),
         ({"paper_size": "A5"}, 0),
