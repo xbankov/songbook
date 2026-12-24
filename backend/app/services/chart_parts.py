@@ -11,17 +11,17 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import PurePosixPath, PureWindowsPath
 
 
-class PartKind(str, Enum):
+class PartKind(StrEnum):
     score = "score"
     part = "part"
     unknown = "unknown"
 
 
-class Family(str, Enum):
+class Family(StrEnum):
     """Sections in big band score order, top to bottom."""
 
     woodwinds = "woodwinds"
@@ -37,7 +37,7 @@ class Family(str, Enum):
 FAMILY_ORDER = list(Family)
 
 
-class Clef(str, Enum):
+class Clef(StrEnum):
     treble = "treble"
     bass = "bass"
     alto = "alto"
