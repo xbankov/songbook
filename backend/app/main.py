@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from app.api import (
@@ -34,11 +35,11 @@ from app.services.tab_collection import (
 )
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     yield
 
@@ -92,7 +93,9 @@ def not_authenticated() -> JSONResponse:
 
 
 @app.middleware("http")
-async def guard_uploads(request: Request, call_next):
+async def guard_uploads(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     """Reject large uploads before FastAPI parses/spools the multipart body."""
     parts = request.url.path.split("/")
     limit = None
@@ -120,7 +123,9 @@ async def guard_uploads(request: Request, call_next):
 
 
 @app.middleware("http")
-async def guard_sync_push(request: Request, call_next):
+async def guard_sync_push(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     """Reject an oversized sync push before its JSON is read and parsed."""
     if request.method != "POST" or request.url.path != "/api/sync/push":
         return await call_next(request)
@@ -180,5 +185,5 @@ app.include_router(sync.router, dependencies=[Depends(require_auth)])
 
 
 @app.get("/api/health")
-async def health():
+async def health() -> dict[str, str]:
     return {"status": "ok", "version": settings.app_version}

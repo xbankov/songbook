@@ -30,7 +30,7 @@ celery_app.conf.update(
 
 
 @celery_app.task
-def daily_backup():
+def daily_backup() -> dict[str, str]:
     os.makedirs(settings.backup_dir, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     filename = f"songbook_auto_{timestamp}.sql"

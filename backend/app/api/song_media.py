@@ -3,6 +3,7 @@
 import logging
 import os
 import uuid
+from typing import Any
 
 from app.config import settings as app_settings
 from app.database import get_db
@@ -37,7 +38,7 @@ async def upload_audio(
     file: UploadFile = File(...),
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> dict[str, Any]:
     # The song is locked so two uploads with different extensions cannot both
     # keep their file.
     ext = audio_extension(file.filename or "")
@@ -86,7 +87,7 @@ async def upload_audio(
 async def get_audio(
     song_id: uuid.UUID,
     song: Song = Depends(load_song),
-):
+) -> FileResponse:
     meta = song.metadata_ or {}
     if not meta.get("audio_file"):
         raise HTTPException(status_code=404, detail="No audio file")
@@ -114,7 +115,7 @@ async def delete_audio(
     song_id: uuid.UUID,
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
-):
+) -> dict[str, str]:
     meta = dict(song.metadata_) if song.metadata_ else {}
     audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
     song.metadata_ = meta
@@ -131,7 +132,7 @@ async def set_youtube_link(
     body: YoutubeLinkUpdate,
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     """Set or clear the song's YouTube link (#25).
 
     The link lives in song metadata, so it does not create a new version.
@@ -158,7 +159,7 @@ async def set_listening_links(
     body: ListeningLinksUpdate,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     """Replace the song's streaming links (Spotify, Apple Music and others).
 
     The links live in song metadata, so they do not create a new version.

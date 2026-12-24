@@ -15,7 +15,7 @@ class SettingsOut(BaseModel):
 
     @field_validator("double_column", mode="before")
     @classmethod
-    def coerce_double_column(cls, v):
+    def coerce_double_column(cls, v: object) -> object:
         if isinstance(v, int):
             return bool(v)
         return v
@@ -30,7 +30,7 @@ class SettingsUpdate(BaseModel):
 
     @field_validator("double_column", mode="before")
     @classmethod
-    def coerce_double_column(cls, v):
+    def coerce_double_column(cls, v: object) -> object:
         if isinstance(v, bool):
             return v
         if isinstance(v, int):

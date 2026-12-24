@@ -30,7 +30,7 @@ MAX_PUSH_LABEL = "2 MiB"
 INT32_MIN, INT32_MAX = -(2**31), 2**31 - 1
 
 
-def _has_nul(value: Any) -> bool:
+def _has_nul(value: object) -> bool:
     """Whether a string anywhere in a JSON value holds a NUL character."""
     if isinstance(value, str):
         return "\x00" in value
@@ -124,7 +124,7 @@ class SyncSongData(BaseModel):
     # fails the whole push instead of rejecting this one mutation.
     @field_validator("title", "artist", "key", "body", "metadata", "tags")
     @classmethod
-    def _no_nul(cls, value: Any) -> Any:
+    def _no_nul(cls, value: object) -> object:
         if _has_nul(value):
             msg = "must not contain a NUL character"
             raise ValueError(msg)
@@ -172,7 +172,7 @@ class SyncSongbookData(SongbookMetadata):
     # Postgres text refuses NUL; see SyncSongData.
     @field_validator("name", "description", "subtitle", "author", "genre", "difficulty")
     @classmethod
-    def _no_nul(cls, value: Any) -> Any:
+    def _no_nul(cls, value: object) -> object:
         if _has_nul(value):
             msg = "must not contain a NUL character"
             raise ValueError(msg)

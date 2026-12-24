@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 
-@router.get("", response_model=list[TagCountOut])
-async def list_tags(db: AsyncSession = Depends(get_db)):
+@router.get("")
+async def list_tags(db: AsyncSession = Depends(get_db)) -> list[TagCountOut]:
     result = await db.execute(
         select(Tag.name, func.count(Song.id))
         .outerjoin(song_tags, song_tags.c.tag_id == Tag.id)

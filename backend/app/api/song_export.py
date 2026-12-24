@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 async def bulk_export(
     format: str = Query("chordpro"),
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     result = await db.execute(
         select(Song).where(Song.deleted_at.is_(None)).order_by(Song.artist, Song.title)
     )
@@ -64,7 +64,7 @@ async def export_selected_songs(
     body: SongIdsRequest,
     format: str = Query("chordpro"),
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     ids = list(dict.fromkeys(body.ids))
     result = await db.execute(
         select(Song).where(Song.id.in_(ids), Song.deleted_at.is_(None))
@@ -117,7 +117,7 @@ async def export_song_format(
     format: str = Query("chordpro"),
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
-):
+) -> PlainTextResponse:
     settings = await get_global_settings(db)
     model = song_model_from_row(song)
     if settings.transpose:

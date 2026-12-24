@@ -1,3 +1,5 @@
+from typing import Any
+
 from app.services.chord_shapes import chord_shape
 from app.services.music_theory import Chord
 from fastapi import APIRouter, HTTPException, Query, status
@@ -6,7 +8,9 @@ router = APIRouter(prefix="/api/chords", tags=["chords"])
 
 
 @router.get("")
-async def get_chord_shape(chord: str = Query(..., min_length=1, max_length=32)):
+async def get_chord_shape(
+    chord: str = Query(..., min_length=1, max_length=32)
+) -> dict[str, Any]:
     """The server's open-position shape for one chord (#142)."""
     try:
         parsed = Chord.parse(chord)

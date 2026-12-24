@@ -44,7 +44,7 @@ async def get_changes(
     ),
     limit: int = Query(500, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
-):
+) -> SyncPullOut | JSONResponse:
     try:
         return await pull_changes(db, since, limit)
     except CursorReset as error:
@@ -60,7 +60,9 @@ async def get_changes(
         status.HTTP_413_CONTENT_TOO_LARGE: {},
     },
 )
-async def push(body: SyncPushIn, db: AsyncSession = Depends(get_db)):
+async def push(
+    body: SyncPushIn, db: AsyncSession = Depends(get_db)
+) -> SyncPushOut | JSONResponse:
     """Apply the client's outbox; see docs/sync-protocol.md, "Push"."""
     if len(body.mutations) > MAX_PUSH_MUTATIONS:
         raise HTTPException(

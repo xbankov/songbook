@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 from app.services import ultimate_guitar
 from app.services.scraper import SongImportError, import_from_url
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/api/search", tags=["search"])
 async def search_songs(
     q: str = Query(..., min_length=2),
     source: str = Query("all"),
-):
+) -> dict[str, Any]:
     results = []
     if source in ("all", "ultimate-guitar"):
         try:
@@ -25,7 +26,7 @@ async def search_songs(
 
 
 @router.post("/import")
-async def import_searched_song(url: str = Query(...)):
+async def import_searched_song(url: str = Query(...)) -> dict[str, Any]:
     """Preview a song without saving it; same importer as POST /api/songs/import."""
     try:
         song = await run_in_threadpool(import_from_url, url)

@@ -1,8 +1,9 @@
 """Song create, read, update and delete, plus listing, transpose and key analysis."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
@@ -53,7 +54,7 @@ async def list_songs(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-):
+) -> list[Song]:
     def has_tag(name: str) -> ColumnElement[bool]:
         return exists(
             select(1)
@@ -95,7 +96,7 @@ async def list_songs(
 
 
 @router.post("", response_model=SongOut, status_code=status.HTTP_201_CREATED)
-async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)):
+async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)) -> Song:
     tags = await resolve_tags(db, body.tags)
     # A pasted body may carry {title}/{artist}/{capo}/{key}: move them into
     # the fields the request left unset. The default capo 0 means "not set".
@@ -132,7 +133,7 @@ async def list_song_sources(
     song_id: uuid.UUID,
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
-):
+) -> Sequence[SongSource]:
     result = await db.execute(
         select(SongSource)
         .where(SongSource.song_id == song_id)
@@ -142,7 +143,7 @@ async def list_song_sources(
 
 
 @router.get("/{song_id}", response_model=SongOut)
-async def get_song(song: Song = Depends(load_song)):
+async def get_song(song: Song = Depends(load_song)) -> Song:
     return song
 
 
@@ -151,7 +152,7 @@ async def update_song(
     body: SongUpdate,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     data = body.model_dump(exclude_none=True, by_alias=True)
     for field in ("title", "artist"):
         if field in data and not data[field].strip():
@@ -181,7 +182,7 @@ async def update_song(
 async def delete_song(
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> None:
     """Mark the song deleted; its row, versions, tabs and entries stay stored.
 
     Sync clients learn of the delete from the row, and a later change from
@@ -192,7 +193,7 @@ async def delete_song(
 
 
 @router.get("/{song_id}/analyze")
-async def analyze_song(song: Song = Depends(load_song)):
+async def analyze_song(song: Song = Depends(load_song)) -> dict[str, Any]:
     model = SongModel.from_chordpro(song.body)
     analysis = analyze_key(model)
     if analysis is None:
@@ -213,7 +214,7 @@ async def transpose_song(
     interval: int = Query(..., description="Semitones to transpose"),
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     # Transpose the stored text instead of round-tripping it through SongModel,
     # which drops directives such as {comment} and {tempo}.
     song.body = transpose_chordpro_body(song.body, interval)

@@ -49,7 +49,7 @@ def read_info(data: bytes, extension: str) -> GuitarProInfo:
 
 
 class _Reader:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self.data = data
         self.position = 0
 
@@ -172,7 +172,7 @@ class _BitReader:
     for every few output bytes, and a step per bit made large files slow.
     """
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self.data = data
         self.bit = 0
         self.end = len(data) * 8

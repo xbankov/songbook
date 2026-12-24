@@ -19,8 +19,8 @@ def _client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-@router.post("/login", response_model=Token)
-async def login(body: LoginRequest, request: Request):
+@router.post("/login")
+async def login(body: LoginRequest, request: Request) -> Token:
     client = _client_address(request)
     retry_after = login_limiter.retry_after(client)
     if retry_after is not None:

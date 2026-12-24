@@ -1,6 +1,7 @@
 import re
 from typing import Any
 
+from app.models.song import Song, SongVersion
 from app.services.music_theory import Chord, SongModel
 
 
@@ -219,11 +220,11 @@ def split_chordpro_metadata(
     return "\n".join(kept), values
 
 
-def _tag_value(tag: str, value: str) -> Any:
+def _tag_value(tag: str, value: str) -> int | str | None:
     return parse_capo(value) if tag == "capo" else value
 
 
-def is_unset_field(tag: str, value: Any) -> bool:
+def is_unset_field(tag: str, value: object) -> bool:
     """True when a metadata field has no real value yet.
 
     Blank title/artist/key and the ``Unknown`` title/artist placeholder are
@@ -269,7 +270,7 @@ def song_model_from_fields(
     )
 
 
-def song_model_from_row(song: Any) -> SongModel:
+def song_model_from_row(song: Song | SongVersion) -> SongModel:
     """Build a ``SongModel`` from a ``Song`` (or ``SongVersion``) row."""
     return song_model_from_fields(
         song.body, song.title, song.artist, song.capo, song.key
