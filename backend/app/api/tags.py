@@ -1,16 +1,15 @@
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.song import Song
 from app.models.tag import Tag, song_tags
 from app.schemas.song import TagCountOut
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 
 @router.get("")
-async def list_tags(db: AsyncSession = Depends(get_db)) -> list[TagCountOut]:
+async def list_tags(db: DbSession) -> list[TagCountOut]:
     result = await db.execute(
         select(Tag.name, func.count(Song.id))
         .outerjoin(song_tags, song_tags.c.tag_id == Tag.id)

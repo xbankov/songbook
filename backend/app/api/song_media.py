@@ -3,11 +3,10 @@
 import logging
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from app.config import settings as app_settings
-from app.database import get_db
-from app.dependencies import load_song, load_song_for_update
+from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.catalog import CatalogSong
 from app.models.song import Song
 from app.schemas.catalog import SpotifyLinkChoice, SpotifyLookupOut, SpotifyTrackOut
@@ -38,7 +37,6 @@ from app.services.spotify_links import (
 from app.services.youtube import canonical_youtube_url
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
@@ -48,9 +46,9 @@ logger = logging.getLogger(__name__)
 @router.post("/{song_id}/audio", status_code=status.HTTP_200_OK)
 async def upload_audio(
     song_id: uuid.UUID,
-    file: UploadFile = File(...),
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    file: Annotated[UploadFile, File()],
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> dict[str, Any]:
     # The song is locked so two uploads with different extensions cannot both
     # keep their file.
@@ -101,7 +99,7 @@ async def upload_audio(
 @router.get("/{song_id}/audio")
 async def get_audio(
     song_id: uuid.UUID,
-    song: Song = Depends(load_song),
+    song: Annotated[Song, Depends(load_song)],
 ) -> FileResponse:
     meta = song.metadata_ or {}
     if not meta.get("audio_file"):
@@ -128,8 +126,8 @@ async def get_audio(
 @router.delete("/{song_id}/audio", status_code=status.HTTP_200_OK)
 async def delete_audio(
     song_id: uuid.UUID,
-    song: Song = Depends(load_song),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song)],
+    db: DbSession,
 ) -> dict[str, str]:
     meta = dict(song.metadata_) if song.metadata_ else {}
     audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
@@ -144,8 +142,8 @@ async def delete_audio(
 @router.put("/{song_id}/youtube", response_model=SongOut)
 async def set_youtube_link(
     body: YoutubeLinkUpdate,
-    song: Song = Depends(load_song),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song)],
+    db: DbSession,
 ) -> Song:
     """Set or clear the song's YouTube link (#25).
 
@@ -171,8 +169,8 @@ async def set_youtube_link(
 @router.put("/{song_id}/listening-links", response_model=SongOut)
 async def set_listening_links(
     body: ListeningLinksUpdate,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     """Replace the song's streaming links (Spotify, Apple Music and others).
 
@@ -206,8 +204,8 @@ def _attach(song: Song, track: CatalogSong, confidence: Confidence) -> None:
 
 @router.post("/{song_id}/spotify-link/find")
 async def find_spotify_link(
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> SpotifyLookupOut:
     """Look up the song's Spotify track in the local catalog.
 
@@ -235,8 +233,8 @@ async def find_spotify_link(
 @router.put("/{song_id}/spotify-link", response_model=SongOut)
 async def choose_spotify_link(
     body: SpotifyLinkChoice,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     """Attach the catalog track the user picked from a lookup's candidates."""
     track = await db.get(CatalogSong, body.wikidata_id)

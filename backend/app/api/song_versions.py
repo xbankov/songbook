@@ -2,22 +2,19 @@
 
 import uuid
 from collections.abc import Sequence
+from typing import Annotated
 
-from app.database import get_db
-from app.dependencies import load_song, load_song_for_update
+from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.song import Song, SongVersion
 from app.schemas.song import SongOut, SongVersionOut
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 
 @router.get("/{song_id}/versions", response_model=list[SongVersionOut])
-async def list_versions(
-    song_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> Sequence[SongVersion]:
+async def list_versions(song_id: uuid.UUID, db: DbSession) -> Sequence[SongVersion]:
     result = await db.execute(
         select(SongVersion)
         .join(SongVersion.song)
@@ -29,7 +26,7 @@ async def list_versions(
 
 @router.get("/{song_id}/versions/{version_number}", response_model=SongVersionOut)
 async def get_version(
-    song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
+    song_id: uuid.UUID, version_number: int, db: DbSession
 ) -> SongVersion:
     result = await db.execute(
         select(SongVersion)
@@ -52,8 +49,8 @@ async def get_version(
 async def restore_version(
     song_id: uuid.UUID,
     version_number: int,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     result = await db.execute(
         select(SongVersion).where(
@@ -92,8 +89,8 @@ async def restore_version(
 async def favorite_version(
     song_id: uuid.UUID,
     version_number: int,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     result = await db.execute(
         select(SongVersion).where(
@@ -117,8 +114,8 @@ async def favorite_version(
 @router.delete("/{song_id}/versions/{version_number}/favorite", response_model=SongOut)
 async def unfavorite_version(
     version_number: int,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     meta = dict(song.metadata_ or {})
     favorites = set(meta.get("favorite_versions", []))
@@ -138,8 +135,8 @@ async def unfavorite_version(
 async def fork_version(
     song_id: uuid.UUID,
     version_number: int,
-    song: Song = Depends(load_song),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song)],
+    db: DbSession,
 ) -> Song:
     result = await db.execute(
         select(SongVersion).where(

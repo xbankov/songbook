@@ -1,21 +1,20 @@
 from collections.abc import Sequence
-from typing import Any
+from typing import Annotated, Any
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.song import Song
 from app.schemas.song import SongOut
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/api/artists", tags=["artists"])
 
 
 @router.get("")
 async def list_artists(
-    search: str | None = Query(None),
-    limit: int = Query(50, ge=1, le=500),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    search: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[dict[str, Any]]:
     query = select(Song.artist, func.count(Song.id).label("song_count")).where(
         Song.deleted_at.is_(None)
@@ -32,9 +31,9 @@ async def list_artists(
 @router.get("/{artist_name}/songs", response_model=list[SongOut])
 async def get_artist_songs(
     artist_name: str,
-    sort: str = Query("title"),
-    order: str = Query("asc"),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    sort: Annotated[str, Query()] = "title",
+    order: Annotated[str, Query()] = "asc",
 ) -> Sequence[Song]:
     query = select(Song).where(
         Song.artist.ilike(artist_name), Song.deleted_at.is_(None)
