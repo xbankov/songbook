@@ -8,16 +8,14 @@ Spotify link the song already has is never replaced.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import any_, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.models.catalog import CatalogSong
 from app.models.settings import Settings
-from app.services.catalog import UNKNOWN_ARTIST, catalog_key
+from app.services.catalog_links import CatalogLookup, Confidence, find_catalog_links
 from app.services.listening_links import (
     MAX_LINKS,
     InvalidListeningLinkError,
@@ -29,82 +27,21 @@ if TYPE_CHECKING:
 
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from app.models.catalog import CatalogSong
     from app.models.song import Song
 
 logger = logging.getLogger(__name__)
-
-MAX_CANDIDATES = 3
-# Catalog rows read per query. A song can be listed more than once (a
-# re-release, a duplicate item), so more rows than candidates are read to
-# see every track a title and artist lead to.
-MAX_ROWS = 20
-
-# "high": the title and artist led to exactly one track, so it was attached
-# without asking. "chosen": the user picked it from the offered tracks.
-Confidence = Literal["high", "chosen"]
 
 
 class SpotifyLinkExistsError(Exception):
     """The song has a Spotify link already; a lookup must not replace it."""
 
 
-@dataclass(frozen=True)
-class SpotifyLookup:
-    """The track to attach when the lookup is sure, else tracks to choose from."""
-
-    match: CatalogSong | None = None
-    candidates: list[CatalogSong] = field(default_factory=list)
-
-
-def _artist_key(artist: str | None) -> str:
-    # The song form fills in "Unknown" for an empty artist; it names nobody.
-    key = catalog_key(artist or "")
-    return "" if key == catalog_key(UNKNOWN_ARTIST) else key
-
-
-def _distinct_tracks(songs: list[CatalogSong]) -> list[CatalogSong]:
-    tracks: dict[str, CatalogSong] = {}
-    for song in songs:
-        if song.spotify_track_id:
-            tracks.setdefault(song.spotify_track_id, song)
-    return list(tracks.values())
-
-
 async def find_spotify_tracks(
     db: AsyncSession, title: str, artist: str | None
-) -> SpotifyLookup:
-    """Look up the Spotify track of a song by its title and artist.
-
-    The match is certain only when the title and artist lead to a single
-    track. A song with the same title by someone else, or a song without an
-    artist, is only offered: attaching it could give the wrong recording.
-    """
-    title_key = catalog_key(title)
-    if not title_key:
-        return SpotifyLookup()
-    query = (
-        select(CatalogSong)
-        .where(
-            CatalogSong.title_key == title_key,
-            CatalogSong.spotify_track_id.is_not(None),
-        )
-        .order_by(CatalogSong.popularity.desc().nulls_last(), CatalogSong.wikidata_id)
-        .limit(MAX_ROWS)
-    )
-    by_artist: list[CatalogSong] = []
-    if artist_key := _artist_key(artist):
-        by_artist = _distinct_tracks(
-            list(
-                await db.scalars(
-                    query.where(any_(CatalogSong.artist_keys) == artist_key)
-                )
-            )
-        )
-        if len(by_artist) == 1:
-            return SpotifyLookup(match=by_artist[0])
-    by_title = list(await db.scalars(query))
-    candidates = _distinct_tracks([*by_artist, *by_title])[:MAX_CANDIDATES]
-    return SpotifyLookup(candidates=candidates)
+) -> CatalogLookup:
+    """Look up the Spotify track of a song by its title and artist."""
+    return await find_catalog_links(db, title, artist, "spotify_track_id")
 
 
 def has_spotify_link(metadata: dict[str, Any] | None) -> bool:

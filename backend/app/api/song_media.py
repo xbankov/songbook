@@ -15,6 +15,7 @@ from app.models.catalog import CatalogSong
 from app.models.song import Song
 from app.schemas.catalog import SpotifyLinkChoice, SpotifyLookupOut, SpotifyTrackOut
 from app.schemas.song import ListeningLinksUpdate, SongOut, YoutubeLinkUpdate
+from app.services.catalog_links import Confidence
 from app.services.listening_links import (
     InvalidListeningLinkError,
     keep_found_details,
@@ -32,7 +33,6 @@ from app.services.song_audio import (
     upload_path,
 )
 from app.services.spotify_links import (
-    Confidence,
     SpotifyLinkExistsError,
     attach_spotify_link,
     find_spotify_tracks,
