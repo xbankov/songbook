@@ -30,16 +30,18 @@ import re
 import unicodedata
 import uuid
 import zlib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
 import requests
 from app.config import settings
 from app.models.catalog import CatalogSong
+from app.models.song import Song
 from app.services.downloads import DownloadError, download_cached
+from app.services.listening_links import parse_listening_link
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import any_, delete, insert, select, text
+from sqlalchemy import any_, delete, func, insert, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -368,3 +370,103 @@ async def import_catalog(db: AsyncSession, path: Path) -> int:
         raise CatalogError(msg)
     logger.info("Imported %d catalog songs from %s", len(seen), path)
     return len(seen)
+
+
+async def catalog_genres(db: AsyncSession, limit: int) -> list[tuple[str, int]]:
+    """The genres with the most catalog songs, as (name, song count)."""
+    genre = func.unnest(CatalogSong.genres).table_valued("genre").alias("genre")
+    count = func.count().label("song_count")
+    query = (
+        select(genre.c.genre, count)
+        .select_from(CatalogSong)
+        .join(genre, true())
+        .group_by(genre.c.genre)
+        .order_by(count.desc(), genre.c.genre)
+        .limit(limit)
+    )
+    rows = await db.execute(query)
+    return [(name, song_count) for name, song_count in rows.all()]
+
+
+async def top_catalog_songs(
+    db: AsyncSession, genre: str | None, limit: int
+) -> list[CatalogSong]:
+    """The best known catalog songs, of one genre when it is given."""
+    query = select(CatalogSong)
+    if genre is not None:
+        query = query.where(CatalogSong.genres.contains([genre]))
+    query = query.order_by(
+        CatalogSong.popularity.desc().nulls_last(), CatalogSong.wikidata_id
+    ).limit(limit)
+    return list(await db.scalars(query))
+
+
+# The artist the song form fills in when it is left empty.
+UNKNOWN_ARTIST = "Unknown"
+
+
+def library_matches(
+    catalog_songs: Iterable[CatalogSong],
+    library: Iterable[tuple[uuid.UUID, str, str]],
+) -> dict[str, uuid.UUID]:
+    """The library song of each catalog song that is already in the library.
+
+    `library` holds (id, title, artist) of the library's songs. A song
+    matches when its title and artist reduce to the same keys as the catalog
+    song's; a catalog song without an artist matches a library song whose
+    artist is empty or "Unknown", as a song added from the catalog has.
+    """
+    by_title: dict[str, list[tuple[str, uuid.UUID]]] = {}
+    for song_id, title, artist in library:
+        by_title.setdefault(catalog_key(title), []).append(
+            (catalog_key(artist or ""), song_id)
+        )
+    unknown = {"", catalog_key(UNKNOWN_ARTIST)}
+    matches: dict[str, uuid.UUID] = {}
+    for song in catalog_songs:
+        artist_keys = set(lookup_keys(song.title, song.artist)["artist_keys"])
+        for artist_key, song_id in by_title.get(catalog_key(song.title), []):
+            if artist_key in artist_keys or (not artist_keys and artist_key in unknown):
+                matches[song.wikidata_id] = song_id
+                break
+    return matches
+
+
+async def find_library_matches(
+    db: AsyncSession, catalog_songs: list[CatalogSong]
+) -> dict[str, uuid.UUID]:
+    """`library_matches` against the songs in the library now."""
+    if not catalog_songs:
+        return {}
+    # The keys are computed in Python, so every title is read; a personal
+    # library is small enough for that to stay fast.
+    rows = await db.execute(
+        select(Song.id, Song.title, Song.artist).where(Song.deleted_at.is_(None))
+    )
+    return library_matches(catalog_songs, rows.tuples().all())
+
+
+def song_from_catalog(song: CatalogSong) -> Song:
+    """A library song with the catalog song's title, artist and links.
+
+    The body stays empty: chords are added later by the user, never fetched
+    on their behalf.
+    """
+    metadata: dict[str, Any] = {}
+    if song.spotify_track_id:
+        metadata["listening_links"] = [
+            parse_listening_link(f"spotify:track:{song.spotify_track_id}")
+        ]
+    if song.youtube_video_id:
+        # The form the song's YouTube link setting stores.
+        metadata["youtube_url"] = (
+            f"https://www.youtube.com/watch?v={song.youtube_video_id}"
+        )
+    return Song(
+        title=song.title,
+        artist=song.artist or UNKNOWN_ARTIST,
+        capo=0,
+        body="",
+        metadata_=metadata,
+        tags=[],
+    )
