@@ -286,7 +286,7 @@ def _entry(index: int, upload: Upload) -> BatchEntry:
         entry.error = _too_large()
         return entry
     try:
-        text = _decode(upload.data)
+        text = decode_text(upload.data)
     except ValueError as e:
         entry.error = str(e)
         return entry
@@ -308,7 +308,8 @@ def _entry(index: int, upload: Upload) -> BatchEntry:
     return entry
 
 
-def _decode(data: bytes) -> str:
+def decode_text(data: bytes) -> str:
+    """Text of an uploaded file: UTF-8, or Windows-1250 as older Czech files use."""
     if b"\x00" in data:
         msg = "This is not a text file."
         raise ValueError(msg)
