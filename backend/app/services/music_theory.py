@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel
@@ -29,7 +29,7 @@ tones: dict[str, int] = {
 chromatic_scale = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
-class ChordQuality(str, Enum):
+class ChordQuality(StrEnum):
     major = "major"
     minor = "minor"
     dom7 = "dom7"
