@@ -1,0 +1,193 @@
+import type { SongResponse } from '../api/songs'
+import type { SyncChange, SyncSongbook } from '../api/sync'
+import type { LocalStore } from './localStore'
+
+export const DATABASE_NAME = 'songbook-library'
+const DATABASE_VERSION = 1
+
+const SONGS = 'songs'
+const SONGBOOKS = 'songbooks'
+const META = 'meta'
+// Keys of records kept from before a sync from the start that the server
+// has not sent again yet. Kept in the database, so an interrupted sync
+// still removes them once a later one finishes.
+const UNCONFIRMED = 'unconfirmed'
+const CURSOR_KEY = 'cursor'
+const ALL_STORES = [SONGS, SONGBOOKS, META, UNCONFIRMED]
+
+type RecordType = SyncChange['type']
+
+function storeOf(type: RecordType): typeof SONGS | typeof SONGBOOKS {
+  return type === 'song' ? SONGS : SONGBOOKS
+}
+
+function unconfirmedKey(type: RecordType, id: string): string {
+  return `${type}:${id}`
+}
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('The local library update was cancelled.'))
+  })
+}
+
+/**
+ * Run the writes of one transaction and wait until it commits. A write that
+ * throws at once, such as a record without an id, aborts the transaction:
+ * otherwise the writes before it would still commit.
+ */
+async function writeTransaction<T>(
+  db: IDBDatabase,
+  stores: string[],
+  write: (transaction: IDBTransaction) => Promise<T>,
+): Promise<T> {
+  const transaction = db.transaction(stores, 'readwrite')
+  const done = transactionDone(transaction)
+  let result: T
+  try {
+    result = await write(transaction)
+  } catch (error) {
+    try {
+      transaction.abort()
+    } catch (abortError) {
+      // A failed request has already aborted the transaction.
+      if (!(abortError instanceof DOMException && abortError.name === 'InvalidStateError')) {
+        throw abortError
+      }
+    }
+    // The abort rejects `done` too; the write's own error says more.
+    await done.catch(() => undefined)
+    throw error
+  }
+  await done
+  return result
+}
+
+function upgrade(db: IDBDatabase): void {
+  if (!db.objectStoreNames.contains(SONGS)) db.createObjectStore(SONGS, { keyPath: 'id' })
+  if (!db.objectStoreNames.contains(SONGBOOKS)) db.createObjectStore(SONGBOOKS, { keyPath: 'id' })
+  if (!db.objectStoreNames.contains(META)) db.createObjectStore(META)
+  if (!db.objectStoreNames.contains(UNCONFIRMED)) db.createObjectStore(UNCONFIRMED)
+}
+
+function openDatabase(name: string, factory: IDBFactory): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = factory.open(name, DATABASE_VERSION)
+    request.onupgradeneeded = () => upgrade(request.result)
+    // Another tab still has an older version open. The open goes on once
+    // that tab closes it, so this only waits; the log says why.
+    request.onblocked = () =>
+      console.warn('The local library is waiting for another Songbook tab to close it.')
+    request.onsuccess = () => {
+      const db = request.result
+      // Let a newer version of the app in another tab upgrade the database.
+      db.onversionchange = () => db.close()
+      resolve(db)
+    }
+    request.onerror = () => reject(request.error)
+  })
+}
+
+class IndexedDbStore implements LocalStore {
+  constructor(private readonly db: IDBDatabase) {}
+
+  private async get<T>(store: string, key: string): Promise<T | null> {
+    const transaction = this.db.transaction(store, 'readonly')
+    const value = await requestResult(transaction.objectStore(store).get(key))
+    return (value as T | undefined) ?? null
+  }
+
+  private async getAll<T>(store: string): Promise<T[]> {
+    const transaction = this.db.transaction(store, 'readonly')
+    return (await requestResult(transaction.objectStore(store).getAll())) as T[]
+  }
+
+  getSong(id: string): Promise<SongResponse | null> {
+    return this.get(SONGS, id)
+  }
+
+  listSongs(): Promise<SongResponse[]> {
+    return this.getAll(SONGS)
+  }
+
+  getSongbook(id: string): Promise<SyncSongbook | null> {
+    return this.get(SONGBOOKS, id)
+  }
+
+  listSongbooks(): Promise<SyncSongbook[]> {
+    return this.getAll(SONGBOOKS)
+  }
+
+  getCursor(): Promise<string | null> {
+    return this.get(META, CURSOR_KEY)
+  }
+
+  applyChanges(changes: SyncChange[], cursor: string): Promise<void> {
+    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
+      const unconfirmed = transaction.objectStore(UNCONFIRMED)
+      for (const change of changes) {
+        const records = transaction.objectStore(storeOf(change.type))
+        if (change.op === 'upsert') {
+          records.put(change.data)
+        } else {
+          records.delete(change.id)
+        }
+        unconfirmed.delete(unconfirmedKey(change.type, change.id))
+      }
+      transaction.objectStore(META).put(cursor, CURSOR_KEY)
+    })
+  }
+
+  startResync(): Promise<void> {
+    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
+      const unconfirmed = transaction.objectStore(UNCONFIRMED)
+      const [songIds, songbookIds] = await Promise.all([
+        requestResult(transaction.objectStore(SONGS).getAllKeys()),
+        requestResult(transaction.objectStore(SONGBOOKS).getAllKeys()),
+      ])
+      songIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('song', String(id))))
+      songbookIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('songbook', String(id))))
+      transaction.objectStore(META).delete(CURSOR_KEY)
+    })
+  }
+
+  dropUnconfirmed(): Promise<number> {
+    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
+      const unconfirmed = transaction.objectStore(UNCONFIRMED)
+      const keys = await requestResult(unconfirmed.getAllKeys())
+      for (const key of keys) {
+        const text = String(key)
+        const split = text.indexOf(':')
+        const type = text.slice(0, split) as RecordType
+        transaction.objectStore(storeOf(type)).delete(text.slice(split + 1))
+      }
+      unconfirmed.clear()
+      return keys.length
+    })
+  }
+
+  close(): void {
+    this.db.close()
+  }
+}
+
+/**
+ * Open the library copy in IndexedDB. It works the same in the browser and
+ * in the Android app's web view, which keeps IndexedDB on the device.
+ */
+export async function openIndexedDbStore(
+  name: string = DATABASE_NAME,
+  factory: IDBFactory = indexedDB,
+): Promise<LocalStore> {
+  return new IndexedDbStore(await openDatabase(name, factory))
+}
