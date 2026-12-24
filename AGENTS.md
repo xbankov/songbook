@@ -38,6 +38,7 @@ runs and must exit 0:
 | Step                                 | Command                                                             |
 | ------------------------------------ | ------------------------------------------------------------------- |
 | Python format                        | `isort --check-only backend/app` and `black --check backend/app`    |
+| Python lint                          | `ruff check backend`                                                |
 | Backend tests                        | `pytest -q backend/app/tests`                                       |
 | Frontend and repo text format        | `npm run format:check --prefix frontend`                            |
 | Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                               |

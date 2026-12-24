@@ -15,6 +15,52 @@ ignore = [
   "TD",      # TODO policy lives in GitHub issues.
   "FAST002", # Until the Annotated dependency style is adopted.
   "B008",    # Until the Annotated dependency style is adopted.
+  # Temporary: these need refactoring that is easier to review on its own.
+  # Remove a line together with its last finding.
+  "C901",    # Long parsers and renderers need splitting.
+  "PLR0911", # Same.
+  "PLR0912", # Same.
+  "PLR0915", # Same.
+  "PLR0913", # Same functions; also routes with many query parameters.
+  "PLR0917", # Same.
+  # Temporary: small findings in many places, not fixed yet.
+  "A002",    # The export routes have a public query parameter named "format".
+  "ARG001",  # Dependencies that only check access look unused.
+  "B007",
+  "B905",
+  "C408",
+  "E501",
+  "FBT001",  # Boolean parameters become keyword-only.
+  "FBT002",  # Same.
+  "FBT003",  # Same.
+  "FLY002",
+  "FURB171",
+  "ISC004",
+  "N812",
+  "N818",    # Exception classes get an Error suffix.
+  "PERF401",
+  "PERF402",
+  "PLC0415", # Imports inside functions; some avoid import cycles.
+  "PLR2004", # HTTP status numbers and limits get names.
+  "PLW0603",
+  "PLW2901",
+  "PT006",
+  "PT011",
+  "PT018",
+  "RUF001",
+  "RUF005",
+  "RUF012",
+  "RUF043",
+  "RUF059",
+  "S105",    # Setting names and "bearer" are mistaken for passwords.
+  "S106",    # Same.
+  "S608",    # SQL built from fixed table names.
+  "S701",    # Tests render plain text, not HTML.
+  "SIM117",
+  "T201",    # Command-line tools print their result.
+  "TC002",   # Type-checking imports; FastAPI and Pydantic need some at runtime.
+  "TC003",   # Same.
+  "UP042",
 ]
 
 [tool.ruff.lint.per-file-ignores]

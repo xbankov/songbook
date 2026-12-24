@@ -72,6 +72,7 @@ for step in "${steps[@]}"; do
     backend)
       run isort --check-only backend/app
       run black --check backend/app
+      run ruff check backend
       run pytest -q backend/app/tests
       ;;
     frontend)
