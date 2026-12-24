@@ -100,9 +100,18 @@ class CatalogDataset(BaseModel):
         return value
 
 
-# The export this version of Songbook imports. None until the maintainers
-# publish the first one; a refresh is a new release pinned here.
-PINNED_DATASET: CatalogDataset | None = None
+# The export this version of Songbook imports. A refresh is a new release
+# pinned here. Releases are pre-releases, so they never show up as the
+# latest app release.
+PINNED_DATASET: CatalogDataset | None = CatalogDataset(
+    version="2026-12-24",
+    url=(
+        "https://github.com/xbankov/songbook/releases/download/"
+        "catalog-2026-12-24/catalog-2026-12-24.csv.gz"
+    ),
+    size_bytes=2_440_882,
+    sha256="f3e305c92d9cb6d6a5cca9defad6b42213f5824510b75736a086e47f6d989c7e",
+)
 
 
 def pinned_dataset() -> CatalogDataset:
