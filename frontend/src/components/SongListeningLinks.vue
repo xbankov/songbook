@@ -49,6 +49,9 @@ async function save(urls: string[]) {
     const updated = await setListeningLinks(props.song.id, urls)
     editingIndex.value = null
     openPlayers.value = new Set()
+    // A lookup result no longer applies once the links were edited by hand.
+    lookupNote.value = ''
+    candidates.value = []
     emit('updated', updated)
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not save the listening links'

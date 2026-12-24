@@ -1255,6 +1255,55 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.listening-link')).toHaveCount(0)
   })
 
+  test('clears the lookup result after a link is added by hand', async ({ page }) => {
+    await mockApi(page)
+    const lookups = [
+      { json: { song, found: null, candidates: [] } },
+      {
+        json: {
+          song,
+          found: null,
+          candidates: [
+            {
+              wikidata_id: 'Q2',
+              title: 'Test Song',
+              artist: 'Cover Band',
+              spotify_track_id: '7GhIk7Il098yCjg4BQjzvb',
+            },
+          ],
+        },
+      },
+    ]
+    await page.route(`**/api/songs/${song.id}/spotify-link/find`, (route) =>
+      route.fulfill(lookups.shift()!),
+    )
+    await page.route(`**/api/songs/${song.id}/listening-links`, (route) => {
+      const urls = (route.request().postDataJSON() as { links: string[] }).links
+      const links = urls.map((url) => ({ service: 'link', url }))
+      return route.fulfill({ json: { ...song, metadata: { listening_links: links } } })
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+    await expect(page.getByText('No Spotify link found in the catalog.')).toBeVisible()
+    await page.getByRole('button', { name: 'Add listening link' }).click()
+    await page.getByLabel('Listening link').fill('https://example.org/a')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.locator('.listening-link')).toHaveCount(1)
+    await expect(page.getByText('No Spotify link found in the catalog.')).toHaveCount(0)
+
+    // An offered track list is dropped too: its choices no longer apply.
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+    const offered = page.getByRole('group', { name: 'Spotify tracks to choose from' })
+    await expect(offered).toBeVisible()
+    await page.getByRole('button', { name: 'Add listening link' }).click()
+    await page.getByLabel('Listening link').fill('https://example.org/b')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.locator('.listening-link')).toHaveCount(2)
+    await expect(offered).toHaveCount(0)
+    expect(lookups).toEqual([])
+  })
+
   test('blocks listening link edits while a save is running', async ({ page }) => {
     await mockApi(page)
     const stored = [{ service: 'link', url: 'https://example.org/a' }]
