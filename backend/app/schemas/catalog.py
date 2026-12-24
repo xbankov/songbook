@@ -1,6 +1,8 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict
+from app.schemas.song import SongOut
+from app.services.catalog import WIKIDATA_ID
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CatalogSongOut(BaseModel):
@@ -31,3 +33,32 @@ class DiscoverSongOut(CatalogSongOut):
     """A catalog song, with the library song it matches when there is one."""
 
     library_song_id: uuid.UUID | None = None
+
+
+class SpotifyTrackOut(BaseModel):
+    """A catalog song offered or attached as a song's Spotify link."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    wikidata_id: str
+    title: str
+    artist: str | None
+    spotify_track_id: str
+
+
+class SpotifyLookupOut(BaseModel):
+    """The result of a Spotify link lookup for a library song.
+
+    `found` is set when a track was attached; otherwise `candidates` holds
+    up to three tracks to choose from, and may be empty.
+    """
+
+    song: SongOut
+    found: SpotifyTrackOut | None = None
+    candidates: list[SpotifyTrackOut] = Field(default_factory=list)
+
+
+class SpotifyLinkChoice(BaseModel):
+    """The catalog song the user picked as a song's Spotify link."""
+
+    wikidata_id: str = Field(pattern=f"^{WIKIDATA_ID.pattern}$")
