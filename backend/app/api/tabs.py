@@ -1,6 +1,5 @@
 """Per-song scores and tabs: Guitar Pro, MusicXML and MIDI files."""
 
-import os
 import uuid
 from collections.abc import Sequence
 
@@ -106,7 +105,7 @@ async def upload_tab(
 ) -> SongTab:
     await _require_song(db, song_id, lock=True)
 
-    original_name = os.path.basename((file.filename or "").strip()) or "tab.gp"
+    original_name = (file.filename or "").strip().rsplit("/", 1)[-1] or "tab.gp"
     if "\x00" in original_name:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

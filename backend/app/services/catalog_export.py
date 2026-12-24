@@ -18,7 +18,6 @@ import gzip
 import hashlib
 import io
 import logging
-import os
 import re
 import time
 from collections import Counter
@@ -321,7 +320,7 @@ def write_catalog(rows: Iterable[list[str]], path: Path) -> ExportResult:
             msg = f"The export holds {checked} songs after writing {count}."
             raise ExportError(msg)
         digest = _sha256(partial)
-        os.replace(partial, path)
+        partial.replace(path)
     except CatalogError as e:
         msg = f"The export failed the import's check: {e}"
         raise ExportError(msg) from e

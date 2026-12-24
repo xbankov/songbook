@@ -2,11 +2,11 @@
 
 import hashlib
 import io
-import os
 import uuid
 import zipfile
 import zlib
 from datetime import UTC, datetime
+from pathlib import PurePath
 from typing import IO
 
 from app.models.song import SongTab
@@ -58,7 +58,7 @@ class InvalidScoreFile(ValueError):
 
 def tab_format(filename: str) -> str | None:
     """Return the stored format for a supported file name, else None."""
-    extension = os.path.splitext(filename)[1].lower()
+    extension = PurePath(filename).suffix.lower()
     return TAB_FORMATS.get(extension)
 
 
@@ -101,7 +101,7 @@ def playable_score(tab: SongTab) -> bytes:
     """
     if tab.format != MIDI_FORMAT:
         return tab.content
-    title = os.path.splitext(tab.filename)[0] or tab.filename
+    title = PurePath(tab.filename).stem or tab.filename
     try:
         return midi_to_musicxml(tab.content, title)
     except InvalidMidiFile as error:

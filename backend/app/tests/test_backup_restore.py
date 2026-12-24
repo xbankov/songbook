@@ -1,8 +1,8 @@
 """Restoring a backup re-runs the migrations (#69)."""
 
 import asyncio
-import os
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -157,7 +157,7 @@ async def test_other_requests_complete_while_a_backup_runs(api, tmp_path, monkey
         # Waits until the test has finished another request. If the dump ran
         # on the event loop, that request could not run and this times out.
         released_in_time.append(released.wait(timeout=5))
-        (tmp_path / os.path.basename(command[-1])).write_text("dump")
+        (tmp_path / Path(command[-1]).name).write_text("dump")
         return SimpleNamespace(returncode=0, stderr="")
 
     monkeypatch.setattr(backup_api.subprocess, "run", slow_pg_dump)

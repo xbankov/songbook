@@ -1,7 +1,6 @@
 """Per-song audio recording upload, download and delete."""
 
 import io
-import os
 from uuid import uuid4
 
 import pytest
@@ -296,10 +295,8 @@ def test_stored_audio_name():
 
 
 def test_upload_path_stays_inside_the_upload_folder(tmp_path):
-    base = os.path.realpath(tmp_path)
-    assert upload_path(str(tmp_path), f"{SONG_ID}.webm") == os.path.join(
-        base, f"{SONG_ID}.webm"
-    )
+    expected = tmp_path.resolve() / f"{SONG_ID}.webm"
+    assert upload_path(str(tmp_path), f"{SONG_ID}.webm") == str(expected)
     for name in ("../x.webm", "/etc/passwd", "", "."):
         with pytest.raises(ValueError):
             upload_path(str(tmp_path), name)
@@ -311,7 +308,7 @@ def test_save_capped_writes_in_chunks_and_stops_past_the_limit(tmp_path):
     assert save_capped(io.BytesIO(b"x" * 3_000_000), str(target), 3_000_000) == (
         3_000_000
     )
-    assert os.path.getsize(target) == 3_000_000
+    assert target.stat().st_size == 3_000_000
 
     with pytest.raises(AudioTooLargeError):
         save_capped(io.BytesIO(b"x" * 3_000_001), str(target), 3_000_000)
