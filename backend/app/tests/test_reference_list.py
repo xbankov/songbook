@@ -318,3 +318,19 @@ def test_a_bad_duration_in_milliseconds_is_reported():
 
     assert row.duration_seconds is None
     assert row.error == "The duration must be seconds, m:ss or h:mm:ss."
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        ("duration (ms)", "9" * 5000),
+        ("duration", "9" * 5000),
+        ("duration", "9" * 5000 + ":04:18"),
+    ],
+)
+def test_a_very_long_duration_is_a_row_error(column: str, value: str):
+    rows = _rows(f"title,{column}\nWonderwall,{value}\nSupersonic,258\n", "list.csv")
+
+    assert rows[0].duration_seconds is None
+    assert rows[0].error == "The duration must be seconds, m:ss or h:mm:ss."
+    assert rows[1].error is None
