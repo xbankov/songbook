@@ -127,6 +127,9 @@ jobs:
       - name: Check formatting with Black
         run: black --check backend/app
 
+      - name: Lint with ruff
+        run: ruff check --output-format=github backend
+
       - name: Migrate a clean database (upgrade, downgrade, upgrade)
         working-directory: backend
         env:

@@ -1,6 +1,6 @@
-"""The formatters used by pre-commit must match the versions CI installs.
+"""The formatters and linters in pre-commit must match the versions CI installs.
 
-Different black, isort or Prettier versions can format the same code
+Different black, isort, ruff or Prettier versions can judge the same code
 differently, so a commit that passes the local hooks could still fail CI.
 """
 
@@ -19,6 +19,7 @@ FRONTEND_PACKAGE = REPO_ROOT / "frontend" / "package.json"
 SHARED_TOOLS = {
     "https://github.com/psf/black": "black",
     "https://github.com/pycqa/isort": "isort",
+    "https://github.com/astral-sh/ruff-pre-commit": "ruff",
 }
 
 PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==(\S+)$")
@@ -68,7 +69,7 @@ def test_every_dev_requirement_is_pinned():
     assert unpinned == []
 
 
-def test_pre_commit_uses_the_pinned_formatter_versions():
+def test_pre_commit_uses_the_pinned_tool_versions():
     pins = dev_pins()
     revs = pre_commit_revs()
     for repo, package in SHARED_TOOLS.items():

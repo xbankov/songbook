@@ -9,11 +9,12 @@ repos:
     hooks:
       - id: isort
 
-  - repo: https://github.com/PyCQA/autoflake
-    rev: v2.4.0
+  # Settings in backend/pyproject.toml, which cover these two folders.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
     hooks:
-      - id: autoflake
-        args: [--remove-all-unused-imports, --remove-unused-variables, --in-place]
+      - id: ruff-check
+        files: ^backend/(app|migrations)/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
