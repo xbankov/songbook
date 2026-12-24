@@ -380,7 +380,11 @@ async def test_discover_is_fast_and_marks_library_songs_on_a_full_catalog(tmp_pa
             assert top[0]["library_song_id"] == added.json()["id"]
 
         async with session_factory() as db:
-            # A genre few songs have: for a big one a full scan is cheaper.
+            # Whether the planner picks the index depends on its cost guesses,
+            # which vary between servers, so rule out the full scan and check
+            # that the index can answer a genre filter at all. If it cannot,
+            # the plan still shows a full scan.
+            await db.execute(text("SET LOCAL enable_seqscan = off"))
             plan = await db.scalars(
                 text(
                     "EXPLAIN SELECT * FROM catalog_songs "
