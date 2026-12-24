@@ -334,3 +334,29 @@ def test_a_very_long_duration_is_a_row_error(column: str, value: str):
     assert rows[0].duration_seconds is None
     assert rows[0].error == "The duration must be seconds, m:ss or h:mm:ss."
     assert rows[1].error is None
+
+
+def test_an_isrc_with_non_ascii_digits_is_refused():
+    [row] = _rows(
+        "title,isrc\nWonderwall,GBAHT\u0669\u0665\u0660\u0660\u0660\u0664\u0669\n",
+        "list.csv",
+    )
+
+    assert row.isrc is None
+    assert row.error is not None
+    assert row.error.startswith("Not a valid ISRC")
+
+
+@pytest.mark.parametrize(
+    "column,value",
+    [
+        ("duration", "\u0662\u0665\u0668"),
+        ("duration", "4:\u0661\u0668"),
+        ("duration (ms)", "\u0662\u0665\u0668\u0660\u0660\u0660"),
+    ],
+)
+def test_a_duration_with_non_ascii_digits_is_a_row_error(column: str, value: str):
+    [row] = _rows(f"title,{column}\nWonderwall,{value}\n", "list.csv")
+
+    assert row.duration_seconds is None
+    assert row.error == "The duration must be seconds, m:ss or h:mm:ss."

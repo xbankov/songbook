@@ -45,8 +45,10 @@ _COLUMNS = {
 }
 # "Artist - Title", also with the en or em dash that copied text often has.
 _ARTIST_TITLE = re.compile(r"\s+[-\u2013\u2014]\s+")
-_DURATION = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
-_ISRC = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$")
+# re.ASCII keeps \d to 0-9: other Unicode digits would pass the check but
+# never match a real ISRC or make a sensible duration.
+_DURATION = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$", re.ASCII)
+_ISRC = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$", re.ASCII)
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -314,7 +316,7 @@ def _set_duration(row: ReferenceRow, value: str, milliseconds: str) -> None:
         seconds = None
     elif value:
         seconds = _seconds(value)
-    elif milliseconds.isdecimal():
+    elif _is_ascii_number(milliseconds):
         seconds = round(int(milliseconds) / 1000)
     elif milliseconds:
         seconds = None
@@ -328,7 +330,7 @@ def _set_duration(row: ReferenceRow, value: str, milliseconds: str) -> None:
 
 def _seconds(value: str) -> int | None:
     """Seconds in "258", "4:18" or "1:04:18"; None when it is none of those."""
-    if value.isdecimal():
+    if _is_ascii_number(value):
         return int(value)
     match = _DURATION.match(value)
     if not match:
@@ -337,6 +339,11 @@ def _seconds(value: str) -> int | None:
     if seconds >= 60 or (hours and minutes >= 60):
         return None
     return hours * 3600 + minutes * 60 + seconds
+
+
+def _is_ascii_number(value: str) -> bool:
+    # str.isdecimal() also accepts digits of other scripts, which int() reads.
+    return value.isascii() and value.isdecimal()
 
 
 def _fail(row: ReferenceRow, message: str) -> None:
