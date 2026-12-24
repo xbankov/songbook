@@ -155,7 +155,7 @@ def _chord_line(chords: dict[int, list[str]]) -> str:
     return "".join(line).rstrip()
 
 
-class PdfRenderingUnavailable(RuntimeError):
+class PdfRenderingUnavailableError(RuntimeError):
     """WeasyPrint cannot render PDFs on this server."""
 
 
@@ -320,7 +320,7 @@ def generate_songbook_pdf(
     html_class = _load_weasyprint_html()
     if html_class is None:
         msg = "PDF rendering is unavailable on this server."
-        raise PdfRenderingUnavailable(msg)
+        raise PdfRenderingUnavailableError(msg)
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     template = env.get_template("songbook_pdf.html")
     songs_data = []

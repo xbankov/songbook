@@ -11,7 +11,7 @@ from app.main import app
 from app.models.songbook import Songbook
 from app.services import cover_image
 from app.services.auth import create_access_token
-from app.services.cover_image import InvalidCoverImage, cover_image_media_type
+from app.services.cover_image import InvalidCoverImageError, cover_image_media_type
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import inspect
@@ -216,7 +216,7 @@ def test_cover_image_requires_login(method):
 def test_image_with_too_many_pixels_is_refused(monkeypatch):
     monkeypatch.setattr(cover_image, "MAX_COVER_IMAGE_PIXELS", 100)
 
-    with pytest.raises(InvalidCoverImage, match="too many pixels"):
+    with pytest.raises(InvalidCoverImageError, match="too many pixels"):
         cover_image_media_type(_image())
 
 
@@ -224,7 +224,7 @@ def test_decompression_bomb_is_refused(monkeypatch):
     # Pillow has its own limit and raises while it reads the header.
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
 
-    with pytest.raises(InvalidCoverImage, match="too many pixels"):
+    with pytest.raises(InvalidCoverImageError, match="too many pixels"):
         cover_image_media_type(_image())
 
 

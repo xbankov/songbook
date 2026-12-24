@@ -17,7 +17,7 @@ from app.schemas.sync import (
     SyncSongData,
 )
 from app.services.auth import create_access_token
-from app.services.sync_pull import CursorReset
+from app.services.sync_pull import CursorResetError
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -149,7 +149,7 @@ def test_a_malformed_mutation_answers_422(client, no_push, change):
 def test_a_cursor_reset_on_push_answers_410(client, monkeypatch):
     async def reset(db, push):
         msg = "The library was restored since the cursor was written."
-        raise CursorReset(msg)
+        raise CursorResetError(msg)
 
     monkeypatch.setattr("app.api.sync.push_changes", reset)
 

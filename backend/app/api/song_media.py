@@ -10,7 +10,10 @@ from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
 from app.models.song import Song
 from app.schemas.song import ListeningLinksUpdate, SongOut, YoutubeLinkUpdate
-from app.services.listening_links import InvalidListeningLink, parse_listening_links
+from app.services.listening_links import (
+    InvalidListeningLinkError,
+    parse_listening_links,
+)
 from app.services.song_audio import (
     ALLOWED_AUDIO_LABEL,
     AUDIO_MEDIA_TYPES,
@@ -167,7 +170,7 @@ async def set_listening_links(
     """
     try:
         links = parse_listening_links(body.links)
-    except InvalidListeningLink as exc:
+    except InvalidListeningLinkError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from exc

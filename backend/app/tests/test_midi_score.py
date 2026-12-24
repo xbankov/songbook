@@ -5,7 +5,7 @@ import contextlib
 import mido
 import pytest
 from app.services import midi_score
-from app.services.midi_score import InvalidMidiFile, midi_to_musicxml
+from app.services.midi_score import InvalidMidiFileError, midi_to_musicxml
 from app.tests.midi_files import TICKS_PER_BEAT, midi_bytes, note, two_track_midi
 from lxml import etree
 
@@ -269,7 +269,7 @@ def test_part_names_are_escaped_and_shortened():
     [b"", b"not a midi file", b"MThd\x00\x00\x00\x06", b"RIFF\x00\x00\x00\x00WAVE"],
 )
 def test_content_that_is_not_midi_is_rejected(content):
-    with pytest.raises(InvalidMidiFile, match="not a readable MIDI file"):
+    with pytest.raises(InvalidMidiFileError, match="not a readable MIDI file"):
         midi_to_musicxml(content, "Study")
 
 
@@ -277,7 +277,7 @@ def test_a_truncated_file_never_raises_anything_else():
     content = two_track_midi()
 
     for length in range(len(content)):
-        with contextlib.suppress(InvalidMidiFile):
+        with contextlib.suppress(InvalidMidiFileError):
             midi_to_musicxml(content[:length], "Study")
 
 
@@ -285,7 +285,7 @@ def test_a_file_without_notes_is_rejected():
     midi, track = _single_track()
     track.append(mido.MetaMessage("track_name", name="Empty"))
 
-    with pytest.raises(InvalidMidiFile, match="no notes"):
+    with pytest.raises(InvalidMidiFileError, match="no notes"):
         midi_to_musicxml(midi_bytes(midi), "Study")
 
 
@@ -294,7 +294,7 @@ def test_frame_based_timing_is_rejected():
     # Header bytes 12-13 hold the division; the top bit marks SMPTE timing.
     content[12:14] = b"\xe7\x28"
 
-    with pytest.raises(InvalidMidiFile, match="frame-based timing"):
+    with pytest.raises(InvalidMidiFileError, match="frame-based timing"):
         midi_to_musicxml(bytes(content), "Study")
 
 
@@ -302,7 +302,7 @@ def test_a_type_2_file_is_rejected():
     midi, track = _single_track(file_type=2)
     note(track, 60, 1)
 
-    with pytest.raises(InvalidMidiFile, match="type 2"):
+    with pytest.raises(InvalidMidiFileError, match="type 2"):
         midi_to_musicxml(midi_bytes(midi), "Study")
 
 
@@ -310,14 +310,14 @@ def test_a_file_over_the_size_limit_is_rejected(monkeypatch):
     content = two_track_midi()
     monkeypatch.setattr(midi_score, "MAX_MIDI_BYTES", len(content) - 1)
 
-    with pytest.raises(InvalidMidiFile, match="too large"):
+    with pytest.raises(InvalidMidiFileError, match="too large"):
         midi_to_musicxml(content, "Study")
 
 
 def test_a_file_with_too_many_notes_is_rejected(monkeypatch):
     monkeypatch.setattr(midi_score, "MAX_MIDI_NOTES", 5)
 
-    with pytest.raises(InvalidMidiFile, match="too many notes"):
+    with pytest.raises(InvalidMidiFileError, match="too many notes"):
         midi_to_musicxml(two_track_midi(), "Study")
 
 
@@ -325,7 +325,7 @@ def test_a_note_far_in_the_future_is_rejected_as_too_long():
     midi, track = _single_track()
     note(track, 60, 1, after=4 * (midi_score.MAX_MIDI_MEASURES + 1))
 
-    with pytest.raises(InvalidMidiFile, match="too long"):
+    with pytest.raises(InvalidMidiFileError, match="too long"):
         midi_to_musicxml(midi_bytes(midi), "Study")
 
 
@@ -341,7 +341,7 @@ def test_many_overlapping_notes_are_rejected_before_writing_the_score():
             mido.Message("note_off", note=index % 128, time=TICKS_PER_BEAT // 4)
         )
 
-    with pytest.raises(InvalidMidiFile, match="too many overlapping notes"):
+    with pytest.raises(InvalidMidiFileError, match="too many overlapping notes"):
         midi_to_musicxml(midi_bytes(midi), "Study")
 
 
@@ -365,5 +365,5 @@ def test_voices_up_to_the_limit_are_written():
 def test_too_many_parts_for_the_length_are_rejected(monkeypatch):
     monkeypatch.setattr(midi_score, "MAX_SCORE_MEASURES", 3)
 
-    with pytest.raises(InvalidMidiFile, match="too many parts or voices"):
+    with pytest.raises(InvalidMidiFileError, match="too many parts or voices"):
         midi_to_musicxml(two_track_midi(), "Study")

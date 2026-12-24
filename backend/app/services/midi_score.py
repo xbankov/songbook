@@ -72,7 +72,7 @@ NOT_MIDI_MESSAGE = (
 )
 
 
-class InvalidMidiFile(ValueError):
+class InvalidMidiFileError(ValueError):
     """The upload cannot be read or converted as a MIDI file."""
 
 
@@ -155,7 +155,7 @@ class _WrittenNote:
 
 
 def check_midi(content: bytes) -> None:
-    """Raise InvalidMidiFile when the content cannot be converted."""
+    """Raise InvalidMidiFileError when the content cannot be converted."""
     midi_to_musicxml(content, "MIDI")
 
 
@@ -173,26 +173,26 @@ def midi_to_musicxml(content: bytes, title: str) -> bytes:
             f"convert (the limit is {MAX_SCORE_MEASURES:,} measures over all "
             "parts and voices)."
         )
-        raise InvalidMidiFile(msg)
+        raise InvalidMidiFileError(msg)
     return _write_score(title, song.parts, voices, measures)
 
 
 def _read_midi(content: bytes) -> mido.MidiFile:
     if len(content) > MAX_MIDI_BYTES:
         msg = f"This MIDI file is too large to convert. The limit is {MAX_MIDI_LABEL}."
-        raise InvalidMidiFile(msg)
+        raise InvalidMidiFileError(msg)
     try:
         midi = mido.MidiFile(file=io.BytesIO(content))
     # mido reports damaged or truncated files with these errors; any of them
     # means the bytes are not a MIDI file the player can use.
     except (OSError, EOFError, ValueError, IndexError, KeySignatureError) as error:
-        raise InvalidMidiFile(NOT_MIDI_MESSAGE) from error
+        raise InvalidMidiFileError(NOT_MIDI_MESSAGE) from error
     if midi.type == 2:
         msg = (
             "This is a type 2 MIDI file, which holds separate patterns instead "
             "of one song. Export it as a type 0 or type 1 MIDI file."
         )
-        raise InvalidMidiFile(msg)
+        raise InvalidMidiFileError(msg)
     # A header value of 0x8000 or more means SMPTE frame timing, which has
     # no beats to build measures from.
     if not 0 < midi.ticks_per_beat < 0x8000:
@@ -200,7 +200,7 @@ def _read_midi(content: bytes) -> mido.MidiFile:
             "This MIDI file uses frame-based timing, which cannot be shown as "
             "notation. Export it with beat-based timing."
         )
-        raise InvalidMidiFile(msg)
+        raise InvalidMidiFileError(msg)
     return midi
 
 
@@ -222,7 +222,7 @@ def _collect(midi: mido.MidiFile) -> _Song:
                     "This MIDI file has too many notes to convert "
                     f"(the limit is {MAX_MIDI_NOTES:,})."
                 )
-                raise InvalidMidiFile(msg)
+                raise InvalidMidiFileError(msg)
             name = _part_name(
                 notes.track_name, channel, len(parts), len(notes.by_channel)
             )
@@ -236,7 +236,7 @@ def _collect(midi: mido.MidiFile) -> _Song:
             )
     if not parts:
         msg = "This MIDI file has no notes to play."
-        raise InvalidMidiFile(msg)
+        raise InvalidMidiFileError(msg)
     time_signatures, tempos = _timing(midi)
     return _Song(parts, time_signatures, tempos)
 
@@ -331,7 +331,7 @@ def _measures(song: _Song, end: int) -> list[_Measure]:
                 "This MIDI file is too long to convert "
                 f"(the limit is {MAX_MIDI_MEASURES:,} measures)."
             )
-            raise InvalidMidiFile(msg)
+            raise InvalidMidiFileError(msg)
         # A time signature change takes effect at the next bar line.
         while sig_index < len(signatures) and signatures[sig_index][0] <= position:
             _tick, new_beats, new_type = signatures[sig_index]
@@ -385,7 +385,7 @@ def _voices(notes: list[_Note]) -> list[list[_Chord]]:
                     "This MIDI file has too many overlapping notes to convert "
                     f"(the limit is {MAX_VOICES_PER_PART} voices per part)."
                 )
-                raise InvalidMidiFile(msg)
+                raise InvalidMidiFileError(msg)
             voices.append([chord])
     return voices
 

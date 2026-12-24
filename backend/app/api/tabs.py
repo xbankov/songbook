@@ -13,7 +13,7 @@ from app.services.song_tabs import (
     MAX_TABS_PER_SONG,
     MIDI_FORMAT,
     UNSUPPORTED_TAB_MESSAGE,
-    InvalidScoreFile,
+    InvalidScoreFileError,
     build_tab,
     check_tab_content,
     playable_score,
@@ -135,7 +135,7 @@ async def upload_tab(
     try:
         # Parsing is CPU work; keep it off the event loop.
         await run_in_threadpool(check_tab_content, file_format, content)
-    except InvalidScoreFile as error:
+    except InvalidScoreFileError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
         ) from error
@@ -250,7 +250,7 @@ async def play_tab(
     try:
         # Converting MIDI is CPU work; keep it off the event loop.
         content = await run_in_threadpool(playable_score, tab)
-    except InvalidScoreFile as error:
+    except InvalidScoreFileError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"This file cannot be played: {error}",

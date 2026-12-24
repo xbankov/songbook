@@ -10,7 +10,7 @@ from app.schemas.sync import (
     SyncPushIn,
     SyncPushOut,
 )
-from app.services.sync_pull import CursorReset, pull_changes
+from app.services.sync_pull import CursorResetError, pull_changes
 from app.services.sync_push import push_changes
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse
@@ -47,7 +47,7 @@ async def get_changes(
 ) -> SyncPullOut | JSONResponse:
     try:
         return await pull_changes(db, since, limit)
-    except CursorReset as error:
+    except CursorResetError as error:
         logger.info("Sync cursor reset: %s", error)
         return cursor_reset_response()
 
@@ -72,6 +72,6 @@ async def push(
         )
     try:
         return await push_changes(db, body)
-    except CursorReset as error:
+    except CursorResetError as error:
         logger.info("Sync cursor reset on push: %s", error)
         return cursor_reset_response()

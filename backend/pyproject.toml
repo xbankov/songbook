@@ -30,7 +30,6 @@ ignore = [
   "FURB171",
   "ISC004",
   "N812",
-  "N818",    # Exception classes get an Error suffix.
   "PERF401",
   "PERF402",
   "PLC0415", # Imports inside functions; some avoid import cycles.
@@ -69,7 +68,7 @@ ignore = [
   "SLF001",
 ]
 "migrations/**" = ["ANN", "ERA", "INP001"]
-# The first argument of Rejected is a short code for the client, not a message.
+# The first argument of RejectedError is a short code for the client, not a message.
 "app/services/sync_push.py" = ["EM101"]
 
 [tool.ruff.lint.flake8-bugbear]
