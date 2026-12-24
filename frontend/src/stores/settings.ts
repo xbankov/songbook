@@ -1,12 +1,21 @@
 import { defineStore } from 'pinia'
 import * as settingsApi from '../api/settings'
 import { librarySync } from '../localStore/librarySync'
+import { useAuthStore } from './auth'
 
 interface SettingsState {
   settings: settingsApi.GlobalSettings | null
   loading: boolean
   _fetchPromise: Promise<void> | null
   _fetchId: number
+}
+
+/**
+ * Keep the settings for offline use. An answer that arrives after sign-out
+ * is dropped: storing it would put server data back on the device.
+ */
+function keepOffline(settings: settingsApi.GlobalSettings): void {
+  if (useAuthStore().isAuthenticated) void librarySync.saveSettings(settings)
 }
 
 export const useSettingsStore = defineStore('settings', {
@@ -34,7 +43,7 @@ export const useSettingsStore = defineStore('settings', {
           // Ignore a response that started before a settings update.
           if (requestId === this._fetchId) {
             this.settings = settings
-            void librarySync.saveSettings(settings)
+            keepOffline(settings)
           }
         } finally {
           this.loading = false
@@ -50,7 +59,7 @@ export const useSettingsStore = defineStore('settings', {
       this._fetchId += 1
       try {
         this.settings = await settingsApi.updateSettings(data)
-        void librarySync.saveSettings(this.settings)
+        keepOffline(this.settings)
         return this.settings
       } catch (error) {
         // A failed write must not leave the store empty or stale. Restore the
