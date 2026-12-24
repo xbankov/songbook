@@ -32,7 +32,10 @@ test.describe('Spotify link setting', () => {
     await expect(lookup).toBeChecked()
 
     await lookup.uncheck()
-    await expect(page.locator('.spotify-lookup .saved-msg')).toBeVisible()
+    const savedMessage = page.locator('.spotify-lookup .saved-msg')
+    await expect(savedMessage).toBeVisible()
+    // The message goes away by itself, like the display section's one.
+    await expect(savedMessage).toBeHidden({ timeout: 5000 })
     await expect(lookup).not.toBeChecked()
     await lookup.check()
     await expect(lookup).toBeChecked()
