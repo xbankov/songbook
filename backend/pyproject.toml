@@ -1,0 +1,40 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+src = ["."]
+include = ["app/**/*.py", "migrations/**/*.py"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "D",       # Docstrings: the code explains "why" in comments, not on every function.
+  "COM812",  # Conflicts with the formatter.
+  "ISC001",  # Conflicts with the formatter.
+  "CPY",     # No license headers in source files.
+  "FIX",     # TODO policy lives in GitHub issues.
+  "TD",      # TODO policy lives in GitHub issues.
+  "FAST002", # Until the Annotated dependency style is adopted.
+  "B008",    # Until the Annotated dependency style is adopted.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"app/tests/**" = ["S101", "ANN", "PLR2004", "ARG", "S105", "S106", "SLF001"]
+"migrations/**" = ["ANN", "ERA", "INP001"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+  "fastapi.Depends",
+  "fastapi.Query",
+  "fastapi.Path",
+  "fastapi.Body",
+  "fastapi.File",
+  "fastapi.Form",
+  "fastapi.Header",
+  "fastapi.Security",
+]
+
+[tool.ruff.lint.isort]
+# Match the isort config in the root pyproject.toml, which runs from the repo
+# root and so sorts "app" with the third-party packages. Black and isort stay
+# the formatters; this keeps I001 from fighting them.
+known-third-party = ["app"]
