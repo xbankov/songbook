@@ -15,15 +15,8 @@ ignore = [
   "TD",      # TODO policy lives in GitHub issues.
   "FAST002", # Until the Annotated dependency style is adopted.
   "B008",    # Until the Annotated dependency style is adopted.
-  # Temporary: these need refactoring that is easier to review on its own.
-  # Remove a line together with its last finding.
-  "C901",    # Long parsers and renderers need splitting.
-  "PLR0911", # Same.
-  "PLR0912", # Same.
-  "PLR0915", # Same.
-  "PLR0913", # Same functions; also routes with many query parameters.
-  "PLR0917", # Same.
-  # Temporary: small findings in many places, not fixed yet.
+  # Temporary: small findings in many places, not fixed yet. Remove a line
+  # together with its last finding.
   "A002",    # The export routes have a public query parameter named "format".
   "ARG001",  # Dependencies that only check access look unused.
   "B007",
@@ -64,7 +57,18 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"app/tests/**" = ["S101", "ANN", "PLR2004", "ARG", "S105", "S106", "SLF001"]
+# Pytest passes fixtures as parameters, so tests may have many of them.
+"app/tests/**" = [
+  "S101",
+  "ANN",
+  "PLR2004",
+  "PLR0913",
+  "PLR0917",
+  "ARG",
+  "S105",
+  "S106",
+  "SLF001",
+]
 "migrations/**" = ["ANN", "ERA", "INP001"]
 # The first argument of Rejected is a short code for the client, not a message.
 "app/services/sync_push.py" = ["EM101"]
