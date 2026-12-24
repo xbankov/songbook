@@ -38,7 +38,7 @@ import requests
 from app.config import settings
 from app.models.catalog import CatalogSong
 from app.models.song import Song
-from app.services.downloads import DownloadError, download_cached
+from app.services.downloads import DownloadError, RemoteFile, download_cached
 from app.services.listening_links import parse_listening_link
 from app.services.youtube import youtube_watch_url
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -136,11 +136,13 @@ def download_dataset(
     target = (cache_dir or CACHE_DIR) / f"catalog-{dataset.version}.csv.gz"
     try:
         return download_cached(
-            dataset.url,
+            RemoteFile(
+                url=dataset.url,
+                label=f"song catalog {dataset.version}",
+                max_bytes=dataset.size_bytes,
+                sha256=dataset.sha256,
+            ),
             target,
-            label=f"song catalog {dataset.version}",
-            max_bytes=dataset.size_bytes,
-            sha256=dataset.sha256,
             session=session,
         )
     except DownloadError as e:
