@@ -173,7 +173,13 @@ async def find_links_for_new_songs(db: AsyncSession, songs: Sequence[Song]) -> N
     import. Songs that have a Spotify link already are left alone.
     """
     pending = [song for song in songs if not has_spotify_link(song.metadata_)]
-    if not pending or not await find_links_enabled(db):
+    if not pending:
+        return
+    # Opening a savepoint flushes the caller's pending writes first. Flushing
+    # here, outside the catches below, lets a failed insert of the song itself
+    # fail the request with its own error instead of passing as a lookup error.
+    await db.flush()
+    if not await find_links_enabled(db):
         return
     try:
         async with db.begin_nested():
