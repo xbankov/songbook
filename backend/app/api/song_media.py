@@ -1,8 +1,8 @@
 """A song's audio recording, YouTube link and listening links."""
 
 import logging
-import os
 import uuid
+from pathlib import Path
 from typing import Any
 
 from app.config import settings as app_settings
@@ -48,26 +48,29 @@ async def upload_audio(
             detail=f"Choose an audio file ({ALLOWED_AUDIO_LABEL}).",
         )
 
-    os.makedirs(app_settings.upload_dir, exist_ok=True)
+    await run_in_threadpool(
+        Path(app_settings.upload_dir).mkdir, parents=True, exist_ok=True
+    )
     filename = f"{song_id}{ext}"
     filepath = upload_path(app_settings.upload_dir, filename)
     # Write to a temporary name first so a failed upload keeps the old file.
-    partial = upload_path(app_settings.upload_dir, f"{song_id}.{uuid.uuid4().hex}.part")
+    partial = Path(
+        upload_path(app_settings.upload_dir, f"{song_id}.{uuid.uuid4().hex}.part")
+    )
     try:
         size = await run_in_threadpool(save_capped, file.file, partial, MAX_AUDIO_BYTES)
         if size == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="The file is empty."
             )
-        os.replace(partial, filepath)
+        await run_in_threadpool(partial.replace, filepath)
     except AudioTooLargeError:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"That file is too large. The limit is {MAX_AUDIO_LABEL}.",
         )
     finally:
-        if os.path.exists(partial):
-            os.remove(partial)
+        await run_in_threadpool(partial.unlink, missing_ok=True)
 
     meta = dict(song.metadata_) if song.metadata_ else {}
     previous = stored_audio_name(song_id, meta.get("audio_file"))
@@ -77,9 +80,8 @@ async def upload_audio(
     # leave the metadata pointing at a file that is already gone.
     await db.commit()
     if previous and previous != filename:
-        previous_path = upload_path(app_settings.upload_dir, previous)
-        if os.path.exists(previous_path):
-            os.remove(previous_path)
+        previous_path = Path(upload_path(app_settings.upload_dir, previous))
+        await run_in_threadpool(previous_path.unlink, missing_ok=True)
     return {"audio_file": filename, "size": size}
 
 
@@ -96,12 +98,12 @@ async def get_audio(
         logger.warning("Song %s has an invalid audio file name", song_id)
         raise HTTPException(status_code=404, detail="Audio file not found")
     filepath = upload_path(app_settings.upload_dir, audio_file)
-    if not os.path.exists(filepath):
+    if not await run_in_threadpool(Path(filepath).exists):
         raise HTTPException(status_code=404, detail="Audio file not found")
     # Files saved before the format check may have any extension. They are
     # still served, but as plain bytes so a browser never renders them.
     media_type = AUDIO_MEDIA_TYPES.get(
-        os.path.splitext(audio_file)[1].lower(), "application/octet-stream"
+        Path(audio_file).suffix.lower(), "application/octet-stream"
     )
     return FileResponse(
         filepath,
@@ -120,9 +122,8 @@ async def delete_audio(
     audio_file = stored_audio_name(song_id, meta.pop("audio_file", None))
     song.metadata_ = meta
     if audio_file:
-        filepath = upload_path(app_settings.upload_dir, audio_file)
-        if os.path.exists(filepath):
-            os.remove(filepath)
+        filepath = Path(upload_path(app_settings.upload_dir, audio_file))
+        await run_in_threadpool(filepath.unlink, missing_ok=True)
     await db.flush()
     return {"status": "ok"}
 
