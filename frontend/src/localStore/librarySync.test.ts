@@ -297,6 +297,25 @@ describe('librarySync.read', () => {
     ).rejects.toBe(failure)
   })
 
+  it('keeps the network error when the device copy cannot be read', async () => {
+    const library = sync(vi.fn<PullPage>(), {
+      openStore: () => Promise.reject(new Error('IndexedDB is not available')),
+    })
+    const failure = new TypeError('Failed to fetch')
+
+    await expect(
+      library.read(
+        () => Promise.reject(failure),
+        (local) => local.getSong('a'),
+        MISSING,
+      ),
+    ).rejects.toBe(failure)
+    expect(console.error).toHaveBeenCalledWith(
+      'The copy on this device could not be read',
+      new Error('IndexedDB is not available'),
+    )
+  })
+
   it('passes on an answer from the server, such as a 404', async () => {
     const library = await downloaded()
     const notFound = new Error('Song not found')
