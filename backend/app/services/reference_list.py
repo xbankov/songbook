@@ -23,6 +23,9 @@ MAX_ROWS = 1000
 MAX_FIELD_CHARS = 512
 MAX_URL_CHARS = 2048
 MAX_KEY_CHARS = 16
+# Python refuses to parse integers of thousands of digits, and no real song
+# length needs more than a few, so longer duration cells are rejected first.
+MAX_DURATION_CHARS = 16
 
 LINES = "lines"
 TABLE = "table"
@@ -307,7 +310,9 @@ def _set_key(row: ReferenceRow, value: str) -> None:
 
 
 def _set_duration(row: ReferenceRow, value: str, milliseconds: str) -> None:
-    if value:
+    if len(value) > MAX_DURATION_CHARS or len(milliseconds) > MAX_DURATION_CHARS:
+        seconds = None
+    elif value:
         seconds = _seconds(value)
     elif milliseconds.isdecimal():
         seconds = round(int(milliseconds) / 1000)
