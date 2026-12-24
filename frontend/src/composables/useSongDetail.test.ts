@@ -9,11 +9,14 @@ vi.mock('../api/songs', () => ({
   analyzeSong: vi.fn(),
   listSongSources: vi.fn(),
 }))
+// Set by a test to make the song come from the device's copy.
+const device = vi.hoisted(() => ({ read: false }))
+
 vi.mock('../localStore/librarySync', () => ({
   librarySync: {
     read: async (fromServer: () => Promise<unknown>) => ({
       value: await fromServer(),
-      fromDevice: false,
+      fromDevice: device.read,
     }),
   },
 }))
@@ -69,6 +72,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  device.read = false
   vi.resetAllMocks()
   vi.restoreAllMocks()
 })
@@ -112,6 +116,18 @@ describe('useSongDetail', () => {
     expect(detail.analysis.value).toBeNull()
     expect(detail.sources.value).toEqual([])
     expect(console.warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips the analysis and sources for a song read from the device', async () => {
+    device.read = true
+    const { detail, onLoaded } = setup('a')
+    await settle()
+
+    expect(onLoaded).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
+    expect(songsApi.analyzeSong).not.toHaveBeenCalled()
+    expect(songsApi.listSongSources).not.toHaveBeenCalled()
+    expect(detail.analysis.value).toBeNull()
+    expect(detail.sources.value).toEqual([])
   })
 
   it('ignores a slow response for a song the user already left', async () => {
