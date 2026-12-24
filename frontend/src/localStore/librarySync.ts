@@ -173,7 +173,12 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
         } catch (error) {
           if (!isNetworkFailure(error)) throw error
           console.warn('The server could not be reached; reading the copy on this device', error)
-          const value = await readDevice(fromDevice)
+          const value = await readDevice(fromDevice).catch((deviceError: unknown) => {
+            // The server being out of reach is the cause the user can act on;
+            // a broken device copy on top of it would only confuse them.
+            console.error('The copy on this device could not be read', deviceError)
+            throw error
+          })
           if (value === null) throw error
           return { value, fromDevice: true }
         }
