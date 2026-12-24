@@ -22,6 +22,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+TWO_COLUMNS = 2
+
 router = APIRouter(prefix="/api/songbooks", tags=["songbooks"])
 
 
@@ -197,7 +199,7 @@ async def add_song_to_songbook(
         songbook_id=songbook_id,
         song_id=song_id,
         sort_order=sort_order,
-        double_column=1 if default_columns == 2 else 0,
+        double_column=1 if default_columns == TWO_COLUMNS else 0,
     )
     songbook.updated_at = datetime.now(UTC)
     db.add(entry)

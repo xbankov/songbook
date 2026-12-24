@@ -32,6 +32,10 @@ MAX_VOICES_PER_PART = 16
 MAX_SCORE_MEASURES = 100_000
 MAX_PART_NAME = 100
 # MIDI channel 10 (index 9) is reserved for drums in General MIDI.
+SEPARATE_PATTERNS_TYPE = 2  # the MIDI file type that is not one song
+# A header value from here on means SMPTE frame timing, which has no beats to
+# build measures from.
+SMPTE_TIMING = 0x8000
 DRUM_CHANNEL = 9
 MELODIC_CHANNELS = tuple(channel for channel in range(16) if channel != DRUM_CHANNEL)
 DEFAULT_TEMPO = 500_000  # microseconds per quarter note, 120 BPM
@@ -187,15 +191,13 @@ def _read_midi(content: bytes) -> mido.MidiFile:
     # means the bytes are not a MIDI file the player can use.
     except (OSError, EOFError, ValueError, IndexError, KeySignatureError) as error:
         raise InvalidMidiFileError(NOT_MIDI_MESSAGE) from error
-    if midi.type == 2:
+    if midi.type == SEPARATE_PATTERNS_TYPE:
         msg = (
             "This is a type 2 MIDI file, which holds separate patterns instead "
             "of one song. Export it as a type 0 or type 1 MIDI file."
         )
         raise InvalidMidiFileError(msg)
-    # A header value of 0x8000 or more means SMPTE frame timing, which has
-    # no beats to build measures from.
-    if not 0 < midi.ticks_per_beat < 0x8000:
+    if not 0 < midi.ticks_per_beat < SMPTE_TIMING:
         msg = (
             "This MIDI file uses frame-based timing, which cannot be shown as "
             "notation. Export it with beat-based timing."

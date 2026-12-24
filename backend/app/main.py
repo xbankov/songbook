@@ -97,10 +97,11 @@ async def guard_uploads(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     """Reject large uploads before FastAPI parses/spools the multipart body."""
-    parts = request.url.path.split("/")
     limit = None
-    if request.method == "POST" and len(parts) == 5 and parts[1] == "api":
-        limit = UPLOAD_LIMITS.get((parts[2], parts[4]))
+    if request.method == "POST":
+        match request.url.path.split("/"):
+            case [_, "api", resource, _, upload]:
+                limit = UPLOAD_LIMITS.get((resource, upload))
     if limit is None:
         return await call_next(request)
     max_bytes, label = limit
