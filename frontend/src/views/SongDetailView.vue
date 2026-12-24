@@ -147,7 +147,7 @@ async function saveYoutube(url: string | null) {
 <template>
   <div class="detail-page">
     <div v-if="store.loading" class="loading">Loading...</div>
-    <div v-else-if="!song" class="error">Song not found</div>
+    <div v-else-if="!song" class="error">{{ store.error || 'Song not found' }}</div>
     <div
       v-else-if="performance"
       ref="stage"
@@ -179,6 +179,11 @@ async function saveYoutube(url: string | null) {
       />
     </div>
     <template v-else>
+      <AppNotice
+        v-if="store.currentFromDevice"
+        class="device-copy-notice"
+        message="You are offline. This is the copy saved on this device, so recent changes may be missing."
+      />
       <AppNotice v-if="successNotice" type="success" :message="successNotice" />
       <AppNotice v-if="audio.error" type="error" :message="audio.error" />
 
