@@ -1,7 +1,7 @@
 import uuid
 
 from app.database import Base
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Boolean, Column, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
 
 
@@ -14,3 +14,8 @@ class Settings(Base):
     font = Column(String(128), nullable=False, default="DejaVu Sans Mono")
     font_size = Column(Integer, nullable=False, default=9)
     display_mode = Column(String(16), nullable=False, default="above")
+    # New and imported songs get a Spotify link from the local catalog when
+    # the match is certain. Off keeps every Spotify link a manual one.
+    find_spotify_links = Column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
