@@ -1,5 +1,7 @@
 """Converting MIDI files to MusicXML for the score player."""
 
+import contextlib
+
 import mido
 import pytest
 from app.services import midi_score
@@ -275,10 +277,8 @@ def test_a_truncated_file_never_raises_anything_else():
     content = two_track_midi()
 
     for length in range(len(content)):
-        try:
+        with contextlib.suppress(InvalidMidiFile):
             midi_to_musicxml(content[:length], "Study")
-        except InvalidMidiFile:
-            pass
 
 
 def test_a_file_without_notes_is_rejected():

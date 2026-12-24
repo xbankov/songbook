@@ -20,8 +20,8 @@ async def search_songs(
     if source in ("all", "ultimate-guitar"):
         try:
             results.extend(await run_in_threadpool(ultimate_guitar.search, q))
-        except ultimate_guitar.UltimateGuitarError as e:
-            logger.error(f"Ultimate Guitar search failed: {e}")
+        except ultimate_guitar.UltimateGuitarError:
+            logger.exception("Ultimate Guitar search failed")
     return {"results": results, "query": q}
 
 
