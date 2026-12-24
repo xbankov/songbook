@@ -182,4 +182,25 @@ describe('librarySync', () => {
     expect(pull).not.toHaveBeenCalled()
     expect(await store.listSongs()).toEqual([])
   })
+
+  it('stops a running multi-page download when cleared', async () => {
+    let answer: (result: SyncPage) => void = () => undefined
+    const firstPage = new Promise<SyncPage>((resolve) => {
+      answer = resolve
+    })
+    const pull = vi.fn<PullPage>().mockReturnValueOnce(firstPage).mockResolvedValue(page('b'))
+    const library = sync(pull)
+
+    const refreshed = library.refresh()
+    await vi.waitFor(() => expect(pull).toHaveBeenCalledTimes(1))
+    const cleared = library.clear()
+    answer({ ...page('a'), has_more: true })
+
+    expect(await refreshed).toBeNull()
+    await cleared
+    expect(pull).toHaveBeenCalledTimes(1)
+    expect(await store.listSongs()).toEqual([])
+    expect(await store.getCursor()).toBeNull()
+    expect(library.state.error).toBeNull()
+  })
 })

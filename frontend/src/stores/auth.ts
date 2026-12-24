@@ -23,13 +23,16 @@ export const useAuthStore = defineStore('auth', {
       this.accessToken = result.access_token
     },
     async logout() {
+      // Started before the token goes, so a running download stops before
+      // it asks for a page without a login (that 401 would leave the page).
+      // The songs stay on a shared device otherwise.
+      const cleared = librarySync.clear()
       this.accessToken = null
       // The persisted-state plugin writes {"accessToken":null}; remove the key
       // after that write so no auth state is left behind.
       await nextTick()
       localStorage.removeItem('auth')
-      // The songs stay on a shared device otherwise.
-      await librarySync.clear()
+      await cleared
     },
   },
   persist: true,

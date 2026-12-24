@@ -29,7 +29,10 @@ export interface LibrarySync {
    */
   refresh(): Promise<SyncResult | null>
   saveSettings(settings: GlobalSettings): Promise<void>
-  /** Remove the local copy, for example when the user signs out. */
+  /**
+   * Remove the local copy, for example when the user signs out. A download
+   * going on stops before its next page.
+   */
   clear(): Promise<void>
 }
 
@@ -48,6 +51,8 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
   const state = reactive<LibrarySyncState>({ syncing: false, error: null })
   let opened: Promise<LocalStore> | null = null
   let running: Promise<SyncResult | null> | null = null
+  // Stops the running download when the copy is cleared.
+  let stopRunning: AbortController | null = null
   // Counts clears, so a refresh that waited for the lock while the user
   // signed out does not download the library again.
   let clears = 0
@@ -89,6 +94,8 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
 
   async function runRefresh(): Promise<SyncResult | null> {
     const startedAfter = clears
+    const stop = new AbortController()
+    stopRunning = stop
     state.syncing = true
     try {
       return await report('Updating the offline copy of your library', async () => {
@@ -96,12 +103,19 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
         return withLibraryLock(async () => {
           if (clears !== startedAfter) return null
           await claim(local)
-          return pullLibrary(local, options.pull)
+          try {
+            return await pullLibrary(local, options.pull, stop.signal)
+          } catch (error) {
+            // Stopped by a clear: the copy is going away, so it is no failure.
+            if (stop.signal.aborted) return null
+            throw error
+          }
         })
       })
     } finally {
       state.syncing = false
       running = null
+      if (stopRunning === stop) stopRunning = null
     }
   }
 
@@ -125,7 +139,10 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
     },
 
     async clear() {
+      // Counted and stopped before the first await, so a caller can start a
+      // clear and then drop the login without a download racing it.
       clears += 1
+      stopRunning?.abort()
       await report('Removing the offline copy of your library', async () => {
         const local = await store()
         await withLibraryLock(() => local.reset(null))
