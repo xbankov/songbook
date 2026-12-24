@@ -21,8 +21,35 @@ export interface LibrarySyncState {
   error: string | null
 }
 
+/** A value read from the server, or from the device's copy when the server cannot be reached. */
+export interface OfflineRead<T> {
+  value: T
+  /** True when the value is the device's copy, which may be behind the server. */
+  fromDevice: boolean
+}
+
+/** Asked for something offline that the device's copy does not hold. */
+export class NotOnDeviceError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'NotOnDeviceError'
+  }
+}
+
 export interface LibrarySync {
   readonly state: LibrarySyncState
+  /**
+   * Read from the server while the device is online, and from the device's
+   * copy when it is offline or the request cannot reach the server. Any
+   * other failure, such as a 404, is the server's answer and is rethrown.
+   * Unlike the other methods it rejects, because the caller shows the
+   * error: `missing` is the message when the copy does not hold the value.
+   */
+  read<T>(
+    fromServer: () => Promise<T>,
+    fromDevice: (local: LocalStore) => Promise<T | null>,
+    missing: string,
+  ): Promise<OfflineRead<T>>
   /**
    * Download what changed on the server since the last run. Skipped while
    * the device is offline; a run already going on is shared.
@@ -34,6 +61,14 @@ export interface LibrarySync {
    * going on stops before its next page.
    */
   clear(): Promise<void>
+}
+
+/**
+ * `fetch` rejects with a `TypeError` only when no response arrived: the
+ * device is offline, the server is down or the connection broke.
+ */
+export function isNetworkFailure(error: unknown): boolean {
+  return error instanceof TypeError
 }
 
 function messageOf(error: unknown): string {
@@ -119,8 +154,34 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
     }
   }
 
+  /** The copy's value, or null when the copy is empty or from another server. */
+  async function readDevice<T>(
+    fromDevice: (local: LocalStore) => Promise<T | null>,
+  ): Promise<T | null> {
+    const local = await store()
+    if ((await local.getServer()) !== options.server()) return null
+    return fromDevice(local)
+  }
+
   return {
     state,
+
+    async read(fromServer, fromDevice, missing) {
+      if (options.isOnline()) {
+        try {
+          return { value: await fromServer(), fromDevice: false }
+        } catch (error) {
+          if (!isNetworkFailure(error)) throw error
+          console.warn('The server could not be reached; reading the copy on this device', error)
+          const value = await readDevice(fromDevice)
+          if (value === null) throw error
+          return { value, fromDevice: true }
+        }
+      }
+      const value = await readDevice(fromDevice)
+      if (value === null) throw new NotOnDeviceError(missing)
+      return { value, fromDevice: true }
+    },
 
     refresh() {
       if (!options.isOnline()) return Promise.resolve(null)

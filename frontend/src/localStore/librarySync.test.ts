@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SyncPage } from '../api/sync'
 import { openIndexedDbStore } from './indexedDbStore'
-import { type LibrarySyncOptions, createLibrarySync } from './librarySync'
+import { type LibrarySyncOptions, NotOnDeviceError, createLibrarySync } from './librarySync'
 import type { LocalStore } from './localStore'
 import type { PullPage } from './syncLibrary'
 import { settings, song } from './testData'
@@ -223,6 +223,100 @@ describe('librarySync', () => {
 
     expect(library.state.error).toBe(
       'Removing the offline copy of your library failed: Storage blocked',
+    )
+  })
+})
+
+describe('librarySync.read', () => {
+  const MISSING = 'Not saved on this device'
+
+  async function downloaded() {
+    const library = sync(vi.fn<PullPage>().mockResolvedValue(page('a')))
+    await library.refresh()
+    return library
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  })
+
+  it('reads from the server while online', async () => {
+    const library = await downloaded()
+
+    const read = await library.read(
+      async () => song('server'),
+      (local) => local.getSong('a'),
+      MISSING,
+    )
+
+    expect(read).toEqual({ value: song('server'), fromDevice: false })
+  })
+
+  it('reads the device copy while offline, without asking the server', async () => {
+    const library = await downloaded()
+    online = false
+    const fromServer = vi.fn()
+
+    const read = await library.read(fromServer, (local) => local.getSong('a'), MISSING)
+
+    expect(read).toEqual({ value: song('a'), fromDevice: true })
+    expect(fromServer).not.toHaveBeenCalled()
+  })
+
+  it('says what is missing when the device copy does not hold it', async () => {
+    const library = await downloaded()
+    online = false
+
+    await expect(
+      library.read(vi.fn(), (local) => local.getSong('unknown'), MISSING),
+    ).rejects.toEqual(new NotOnDeviceError(MISSING))
+  })
+
+  it('reads the device copy when the server cannot be reached', async () => {
+    const library = await downloaded()
+
+    const read = await library.read(
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      (local) => local.getSong('a'),
+      MISSING,
+    )
+
+    expect(read).toEqual({ value: song('a'), fromDevice: true })
+  })
+
+  it('keeps the network error when the device copy does not hold the value', async () => {
+    const library = await downloaded()
+    const failure = new TypeError('Failed to fetch')
+
+    await expect(
+      library.read(
+        () => Promise.reject(failure),
+        (local) => local.getSong('unknown'),
+        MISSING,
+      ),
+    ).rejects.toBe(failure)
+  })
+
+  it('passes on an answer from the server, such as a 404', async () => {
+    const library = await downloaded()
+    const notFound = new Error('Song not found')
+
+    await expect(
+      library.read(
+        () => Promise.reject(notFound),
+        (local) => local.getSong('a'),
+        MISSING,
+      ),
+    ).rejects.toBe(notFound)
+  })
+
+  it('does not show a copy downloaded from another server', async () => {
+    const library = await downloaded()
+    server = 'https://other.example.com'
+    online = false
+
+    await expect(library.read(vi.fn(), (local) => local.getSong('a'), MISSING)).rejects.toEqual(
+      new NotOnDeviceError(MISSING),
     )
   })
 })
