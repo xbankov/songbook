@@ -42,8 +42,9 @@ class _Session:
     An answer that is an exception is raised instead, as a failed query is.
     """
 
-    def __init__(self, *, enabled=True, answers=()):
+    def __init__(self, *, enabled=True, answers=(), flush_error=None):
         self.enabled = enabled
+        self.flush_error = flush_error
         self.answers = list(answers)
         self.queries = 0
         self.savepoints = 0
@@ -74,6 +75,8 @@ class _Session:
         self.added.append(obj)
 
     async def flush(self):
+        if self.flush_error is not None:
+            raise self.flush_error
         now = datetime.now(UTC)
         for obj in self.added:
             if getattr(obj, "id", None) is None:
@@ -133,6 +136,18 @@ async def test_the_setting_turns_the_lookup_off():
 
     assert song.metadata_ == {}
     assert db.queries == 0
+
+
+async def test_a_failed_write_of_the_new_song_is_not_caught_as_a_lookup_error(
+    caplog,
+):
+    db = _Session(flush_error=FAILURE, answers=[[_track("Q1", TRACK)]])
+
+    with caplog.at_level(logging.ERROR), pytest.raises(OperationalError):
+        await find_links_for_new_songs(db, [_song(metadata={})])
+
+    assert (db.queries, db.savepoints) == (0, 0)
+    assert caplog.records == []
 
 
 async def test_without_a_settings_row_the_lookup_is_on():
