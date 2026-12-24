@@ -44,6 +44,7 @@ const updateError = ref('')
 const savingSpotifyLookup = ref(false)
 const spotifyLookupSaved = ref(false)
 const spotifyLookupError = ref('')
+let spotifyLookupSavedTimer: ReturnType<typeof setTimeout> | null = null
 
 function snapshotSettings(): EditableSettings | null {
   const current = settingsStore.settings
@@ -85,8 +86,18 @@ function showSaved() {
   }, 2000)
 }
 
+function showSpotifyLookupSaved() {
+  spotifyLookupSaved.value = true
+  if (spotifyLookupSavedTimer) clearTimeout(spotifyLookupSavedTimer)
+  spotifyLookupSavedTimer = setTimeout(() => {
+    spotifyLookupSaved.value = false
+    spotifyLookupSavedTimer = null
+  }, 2000)
+}
+
 onBeforeUnmount(() => {
   if (savedTimer) clearTimeout(savedTimer)
+  if (spotifyLookupSavedTimer) clearTimeout(spotifyLookupSavedTimer)
 })
 
 onMounted(async () => {
@@ -141,7 +152,7 @@ async function saveSpotifyLookup(event: Event) {
   const edits = unsavedDisplayEdits()
   try {
     await settingsStore.updateSettings({ find_spotify_links: enabled })
-    spotifyLookupSaved.value = true
+    showSpotifyLookupSaved()
   } catch (e: unknown) {
     // The box must show the setting the server kept, not the failed click.
     input.checked = !enabled
