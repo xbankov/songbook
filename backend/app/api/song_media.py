@@ -13,7 +13,14 @@ from app.config import settings as app_settings
 from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.catalog import CatalogSong
 from app.models.song import Song
-from app.schemas.catalog import SpotifyLinkChoice, SpotifyLookupOut, SpotifyTrackOut
+from app.schemas.catalog import (
+    SpotifyLinkChoice,
+    SpotifyLookupOut,
+    SpotifyTrackOut,
+    YoutubeSuggestionsOut,
+    YoutubeVideoChoice,
+    YoutubeVideoOut,
+)
 from app.schemas.song import ListeningLinksUpdate, SongOut, YoutubeLinkUpdate
 from app.services.catalog_links import Confidence
 from app.services.listening_links import (
@@ -39,6 +46,15 @@ from app.services.spotify_links import (
     has_spotify_link,
 )
 from app.services.youtube import canonical_youtube_url
+from app.services.youtube_links import (
+    LINK_EXISTS,
+    YoutubeLinkExistsError,
+    attach_youtube_video,
+    find_youtube_videos,
+    has_youtube_link,
+    set_manual_youtube_url,
+    youtube_search_url,
+)
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 logger = logging.getLogger(__name__)
@@ -150,7 +166,7 @@ async def set_youtube_link(
 
     The link lives in song metadata, so it does not create a new version.
     """
-    meta = dict(song.metadata_ or {})
+    url = None
     if body.url and body.url.strip():
         url = canonical_youtube_url(body.url)
         if url is None:
@@ -158,10 +174,61 @@ async def set_youtube_link(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Not a YouTube video link",
             )
-        meta["youtube_url"] = url
-    else:
-        meta.pop("youtube_url", None)
+    meta = dict(song.metadata_ or {})
+    set_manual_youtube_url(meta, url)
     song.metadata_ = meta
+    await db.flush()
+    await db.refresh(song)
+    return song
+
+
+def _attach_video(song: Song, video: CatalogSong, confidence: Confidence) -> None:
+    try:
+        attach_youtube_video(song, video, confidence)
+    except YoutubeLinkExistsError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@router.post("/{song_id}/youtube/suggest")
+async def suggest_youtube_video(
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+) -> YoutubeSuggestionsOut:
+    """Look up the song's YouTube video in the local catalog.
+
+    A certain match is attached at once; otherwise up to three videos are
+    returned for the user to choose from, and nothing is saved. The lookup
+    reads only the local catalog, never a third-party service.
+    """
+    if has_youtube_link(song.metadata_):
+        raise HTTPException(status.HTTP_409_CONFLICT, LINK_EXISTS)
+    lookup = await find_youtube_videos(db, song.title, song.artist)
+    if lookup.match is not None:
+        _attach_video(song, lookup.match, "high")
+        await db.flush()
+        await db.refresh(song)
+    return YoutubeSuggestionsOut(
+        song=SongOut.model_validate(song),
+        found=YoutubeVideoOut.model_validate(lookup.match) if lookup.match else None,
+        candidates=[YoutubeVideoOut.model_validate(c) for c in lookup.candidates],
+        search_url=youtube_search_url(song.title, song.artist),
+    )
+
+
+@router.put("/{song_id}/youtube/choice", response_model=SongOut)
+async def choose_youtube_video(
+    body: YoutubeVideoChoice,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+) -> Song:
+    """Attach the catalog video the user picked from a lookup's candidates."""
+    video = await db.get(CatalogSong, body.wikidata_id)
+    if video is None or not video.youtube_video_id:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "The catalog no longer has this YouTube video. Look up the video again.",
+        )
+    _attach_video(song, video, "chosen")
     await db.flush()
     await db.refresh(song)
     return song

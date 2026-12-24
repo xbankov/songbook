@@ -63,3 +63,34 @@ class SpotifyLinkChoice(BaseModel):
     """The catalog song the user picked as a song's Spotify link."""
 
     wikidata_id: str = Field(pattern=f"^{WIKIDATA_ID.pattern}$")
+
+
+class YoutubeVideoOut(BaseModel):
+    """A catalog song offered or attached as a song's YouTube video."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    wikidata_id: str
+    title: str
+    artist: str | None
+    youtube_video_id: str
+
+
+class YoutubeSuggestionsOut(BaseModel):
+    """The result of a YouTube video lookup for a library song.
+
+    `found` is set when a video was attached; otherwise `candidates` holds
+    up to three videos to choose from, and may be empty. `search_url` opens
+    a YouTube search for the song, for when none of them is right.
+    """
+
+    song: SongOut
+    found: YoutubeVideoOut | None = None
+    candidates: list[YoutubeVideoOut] = Field(default_factory=list)
+    search_url: str
+
+
+class YoutubeVideoChoice(BaseModel):
+    """The catalog song the user picked as a song's YouTube video."""
+
+    wikidata_id: str = Field(pattern=f"^{WIKIDATA_ID.pattern}$")
