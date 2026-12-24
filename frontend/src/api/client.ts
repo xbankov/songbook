@@ -17,6 +17,30 @@ function buildUrl(path: string, params?: Record<string, string | number | undefi
   return url.toString()
 }
 
+/**
+ * A failed API response. `status` and `code` let callers react to one kind of
+ * failure, such as the sync API's `410 cursor_reset`, without parsing the
+ * message.
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null = null,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+async function responseError(response: Response): Promise<ApiError> {
+  // Error pages from a proxy are not JSON; the status text still says what failed.
+  const body = await response.json().catch(() => ({ detail: response.statusText }))
+  const detail = typeof body?.detail === 'string' && body.detail ? body.detail : null
+  const code = typeof body?.code === 'string' ? body.code : null
+  return new ApiError(detail || `Request failed: ${response.status}`, response.status, code)
+}
+
 function getToken(): string | null {
   try {
     const raw = localStorage.getItem('auth')
@@ -51,8 +75,7 @@ export async function apiDownload(path: string, init: RequestInit = {}): Promise
     if (response.status === 401) {
       handleUnauthorized(requestToken)
     }
-    const err = await response.json().catch(() => ({ detail: response.statusText }))
-    throw new Error(err.detail || `Request failed: ${response.status}`)
+    throw await responseError(response)
   }
   return response.blob()
 }
@@ -72,8 +95,7 @@ export async function apiUpload<T>(path: string, body: FormData): Promise<T> {
     if (response.status === 401) {
       handleUnauthorized(requestToken)
     }
-    const err = await response.json().catch(() => ({ detail: response.statusText }))
-    throw new Error(err.detail || `Request failed: ${response.status}`)
+    throw await responseError(response)
   }
   const text = await response.text()
   return (text ? JSON.parse(text) : undefined) as T
@@ -139,8 +161,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (response.status === 401 && !path.startsWith('/api/auth/login')) {
       handleUnauthorized(requestToken)
     }
-    const err = await response.json().catch(() => ({ detail: response.statusText }))
-    throw new Error(err.detail || `Request failed: ${response.status}`)
+    throw await responseError(response)
   }
 
   const text = await response.text()
@@ -169,8 +190,7 @@ export async function apiGetWithHeaders<T>(
     if (response.status === 401) {
       handleUnauthorized(requestToken)
     }
-    const err = await response.json().catch(() => ({ detail: response.statusText }))
-    throw new Error(err.detail || `Request failed: ${response.status}`)
+    throw await responseError(response)
   }
   const text = await response.text()
   return {
