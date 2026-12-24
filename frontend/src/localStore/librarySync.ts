@@ -143,10 +143,16 @@ export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
       // clear and then drop the login without a download racing it.
       clears += 1
       stopRunning?.abort()
-      await report('Removing the offline copy of your library', async () => {
+      const removed = await report('Removing the offline copy of your library', async () => {
         const local = await store()
         await withLibraryLock(() => local.reset(null))
+        return true
       })
+      // An earlier error is about a copy that is gone now.
+      if (removed) {
+        failedStep = null
+        state.error = null
+      }
     },
   }
 }
