@@ -7,7 +7,7 @@ import { useAuthStore } from './auth'
 import { useSettingsStore } from './settings'
 
 const api = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }))
-const library = vi.hoisted(() => ({ saveSettings: vi.fn(), clear: vi.fn() }))
+const library = vi.hoisted(() => ({ saveSettings: vi.fn(), clear: vi.fn(), read: vi.fn() }))
 
 vi.mock('../api/settings', () => api)
 vi.mock('../localStore/librarySync', () => ({ librarySync: library }))
@@ -16,6 +16,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   library.saveSettings.mockResolvedValue(undefined)
   library.clear.mockResolvedValue(undefined)
+  library.read.mockImplementation(async (fromServer: () => Promise<unknown>) => ({
+    value: await fromServer(),
+    fromDevice: false,
+  }))
   vi.stubGlobal('localStorage', { removeItem: vi.fn() })
   setActivePinia(createPinia())
   useAuthStore().accessToken = 'token'
@@ -48,6 +52,17 @@ describe('settings store', () => {
     await fetched
 
     expect(library.clear).toHaveBeenCalled()
+    expect(library.saveSettings).not.toHaveBeenCalled()
+  })
+
+  it('uses the settings saved on the device when offline, without saving them again', async () => {
+    library.read.mockResolvedValue({ value: settings(), fromDevice: true })
+    const store = useSettingsStore()
+
+    await store.fetchSettings()
+
+    expect(store.settings).toEqual(settings())
+    expect(api.getSettings).not.toHaveBeenCalled()
     expect(library.saveSettings).not.toHaveBeenCalled()
   })
 })

@@ -1,9 +1,13 @@
 import { defineStore } from 'pinia'
 import * as songsApi from '../api/songs'
+import { librarySync } from '../localStore/librarySync'
 
 interface SongState {
   songs: songsApi.SongResponse[]
   current: songsApi.SongResponse | null
+  // The song last read from the device's copy. Kept by identity, so any
+  // server answer put into `current` (an edit, a restore) ends the offline view.
+  _deviceCopy: songsApi.SongResponse | null
   loading: boolean
   error: string | null
   total: number
@@ -14,11 +18,16 @@ export const useSongStore = defineStore('songs', {
   state: (): SongState => ({
     songs: [],
     current: null,
+    _deviceCopy: null,
     loading: false,
     error: null,
     total: 0,
     _listRequestId: 0,
   }),
+  getters: {
+    /** True when the open song is the copy saved on the device, read while offline. */
+    currentFromDevice: (state) => state.current !== null && state.current === state._deviceCopy,
+  },
   actions: {
     async fetchSongs(params?: songsApi.ListParams) {
       const requestId = ++this._listRequestId
@@ -44,8 +53,17 @@ export const useSongStore = defineStore('songs', {
       this.loading = true
       this.error = null
       try {
-        this.current = await songsApi.getSong(id)
+        const read = await librarySync.read(
+          () => songsApi.getSong(id),
+          (local) => local.getSong(id),
+          'This song is not saved on this device yet. Connect to the internet to open it.',
+        )
+        this.current = read.value
+        this._deviceCopy = read.fromDevice ? this.current : null
       } catch (e: unknown) {
+        // Never leave the previous song on screen under the new song's address.
+        this.current = null
+        this._deviceCopy = null
         this.error = e instanceof Error ? e.message : 'Failed to load song'
       } finally {
         this.loading = false
