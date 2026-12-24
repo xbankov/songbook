@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import * as songsApi from '../api/songs'
 import { librarySync } from '../localStore/librarySync'
+import { querySongs } from '../localStore/songQuery'
 
 interface SongState {
   songs: songsApi.SongResponse[]
@@ -8,6 +9,8 @@ interface SongState {
   // The song last read from the device's copy. Kept by identity, so any
   // server answer put into `current` (an edit, a restore) ends the offline view.
   _deviceCopy: songsApi.SongResponse | null
+  // True when `songs` is the device's copy, read while offline.
+  songsFromDevice: boolean
   loading: boolean
   error: string | null
   total: number
@@ -19,6 +22,7 @@ export const useSongStore = defineStore('songs', {
     songs: [],
     current: null,
     _deviceCopy: null,
+    songsFromDevice: false,
     loading: false,
     error: null,
     total: 0,
@@ -34,13 +38,24 @@ export const useSongStore = defineStore('songs', {
       this.loading = true
       this.error = null
       try {
-        const response = await songsApi.listSongs(params)
+        const read = await librarySync.read(
+          () => songsApi.listSongs(params),
+          // Before the first page of the download is stored there is no library to show.
+          async (local) =>
+            (await local.getCursor()) === null ? null : querySongs(await local.listSongs(), params),
+          'Your library is not saved on this device yet. Connect to the internet to load it.',
+        )
         if (requestId === this._listRequestId) {
-          this.songs = response.items
-          this.total = response.total
+          this.songs = read.value.items
+          this.total = read.value.total
+          this.songsFromDevice = read.fromDevice
         }
       } catch (e: unknown) {
         if (requestId === this._listRequestId) {
+          // An empty list, so the old page is not shown as if it were current.
+          this.songs = []
+          this.total = 0
+          this.songsFromDevice = false
           this.error = e instanceof Error ? e.message : 'Failed to load songs'
         }
       } finally {
