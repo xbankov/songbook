@@ -28,6 +28,9 @@ celery_app.conf.update(
     },
 )
 
+# Seconds pg_dump may take before the task gives up.
+BACKUP_TIME_LIMIT = 120
+
 
 @celery_app.task
 def daily_backup() -> dict[str, str]:
@@ -44,7 +47,7 @@ def daily_backup() -> dict[str, str]:
             command,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=BACKUP_TIME_LIMIT,
             check=False,
         )
         if result.returncode != 0:
@@ -60,6 +63,17 @@ def daily_backup() -> dict[str, str]:
                 if age_days > settings.backup_retention_days:
                     path.unlink()
                     logger.info("Removed old backup: %s", path.name)
+    except subprocess.TimeoutExpired:
+        # The exception text holds the whole command, and with it the database
+        # password, so neither it nor its traceback is logged or returned.
+        logger.error(  # noqa: TRY400  see above
+            "Auto backup failed: pg_dump took longer than %s seconds",
+            BACKUP_TIME_LIMIT,
+        )
+        return {
+            "status": "error",
+            "error": f"pg_dump took longer than {BACKUP_TIME_LIMIT} seconds",
+        }
     except Exception as e:
         # The task boundary: any failure is logged with its traceback and
         # reported in the task result instead of being lost in the worker.

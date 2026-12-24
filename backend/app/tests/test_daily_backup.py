@@ -1,5 +1,6 @@
 import logging
 import os
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -44,3 +45,28 @@ def test_daily_backup_reports_and_logs_an_unexpected_failure(
     assert result == {"status": "error", "error": "pg_dump"}
     assert "Auto backup failed" in caplog.text
     assert caplog.records[-1].exc_info is not None
+
+
+def test_daily_backup_timeout_does_not_reveal_the_database_password(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(tasks.settings, "backup_dir", str(tmp_path))
+    monkeypatch.setattr(
+        tasks.settings,
+        "database_url_sync",
+        "postgresql://songbook:hidden-pw@db/songbook",
+    )
+
+    def slow_pg_dump(command, **kwargs):
+        assert "hidden-pw" in command[1]
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(tasks.subprocess, "run", slow_pg_dump)
+
+    with caplog.at_level(logging.ERROR, logger=tasks.logger.name):
+        result = tasks.daily_backup()
+
+    assert result["status"] == "error"
+    assert "took longer than" in result["error"]
+    assert "took longer than" in caplog.text
+    assert "hidden-pw" not in result["error"] + caplog.text
