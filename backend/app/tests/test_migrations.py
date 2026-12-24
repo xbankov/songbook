@@ -645,3 +645,38 @@ def test_catalog_genre_index_migration_keeps_songs_and_downgrades(clean_db):
 
     assert "ix_catalog_songs_genres" not in _run(indexes)
     assert _run(genres) == [["rock"]]
+
+
+@needs_postgres
+def test_find_spotify_links_setting_migration_keeps_settings_and_downgrades(
+    clean_db,
+):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0014")
+
+    def insert_settings(connection):
+        connection.execute(
+            text(
+                "INSERT INTO settings (id, transpose, double_column, font, "
+                "font_size, display_mode) VALUES (:id, 3, 1, 'DejaVu', 11, "
+                "'inline')"
+            ),
+            {"id": uuid4()},
+        )
+
+    def read_settings(connection):
+        return connection.execute(text("SELECT * FROM settings")).one()._asdict()
+
+    _run(insert_settings)
+    command.upgrade(config, "0015")
+
+    upgraded = _run(read_settings)
+    # Existing instances get the lookup, as new ones do.
+    assert upgraded["find_spotify_links"] is True
+    assert (upgraded["transpose"], upgraded["font_size"]) == (3, 11)
+
+    command.downgrade(config, "0014")
+
+    downgraded = _run(read_settings)
+    assert "find_spotify_links" not in downgraded
+    assert (downgraded["transpose"], downgraded["display_mode"]) == (3, "inline")

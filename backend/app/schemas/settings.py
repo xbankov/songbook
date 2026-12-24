@@ -10,6 +10,7 @@ class SettingsOut(BaseModel):
     font: str
     font_size: int
     display_mode: str
+    find_spotify_links: bool
 
     model_config = {"from_attributes": True}
 
@@ -27,6 +28,7 @@ class SettingsUpdate(BaseModel):
     font: str | None = None
     font_size: int | None = None
     display_mode: str | None = None
+    find_spotify_links: bool | None = None
 
     @field_validator("double_column", mode="before")
     @classmethod
