@@ -58,10 +58,11 @@ def download_cached(
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as e:
-            raise DownloadError(
+            msg = (
                 f"The {label} is already being downloaded; "
                 "wait for that download to finish."
-            ) from e
+            )
+            raise DownloadError(msg) from e
         if target.is_file():
             return target
         partial = target.with_name(target.name + ".part")
@@ -105,15 +106,15 @@ def _fetch(
     except requests.RequestException as e:
         # The .part file stays, so running the command again resumes.
         logger.warning("Download of the %s failed: %s", label, e)
-        raise DownloadError(
-            f"Downloading the {label} failed ({e}); run the command again to resume."
-        ) from e
+        msg = f"Downloading the {label} failed ({e}); run the command again to resume."
+        raise DownloadError(msg) from e
     if written > max_bytes:
         partial.unlink()
-        raise DownloadError(
+        msg = (
             f"The {label} is larger than the {max_bytes} "
             "bytes its definition allows; the download was deleted."
         )
+        raise DownloadError(msg)
 
 
 def _write_mode(
@@ -125,11 +126,12 @@ def _write_mode(
         if content_range.startswith(f"bytes {offset}-"):
             return "ab"
         partial.unlink()
-        raise DownloadError(
+        msg = (
             f"The server sent the wrong part of the {label} "
             f"({content_range or 'no Content-Range'}); the partial download "
             "was deleted, run the command again to start over."
         )
+        raise DownloadError(msg)
     if offset and response.status_code == 416:
         # The range starts at or after the end: the file was already complete
         # when the last run stopped. The checks that follow still apply.
@@ -138,10 +140,11 @@ def _write_mode(
         # A fresh download, or a server without range support: the body is
         # the whole file.
         return "wb"
-    raise DownloadError(
+    msg = (
         f"Downloading the {label} failed: the server answered "
         f"HTTP {response.status_code}."
     )
+    raise DownloadError(msg)
 
 
 def _check_checksum(partial: Path, label: str, sha256: str) -> None:
@@ -151,7 +154,8 @@ def _check_checksum(partial: Path, label: str, sha256: str) -> None:
             digest.update(chunk)
     if digest.hexdigest() != sha256:
         partial.unlink()
-        raise DownloadError(
+        msg = (
             f"The {label} does not match the checksum in its "
             "definition; the download was deleted."
         )
+        raise DownloadError(msg)

@@ -95,7 +95,8 @@ class CatalogDataset(BaseModel):
     @classmethod
     def _https_url(cls, value: str) -> str:
         if not value.startswith("https://") or any(char.isspace() for char in value):
-            raise ValueError("must be an https URL without spaces")
+            msg = "must be an https URL without spaces"
+            raise ValueError(msg)
         return value
 
 
@@ -106,10 +107,11 @@ PINNED_DATASET: CatalogDataset | None = None
 
 def pinned_dataset() -> CatalogDataset:
     if PINNED_DATASET is None:
-        raise CatalogError(
+        msg = (
             "This version of Songbook has no song catalog pinned yet, so "
             "there is nothing to import; a later release will add one."
         )
+        raise CatalogError(msg)
     return PINNED_DATASET
 
 
@@ -144,41 +146,48 @@ def read_rows(path: Path) -> Iterator[dict[str, Any]]:
             reader = csv.reader(lines, strict=True)
             header = next(reader, None)
             if header is None or tuple(header) != COLUMNS:
-                raise CatalogError(
+                msg = (
                     "The catalog file does not start with the expected header "
                     f"({','.join(COLUMNS)})."
                 )
+                raise CatalogError(msg)
             for fields in reader:
                 if raw.tell() > MAX_UNPACKED_BYTES:
-                    raise CatalogError(
+                    msg = (
                         f"The catalog file unpacks to more than "
                         f"{MAX_UNPACKED_BYTES} bytes."
                     )
+                    raise CatalogError(msg)
                 try:
                     row = parse_row(fields)
                 except ValueError as e:
-                    raise CatalogError(
-                        f"Line {reader.line_num} of the catalog file: {e}"
-                    ) from e
+                    msg = f"Line {reader.line_num} of the catalog file: {e}"
+                    raise CatalogError(msg) from e
                 yield row
     except csv.Error as e:
-        raise CatalogError(f"The catalog file is not valid CSV: {e}") from e
+        msg = f"The catalog file is not valid CSV: {e}"
+        raise CatalogError(msg) from e
     except UnicodeDecodeError as e:
-        raise CatalogError(f"The catalog file is not valid UTF-8: {e}") from e
+        msg = f"The catalog file is not valid UTF-8: {e}"
+        raise CatalogError(msg) from e
     except (OSError, EOFError, zlib.error) as e:
-        raise CatalogError(f"The catalog file is not a complete gzip file: {e}") from e
+        msg = f"The catalog file is not a complete gzip file: {e}"
+        raise CatalogError(msg) from e
 
 
 def parse_row(fields: list[str]) -> dict[str, Any]:
     """One CSV row checked and converted for the table; ValueError if invalid."""
     if len(fields) != len(COLUMNS):
-        raise ValueError(f"expected {len(COLUMNS)} fields, found {len(fields)}")
+        msg = f"expected {len(COLUMNS)} fields, found {len(fields)}"
+        raise ValueError(msg)
     if any("\x00" in value for value in fields):
-        raise ValueError("a field contains a NUL character")
+        msg = "a field contains a NUL character"
+        raise ValueError(msg)
     values = dict(zip(COLUMNS, (value.strip() for value in fields)))
     title = _text(values, "title")
     if title is None:
-        raise ValueError("title is empty")
+        msg = "title is empty"
+        raise ValueError(msg)
     return {
         "wikidata_id": _identifier(values, "wikidata_id", WIKIDATA_ID, required=True),
         "title": title,
@@ -196,7 +205,8 @@ def parse_row(fields: list[str]) -> dict[str, Any]:
 def _text(values: dict[str, str], column: str) -> str | None:
     value = values[column]
     if len(value) > MAX_TEXT:
-        raise ValueError(f"{column} is longer than {MAX_TEXT} characters")
+        msg = f"{column} is longer than {MAX_TEXT} characters"
+        raise ValueError(msg)
     return value or None
 
 
@@ -209,10 +219,12 @@ def _identifier(
     value = values[column]
     if not value:
         if required:
-            raise ValueError(f"{column} is empty")
+            msg = f"{column} is empty"
+            raise ValueError(msg)
         return None
     if not pattern.fullmatch(value):
-        raise ValueError(f"{column} {value[:40]!r} is not valid")
+        msg = f"{column} {value[:40]!r} is not valid"
+        raise ValueError(msg)
     return value
 
 
@@ -223,20 +235,24 @@ def _number(
     if not value:
         return None
     if not value.isascii() or not value.isdigit():
-        raise ValueError(f"{column} {value[:40]!r} is not a whole number")
+        msg = f"{column} {value[:40]!r} is not a whole number"
+        raise ValueError(msg)
     number = int(value)
     if not minimum <= number <= maximum:
-        raise ValueError(f"{column} {number} is not between {minimum} and {maximum}")
+        msg = f"{column} {number} is not between {minimum} and {maximum}"
+        raise ValueError(msg)
     return number
 
 
 def _genres(value: str) -> list[str]:
     genres = list(dict.fromkeys(g.strip() for g in value.split("|") if g.strip()))
     if len(genres) > MAX_GENRES:
-        raise ValueError(f"more than {MAX_GENRES} genres")
+        msg = f"more than {MAX_GENRES} genres"
+        raise ValueError(msg)
     for genre in genres:
         if len(genre) > MAX_GENRE:
-            raise ValueError(f"a genre is longer than {MAX_GENRE} characters")
+            msg = f"a genre is longer than {MAX_GENRE} characters"
+            raise ValueError(msg)
     return genres
 
 
@@ -246,7 +262,8 @@ def _isrc(value: str) -> str | None:
     if not code:
         return None
     if not ISRC.fullmatch(code):
-        raise ValueError(f"isrc {value[:40]!r} is not valid")
+        msg = f"isrc {value[:40]!r} is not valid"
+        raise ValueError(msg)
     return code
 
 
@@ -256,9 +273,8 @@ def _uuid(value: str) -> uuid.UUID | None:
     try:
         return uuid.UUID(value)
     except ValueError:
-        raise ValueError(
-            f"musicbrainz_recording_id {value[:40]!r} is not valid"
-        ) from None
+        msg = f"musicbrainz_recording_id {value[:40]!r} is not valid"
+        raise ValueError(msg) from None
 
 
 def catalog_key(text: str) -> str:
@@ -320,7 +336,8 @@ async def import_catalog(db: AsyncSession, path: Path) -> int:
         {"key": IMPORT_LOCK_KEY},
     )
     if not locked:
-        raise CatalogError("Another catalog import is running; wait for it to finish.")
+        msg = "Another catalog import is running; wait for it to finish."
+        raise CatalogError(msg)
     await db.execute(delete(CatalogSong))
     seen: set[str] = set()
     batch: list[dict[str, Any]] = []
@@ -328,9 +345,8 @@ async def import_catalog(db: AsyncSession, path: Path) -> int:
     # runs only from the command line, where nothing else is waiting.
     for row in read_rows(path):
         if row["wikidata_id"] in seen:
-            raise CatalogError(
-                f"The catalog file lists {row['wikidata_id']} more than once."
-            )
+            msg = f"The catalog file lists {row['wikidata_id']} more than once."
+            raise CatalogError(msg)
         seen.add(row["wikidata_id"])
         batch.append(row | lookup_keys(row["title"], row["artist"]))
         if len(batch) == INSERT_BATCH:
@@ -339,6 +355,7 @@ async def import_catalog(db: AsyncSession, path: Path) -> int:
     if batch:
         await db.execute(insert(CatalogSong), batch)
     if not seen:
-        raise CatalogError("The catalog file contains no songs.")
+        msg = "The catalog file contains no songs."
+        raise CatalogError(msg)
     logger.info("Imported %d catalog songs from %s", len(seen), path)
     return len(seen)

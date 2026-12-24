@@ -266,7 +266,8 @@ def test_a_download_over_the_size_limit_stops(server, tmp_path):
 def test_a_download_timeout_stops_with_a_clear_message(tmp_path):
     class TimingOut(requests.Session):
         def get(self, *args, **kwargs):
-            raise requests.Timeout("read timed out")
+            msg = "read timed out"
+            raise requests.Timeout(msg)
 
     dataset = _dataset("https://example.org/catalog.csv.gz", b"x")
 

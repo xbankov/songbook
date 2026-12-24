@@ -30,7 +30,8 @@ class LoginRateLimiter:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if max_failures < 1 or window_seconds <= 0 or max_tracked_clients < 1:
-            raise ValueError("Login limiter settings must be positive")
+            msg = "Login limiter settings must be positive"
+            raise ValueError(msg)
         self._max_failures = max_failures
         self._window = window_seconds
         self._max_clients = max_tracked_clients

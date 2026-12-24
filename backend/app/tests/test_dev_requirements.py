@@ -53,9 +53,8 @@ def local_hook(hook_id: str) -> dict:
         for hook in repo["hooks"]:
             if hook["id"] == hook_id:
                 return hook
-    raise AssertionError(
-        f"local hook {hook_id} is missing from .pre-commit-config.yaml"
-    )
+    msg = f"local hook {hook_id} is missing from .pre-commit-config.yaml"
+    raise AssertionError(msg)
 
 
 def test_every_dev_requirement_is_pinned():

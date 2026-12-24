@@ -59,7 +59,8 @@ def upload_path(upload_dir: str, name: str) -> str:
     base = os.path.realpath(upload_dir)
     path = os.path.realpath(os.path.join(base, name))
     if not path.startswith(base + os.sep):
-        raise ValueError(f"Audio file name {name!r} leaves the upload folder")
+        msg = f"Audio file name {name!r} leaves the upload folder"
+        raise ValueError(msg)
     return path
 
 

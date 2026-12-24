@@ -563,7 +563,8 @@ def test_search_endpoint_uses_the_shared_fetch(monkeypatch):
 
 def test_search_endpoint_returns_nothing_when_ug_fails(monkeypatch):
     def fail(url):
-        raise UltimateGuitarError("down")
+        msg = "down"
+        raise UltimateGuitarError(msg)
 
     monkeypatch.setattr(ultimate_guitar, "fetch", fail)
     response = TestClient(app).get(
@@ -623,7 +624,8 @@ def test_fetch_identifies_itself_with_a_timeout_and_spaces_requests(
 
 def test_fetch_waits_after_a_failed_request_too(monkeypatch, fake_clock):
     def fail(url, timeout, headers):
-        raise requests.ConnectionError("down")
+        msg = "down"
+        raise requests.ConnectionError(msg)
 
     monkeypatch.setattr(ultimate_guitar.requests, "get", fail)
     for _ in range(2):

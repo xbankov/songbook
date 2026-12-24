@@ -125,7 +125,8 @@ def test_upload_rejects_an_oversized_body_before_parsing(monkeypatch):
 
     async def spy(self, *args, **kwargs):
         parsed.append(True)
-        raise AssertionError("the body must not be parsed")
+        msg = "the body must not be parsed"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(MultiPartParser, "parse", spy)
 
@@ -201,7 +202,8 @@ def test_replacing_audio_keeps_the_old_file_when_the_commit_fails(
     assert _upload(song, "take.mp3", b"first").status_code == 200
 
     async def failing_commit(self):
-        raise RuntimeError("database down")
+        msg = "database down"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(_Session, "commit", failing_commit)
     with pytest.raises(RuntimeError, match="database down"):

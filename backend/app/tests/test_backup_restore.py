@@ -191,7 +191,8 @@ async def test_restore_reports_an_epoch_it_could_not_write(api, tmp_path, monkey
         pass
 
     async def failing_rotate_epoch():
-        raise OperationalError("UPDATE sync_state", {}, Exception("connection lost"))
+        msg = "UPDATE sync_state"
+        raise OperationalError(msg, {}, Exception("connection lost"))
 
     monkeypatch.setattr(
         backup_api.subprocess,

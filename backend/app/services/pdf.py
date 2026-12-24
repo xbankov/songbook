@@ -361,7 +361,8 @@ def generate_songbook_pdf(
     per_song = per_song or [{} for _ in songs]
     html_class = _load_weasyprint_html()
     if html_class is None:
-        raise PdfRenderingUnavailable("PDF rendering is unavailable on this server.")
+        msg = "PDF rendering is unavailable on this server."
+        raise PdfRenderingUnavailable(msg)
     env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     template = env.get_template("songbook_pdf.html")
     songs_data = []

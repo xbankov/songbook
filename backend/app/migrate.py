@@ -110,12 +110,13 @@ def check_baseline(existing: dict[str, set[str]]) -> None:
         if missing:
             problems.append(f"{table} is missing {', '.join(missing)}")
     if problems:
-        raise BaselineMismatchError(
+        msg = (
             "The database has no alembic_version table and does not match the "
             f"baseline schema ({'; '.join(problems)}). Nothing was changed; "
             "fix the schema by hand, then run `alembic stamp "
             f"{BASELINE_REVISION}`."
         )
+        raise BaselineMismatchError(msg)
 
 
 def _adopt_and_upgrade(config: Config, existing: dict[str, set[str]]) -> None:

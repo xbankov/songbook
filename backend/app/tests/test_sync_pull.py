@@ -198,7 +198,8 @@ def test_a_cursor_reset_logs_its_reason_but_sends_a_fixed_detail(monkeypatch, ca
         yield None
 
     async def reset(db, since, limit):
-        raise CursorReset("The library was restored since the cursor was written.")
+        msg = "The library was restored since the cursor was written."
+        raise CursorReset(msg)
 
     monkeypatch.setattr("app.api.sync.pull_changes", reset)
     app.dependency_overrides[get_db] = no_db

@@ -52,19 +52,23 @@ def encode_cursor(cursor: Cursor) -> str:
 def decode_cursor(value: str) -> Cursor:
     """Read a cursor written by `encode_cursor`, or raise `CursorReset`."""
     if len(value) > MAX_CURSOR_LENGTH:
-        raise CursorReset("The cursor is too long.")
+        msg = "The cursor is too long."
+        raise CursorReset(msg)
     try:
         raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
         epoch_hex, seq_text = raw.decode("ascii").split(":")
         epoch = uuid.UUID(hex=epoch_hex)
         if not seq_text.isdigit():
-            raise ValueError("seq is not a non-negative integer")
+            msg = "seq is not a non-negative integer"
+            raise ValueError(msg)
         seq = int(seq_text)
         # A larger seq cannot be compared in the database.
         if seq > MAX_SEQ:
-            raise ValueError("seq is larger than the seq column allows")
+            msg = "seq is larger than the seq column allows"
+            raise ValueError(msg)
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
-        raise CursorReset("The cursor cannot be read.") from error
+        msg = "The cursor cannot be read."
+        raise CursorReset(msg) from error
     return Cursor(epoch=epoch, seq=seq)
 
 
@@ -75,9 +79,8 @@ async def current_epoch(db: AsyncSession) -> uuid.UUID:
     if epoch is None:
         # The migration writes this row and every restore rewrites it, so a
         # missing row means the database was changed by hand.
-        raise RuntimeError(
-            "sync_state has no epoch; run `python -m app.sync_epoch` to write one"
-        )
+        msg = "sync_state has no epoch; run `python -m app.sync_epoch` to write one"
+        raise RuntimeError(msg)
     return epoch
 
 
@@ -87,7 +90,8 @@ def check_cursor(value: str | None, epoch: uuid.UUID) -> int:
         return 0
     cursor = decode_cursor(value)
     if cursor.epoch != epoch:
-        raise CursorReset("The library was restored since the cursor was written.")
+        msg = "The library was restored since the cursor was written."
+        raise CursorReset(msg)
     return cursor.seq
 
 

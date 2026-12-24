@@ -158,7 +158,8 @@ def _broken_weasyprint(monkeypatch):
 
     def fake_import(name, *args, **kwargs):
         if name == "weasyprint" or name.startswith("weasyprint."):
-            raise OSError("cannot load library 'libgobject-2.0-0'")
+            msg = "cannot load library 'libgobject-2.0-0'"
+            raise OSError(msg)
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", fake_import)

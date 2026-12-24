@@ -61,7 +61,8 @@ class SongbookPrintSettings(BaseModel):
         if self.booklet and (
             self.paper_size != "A5" or self.orientation == "landscape"
         ):
-            raise ValueError("Booklet printing needs A5 paper in portrait orientation")
+            msg = "Booklet printing needs A5 paper in portrait orientation"
+            raise ValueError(msg)
         return self
 
 

@@ -30,7 +30,8 @@ class Settings(BaseSettings):
     def _validate_app_version(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("APP_VERSION must not be empty; leave it unset for dev")
+            msg = "APP_VERSION must not be empty; leave it unset for dev"
+            raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
@@ -45,13 +46,11 @@ class Settings(BaseSettings):
             "dev-secret-key-not-for-production",
         }
         if self.secret_key in insecure_keys:
-            raise ValueError(
-                "SECRET_KEY must be set to a non-default value in production"
-            )
+            msg = "SECRET_KEY must be set to a non-default value in production"
+            raise ValueError(msg)
         if self.auth_password in {"", "admin", "changeme", "password"}:
-            raise ValueError(
-                "AUTH_PASSWORD must be set to a non-default value in production"
-            )
+            msg = "AUTH_PASSWORD must be set to a non-default value in production"
+            raise ValueError(msg)
         return self
 
 

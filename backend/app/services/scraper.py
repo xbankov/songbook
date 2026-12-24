@@ -54,14 +54,16 @@ def fetch_url(url: str, allowed_hosts: tuple[str, ...] = ()) -> str:
         if parsed.scheme not in ("http", "https") or not _host_allowed(
             parsed.hostname, allowed
         ):
-            raise SongImportError("That URL points to an unsupported host.")
+            msg = "That URL points to an unsupported host."
+            raise SongImportError(msg)
         with requests.get(
             current, timeout=30, stream=True, allow_redirects=False
         ) as resp:
             if resp.status_code in _REDIRECT_STATUSES:
                 location = resp.headers.get("location")
                 if not location:
-                    raise SongImportError("That URL redirected without a destination.")
+                    msg = "That URL redirected without a destination."
+                    raise SongImportError(msg)
                 current = urljoin(current, location)
                 continue
             resp.raise_for_status()
@@ -70,11 +72,13 @@ def fetch_url(url: str, allowed_hosts: tuple[str, ...] = ()) -> str:
             for chunk in resp.iter_content(chunk_size=65536):
                 total += len(chunk)
                 if total > MAX_PAGE_BYTES:
-                    raise SongImportError("That page is too large to import.")
+                    msg = "That page is too large to import."
+                    raise SongImportError(msg)
                 chunks.append(chunk)
             encoding = resp.encoding or "utf-8"
             return b"".join(chunks).decode(encoding, errors="replace")
-    raise SongImportError("That URL redirected too many times.")
+    msg = "That URL redirected too many times."
+    raise SongImportError(msg)
 
 
 def is_supermusic_challenge(soup: BeautifulSoup) -> bool:
@@ -101,14 +105,14 @@ def parse_supermusic_html(html: str) -> SongModel:
     if body_el is None:
         if is_supermusic_challenge(soup):
             raise SongImportError(SUPERMUSIC_BLOCKED)
-        raise SongImportError("No song text found on that supermusic page.")
+        msg = "No song text found on that supermusic page."
+        raise SongImportError(msg)
     try:
         return SongModel.from_chordpro(body_el.get_text(strip=True))
     except (KeyError, IndexError, ValueError) as e:
         # Bracketed text that is not a chord, such as "[R:]" or "[x]".
-        raise SongImportError(
-            "Could not read the song text on that supermusic page."
-        ) from e
+        msg = "Could not read the song text on that supermusic page."
+        raise SongImportError(msg) from e
 
 
 def scrape_supermusic(url: str) -> SongModel:
@@ -118,12 +122,14 @@ def scrape_supermusic(url: str) -> SongModel:
         logger.error("Supermusic refused %s: %s", _loggable(url), _loggable(str(e)))
         if e.response is not None and e.response.status_code in BLOCKED_STATUSES:
             raise SongImportError(SUPERMUSIC_BLOCKED) from e
-        raise SongImportError("Could not download that supermusic page.") from e
+        msg = "Could not download that supermusic page."
+        raise SongImportError(msg) from e
     except requests.RequestException as e:
         logger.error(
             "Failed to fetch supermusic URL: %s: %s", _loggable(url), _loggable(str(e))
         )
-        raise SongImportError("Could not download that supermusic page.") from e
+        msg = "Could not download that supermusic page."
+        raise SongImportError(msg) from e
     return parse_supermusic_html(html)
 
 
@@ -148,14 +154,16 @@ def scrape_pisnicky(url: str) -> SongModel:
         )
         if _is_challenge_response(e.response):
             raise SongImportError(pisnicky.BLOCKED) from e
-        raise SongImportError("Could not download that pisnicky-akordy.cz page.") from e
+        msg = "Could not download that pisnicky-akordy.cz page."
+        raise SongImportError(msg) from e
     except requests.RequestException as e:
         logger.error(
             "Failed to fetch pisnicky-akordy.cz URL: %s: %s",
             _loggable(url),
             _loggable(str(e)),
         )
-        raise SongImportError("Could not download that pisnicky-akordy.cz page.") from e
+        msg = "Could not download that pisnicky-akordy.cz page."
+        raise SongImportError(msg) from e
     try:
         return parse_pisnicky_html(html)
     except SongImportError as e:
@@ -194,10 +202,12 @@ def import_from_url(url: str) -> SongModel:
         song = scrape_pisnicky(url)
     else:
         logger.warning("Unsupported URL: %s", _loggable(url))
-        raise SongImportError(
+        msg = (
             "Unsupported site: import works for Ultimate Guitar, supermusic "
             "and pisnicky-akordy.cz URLs."
         )
+        raise SongImportError(msg)
     if not has_lyrics(song):
-        raise SongImportError("No song text found at that URL.")
+        msg = "No song text found at that URL."
+        raise SongImportError(msg)
     return song

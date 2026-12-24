@@ -54,7 +54,8 @@ class _Session:
     async def execute(self, statement, *args, **kwargs):
         self.executed.append(statement)
         if not self.results:
-            raise AssertionError("unexpected query")
+            msg = "unexpected query"
+            raise AssertionError(msg)
         result = self.results.pop(0)
         if isinstance(result, Exception):
             raise result

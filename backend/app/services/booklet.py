@@ -20,7 +20,8 @@ def booklet_page_order(page_count: int) -> list[tuple[int, int]]:
     Indices at or past ``page_count`` are blank padding pages.
     """
     if page_count < 1:
-        raise ValueError("A booklet needs at least one page")
+        msg = "A booklet needs at least one page"
+        raise ValueError(msg)
     total = -(-page_count // PAGES_PER_SHEET) * PAGES_PER_SHEET
     sides = []
     for sheet in range(total // PAGES_PER_SHEET):

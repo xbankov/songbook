@@ -26,7 +26,8 @@ def _spotify_track_id(text: str, path: str) -> str:
     match = SPOTIFY_TRACK_PATH.fullmatch(path)
     if match and SPOTIFY_TRACK_ID.fullmatch(match.group(1)):
         return match.group(1)
-    raise InvalidListeningLink(f"Not a Spotify track link: {text}")
+    msg = f"Not a Spotify track link: {text}"
+    raise InvalidListeningLink(msg)
 
 
 def parse_listening_link(text: str) -> dict[str, str]:
@@ -39,20 +40,22 @@ def parse_listening_link(text: str) -> dict[str, str]:
             "url": f"https://open.spotify.com/track/{uri.group(1)}",
         }
     if not text or any(ch.isspace() or not ch.isprintable() for ch in text):
-        raise InvalidListeningLink(f"Not a web link: {text!r}")
+        msg = f"Not a web link: {text!r}"
+        raise InvalidListeningLink(msg)
     url = text if "://" in text else f"https://{text}"
     try:
         parsed = urlparse(url)
         parsed.port  # Raises ValueError for a port that is not a number.
     except ValueError as exc:
-        raise InvalidListeningLink(f"Not a web link: {text}") from exc
+        msg = f"Not a web link: {text}"
+        raise InvalidListeningLink(msg) from exc
     host = (parsed.hostname or "").lower()
     if parsed.scheme.lower() not in ("http", "https") or "." not in host:
-        raise InvalidListeningLink(f"Not a web link: {text}")
+        msg = f"Not a web link: {text}"
+        raise InvalidListeningLink(msg)
     if parsed.username is not None or parsed.password is not None:
-        raise InvalidListeningLink(
-            f"Links with a user name or password are not allowed: {text}"
-        )
+        msg = f"Links with a user name or password are not allowed: {text}"
+        raise InvalidListeningLink(msg)
     # The song page strips "www." too, so both sides agree on the service.
     host = host.removeprefix("www.")
     if host == "open.spotify.com":
@@ -78,7 +81,6 @@ def parse_listening_links(texts: list[str]) -> list[dict[str, str]]:
         if link not in links:
             links.append(link)
     if len(links) > MAX_LINKS:
-        raise InvalidListeningLink(
-            f"A song can have at most {MAX_LINKS} listening links."
-        )
+        msg = f"A song can have at most {MAX_LINKS} listening links."
+        raise InvalidListeningLink(msg)
     return links
