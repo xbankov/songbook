@@ -94,4 +94,27 @@ test.describe('Offline library copy', () => {
     await page.waitForTimeout(500)
     expect(syncRequests()).toBe(2)
   })
+
+  test('opens a downloaded song and performance mode while offline', async ({ page, context }) => {
+    await mockApi(page)
+    await page.goto('/songs')
+    await expect
+      .poll(async () => (await readLocal(page, 'songs')) as string[] | null)
+      .toHaveLength(2)
+    // The dev server loads each page's code on first use; open the song page
+    // once online so only the data has to come from the device.
+    await page.locator('.song-card', { hasText: song.title }).click()
+    await expect(page.locator('.song-title')).toHaveText(song.title)
+    await expect(page.locator('.device-copy-notice')).toHaveCount(0)
+    await page.goBack()
+
+    await context.setOffline(true)
+    await page.locator('.song-card', { hasText: song.title }).click()
+
+    await expect(page.locator('.song-title')).toHaveText(song.title)
+    await expect(page.locator('.device-copy-notice')).toContainText('You are offline')
+    await expect(page.locator('.offline-badge')).toBeVisible()
+    await page.getByRole('button', { name: 'Performance' }).click()
+    await expect(page.locator('.play-stage .song-title')).toHaveText(song.title)
+  })
 })
