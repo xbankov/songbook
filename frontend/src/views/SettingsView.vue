@@ -41,6 +41,9 @@ const appUpdate = useAppUpdate()
 const checkingUpdate = ref(false)
 const updateResult = ref('')
 const updateError = ref('')
+const savingSpotifyLookup = ref(false)
+const spotifyLookupSaved = ref(false)
+const spotifyLookupError = ref('')
 
 function snapshotSettings(): EditableSettings | null {
   const current = settingsStore.settings
@@ -107,6 +110,25 @@ async function saveSettings() {
     showSaved()
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Could not save settings'
+  }
+}
+
+async function saveSpotifyLookup(event: Event) {
+  const input = event.target as HTMLInputElement
+  const enabled = input.checked
+  savingSpotifyLookup.value = true
+  spotifyLookupSaved.value = false
+  spotifyLookupError.value = ''
+  try {
+    await settingsStore.updateSettings({ find_spotify_links: enabled })
+    spotifyLookupSaved.value = true
+  } catch (e: unknown) {
+    // The box must show the setting the server kept, not the failed click.
+    input.checked = !enabled
+    spotifyLookupError.value =
+      e instanceof Error ? e.message : 'Could not save the setting. Try again.'
+  } finally {
+    savingSpotifyLookup.value = false
   }
 }
 
@@ -261,6 +283,25 @@ async function restoreBackup(filename: string) {
         <button @click="saveSettings" class="btn-primary">Save</button>
         <span v-if="saved" class="saved-msg">Saved!</span>
       </div>
+    </section>
+
+    <section v-if="settingsStore.settings" class="section spotify-lookup">
+      <h2>Spotify Links</h2>
+      <label class="setting-row">
+        <input
+          type="checkbox"
+          :checked="settingsStore.settings.find_spotify_links"
+          :disabled="savingSpotifyLookup"
+          @change="saveSpotifyLookup"
+        />
+        Find Spotify links for new and imported songs
+      </label>
+      <p>
+        Looks the song up in this server's song catalog. A link is added only when the title and
+        artist match one track; a link you add yourself is never replaced.
+      </p>
+      <span v-if="spotifyLookupSaved" class="saved-msg" role="status">Saved!</span>
+      <AppNotice v-if="spotifyLookupError" type="error" :message="spotifyLookupError" />
     </section>
 
     <section v-if="nativeApp" class="section">
