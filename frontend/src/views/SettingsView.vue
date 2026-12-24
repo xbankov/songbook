@@ -57,6 +57,25 @@ function snapshotSettings(): EditableSettings | null {
   }
 }
 
+/**
+ * The display form edits the store object in place, and a settings update
+ * replaces that object with the server's reply. These two helpers carry the
+ * form's unsaved values across such an update so they are not lost.
+ */
+function unsavedDisplayEdits(): Partial<EditableSettings> {
+  const current = snapshotSettings()
+  if (!current || !initial) return {}
+  const base = initial
+  const keys = Object.keys(current) as (keyof EditableSettings)[]
+  return Object.fromEntries(
+    keys.filter((key) => current[key] !== base[key]).map((key) => [key, current[key]]),
+  )
+}
+
+function reapplyDisplayEdits(edits: Partial<EditableSettings>) {
+  if (settingsStore.settings) Object.assign(settingsStore.settings, edits)
+}
+
 function showSaved() {
   saved.value = true
   if (savedTimer) clearTimeout(savedTimer)
@@ -119,6 +138,7 @@ async function saveSpotifyLookup(event: Event) {
   savingSpotifyLookup.value = true
   spotifyLookupSaved.value = false
   spotifyLookupError.value = ''
+  const edits = unsavedDisplayEdits()
   try {
     await settingsStore.updateSettings({ find_spotify_links: enabled })
     spotifyLookupSaved.value = true
@@ -128,6 +148,7 @@ async function saveSpotifyLookup(event: Event) {
     spotifyLookupError.value =
       e instanceof Error ? e.message : 'Could not save the setting. Try again.'
   } finally {
+    reapplyDisplayEdits(edits)
     savingSpotifyLookup.value = false
   }
 }
