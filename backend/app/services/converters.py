@@ -233,7 +233,7 @@ def _valid_metadata(tag: str, value: str) -> bool:
 
 
 def split_chordpro_metadata(
-    body: str, keep_invalid: bool = True
+    body: str, *, keep_invalid: bool = True
 ) -> tuple[str, dict[str, str]]:
     """Remove ``{title}``, ``{artist}``, ``{capo}`` and ``{key}`` header lines.
 

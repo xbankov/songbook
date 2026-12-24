@@ -271,7 +271,7 @@ def test_update_songbook_stores_default_columns():
     assert response.json()["print_settings"]["default_columns"] == 2
 
 
-def _get_presets(token: bool = True):
+def _get_presets(*, token: bool = True):
     headers = {"Authorization": f"Bearer {create_access_token()}"} if token else {}
     return TestClient(app).get("/api/songbooks/print-presets", headers=headers)
 

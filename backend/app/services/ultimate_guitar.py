@@ -327,7 +327,7 @@ def _mergeable(chords: str) -> bool:
     )
 
 
-def chord_only_line(line: str, keep_indent: bool = False) -> str:
+def chord_only_line(line: str, *, keep_indent: bool = False) -> str:
     """Convert a line in place: ``[ch]X[/ch]`` becomes ``[X]``, the rest is text."""
     parts = _CHORD.split(line)
     # re.split with one group alternates text, chord, text, ...
@@ -370,7 +370,7 @@ def _header(line: str) -> str | None:
     return None
 
 
-def _matches_name(line: str, name: str | None, extra_ok: bool = False) -> bool:
+def _matches_name(line: str, name: str | None, *, extra_ok: bool = False) -> bool:
     """Whether a header line names the tab's title or artist."""
     if not name or name == "Unknown":
         return False

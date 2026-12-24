@@ -26,7 +26,7 @@ def test_chord_shape_unknown_quality_has_no_diagram():
     assert chord_shape(Chord.parse("Cxyz")) is None
 
 
-def _get(chord: str, token: bool = True):
+def _get(chord: str, *, token: bool = True):
     headers = {"Authorization": f"Bearer {create_access_token()}"} if token else {}
     return TestClient(app).get("/api/chords", params={"chord": chord}, headers=headers)
 

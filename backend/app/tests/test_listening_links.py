@@ -149,7 +149,7 @@ def _song(metadata: dict) -> Song:
     return song
 
 
-def _put(song: Song, payload, token: bool = True, session: _Session | None = None):
+def _put(song: Song, payload, *, token: bool = True, session: _Session | None = None):
     session = session or _Session(song)
 
     async def override_get_db():

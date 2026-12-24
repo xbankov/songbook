@@ -190,6 +190,7 @@ async def import_pack(
     pack: PackDefinition,
     entries: list[BatchEntry],
     selected: set[int],
+    *,
     include_duplicates: bool = False,
 ) -> PackImport:
     """Create the selected songs, tagged with the pack and its provenance.

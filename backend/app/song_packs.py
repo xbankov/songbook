@@ -71,7 +71,12 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
         else:
             asyncio.run(
                 _closing_engine(
-                    _import(pack, args.select, args.include_duplicates, out)
+                    _import(
+                        pack,
+                        args.select,
+                        out,
+                        include_duplicates=args.include_duplicates,
+                    )
                 )
             )
     except (PackError, BatchImportError) as e:
@@ -110,7 +115,7 @@ async def _dry_run(pack: PackDefinition, out: TextIO) -> None:
 
 
 async def _import(
-    pack: PackDefinition, select: str | None, include_duplicates: bool, out: TextIO
+    pack: PackDefinition, select: str | None, out: TextIO, *, include_duplicates: bool
 ) -> None:
     archive = await asyncio.to_thread(download_pack, pack)
     async with async_session_factory() as db, db.begin():

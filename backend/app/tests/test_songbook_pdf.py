@@ -340,7 +340,7 @@ def _song_start_pages(pdf_file: io.BytesIO, titles: list[str]) -> dict[str, int]
 
 
 def _songbook_start_pages(
-    titles: list[str], page_breaks: str, long_songs_start_left: bool | None
+    titles: list[str], page_breaks: str, *, long_songs_start_left: bool | None
 ) -> dict[str, int]:
     """Render an A5 songbook and return the page where each song starts.
 

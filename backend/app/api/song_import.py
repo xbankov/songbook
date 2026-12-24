@@ -162,7 +162,8 @@ async def _read_uploads(files: list[UploadFile]) -> list[Upload]:
 async def import_files(
     response: Response,
     files: list[UploadFile] = File(...),
-    dry_run: bool = Query(True),
+    *,
+    dry_run: bool = Query(default=True),
     selected: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -386,7 +387,8 @@ async def _attach_tabs(
 async def import_guitar_pro(
     response: Response,
     files: list[UploadFile] = File(...),
-    dry_run: bool = Query(True),
+    *,
+    dry_run: bool = Query(default=True),
     selected: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
