@@ -170,7 +170,7 @@ def test_songbook_pdf_leaves_out_a_deleted_song(
 ):
     printed = []
 
-    def fake_pdf(songs, **kwargs):
+    def fake_pdf(songs, settings, cover, **kwargs):
         # Settings are matched to songs by position, so the counts must agree.
         assert len(kwargs["per_song"]) == len(songs)
         printed.extend(song.title for song in songs)

@@ -14,7 +14,7 @@ from app.models.songbook import Songbook
 from app.schemas.songbook import SongbookUpdate
 from app.services.auth import create_access_token
 from app.services.music_theory import SongModel
-from app.services.pdf import generate_songbook_pdf
+from app.services.pdf import SongbookCover, generate_songbook_pdf
 from fastapi.testclient import TestClient
 
 
@@ -91,10 +91,12 @@ def test_songbook_pdf_shows_metadata_and_no_chord_chart(monkeypatch):
     generate_songbook_pdf(
         [SongModel.from_chordpro("[G]Hello [E7]world")],
         settings,
-        title="Book",
-        subtitle="Rock & roll",
+        SongbookCover(
+            title="Book",
+            subtitle="Rock & roll",
+            metadata=[("Author", "Jane"), ("Genre", "bluegrass")],
+        ),
         per_song=[{"transpose": 2}],
-        metadata=[("Author", "Jane"), ("Genre", "bluegrass")],
     )
 
     html = rendered["html"]
@@ -202,8 +204,8 @@ def test_songbook_pdf_export_passes_metadata(monkeypatch):
     async def fake_settings(_db):
         return SimpleNamespace(double_column=0, transpose=0)
 
-    def fake_pdf(songs, **kwargs):
-        captured.update(kwargs, on_event_loop=_on_event_loop())
+    def fake_pdf(songs, settings, cover, **kwargs):
+        captured.update(kwargs, cover=cover, on_event_loop=_on_event_loop())
         return BytesIO(b"%PDF-1.4")
 
     monkeypatch.setattr(export_api, "get_global_settings", fake_settings)
@@ -224,8 +226,8 @@ def test_songbook_pdf_export_passes_metadata(monkeypatch):
     assert response.status_code == 200
     # Rendering on the event loop would block all other requests.
     assert captured["on_event_loop"] is False
-    assert captured["metadata"] == [("Author", "Jane")]
-    assert captured["cover_image"] == "data:image/png;base64,aW1hZ2U="
-    assert captured["subtitle"] == "Songs for the fire"
+    assert captured["cover"].metadata == [("Author", "Jane")]
+    assert captured["cover"].image == "data:image/png;base64,aW1hZ2U="
+    assert captured["cover"].subtitle == "Songs for the fire"
     # The stored column no longer affects the PDF.
     assert "chord_diagrams" not in captured
