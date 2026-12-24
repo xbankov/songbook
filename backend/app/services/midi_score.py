@@ -126,6 +126,34 @@ class _Song:
     tempos: list[tuple[int, int]]  # (divisions, microseconds per quarter)
 
 
+@dataclass
+class _TrackNotes:
+    """What one track plays, with times in ticks."""
+
+    track_name: str = ""
+    # The program each channel had when its first note started.
+    programs: dict[int, int] = field(default_factory=dict)
+    # Notes as (start, end, pitch), in the order they end.
+    by_channel: dict[int, list[tuple[int, int, int]]] = field(default_factory=dict)
+
+    def add(self, channel: int, note: tuple[int, int, int]) -> None:
+        self.by_channel.setdefault(channel, []).append(note)
+
+
+@dataclass(frozen=True)
+class _WrittenNote:
+    """One note element of the score: a pitch, or a rest without one."""
+
+    pitch: int | None
+    duration: int
+    note_type: str
+    dotted: bool
+    voice: int
+    in_chord: bool = False
+    tie_stop: bool = False
+    tie_start: bool = False
+
+
 def check_midi(content: bytes) -> None:
     """Raise InvalidMidiFile when the content cannot be converted."""
     midi_to_musicxml(content, "MIDI")
@@ -182,54 +210,12 @@ def _quantize(tick: int, ticks_per_beat: int) -> int:
 
 
 def _collect(midi: mido.MidiFile) -> _Song:
-    tpb = midi.ticks_per_beat
     parts: list[_Part] = []
-    time_signatures: list[tuple[int, int, int]] = []
-    tempos: list[tuple[int, int]] = []
     note_count = 0
-
     for track in midi.tracks:
-        tick = 0
-        track_name = ""
-        programs: dict[int, int] = {}
-        first_programs: dict[int, int] = {}
-        open_notes: dict[tuple[int, int], list[int]] = {}
-        channel_notes: dict[int, list[tuple[int, int, int]]] = {}
-
-        for message in track:
-            tick += message.time
-            kind = message.type
-            if kind == "track_name" and not track_name:
-                track_name = message.name.strip()
-            elif kind == "time_signature":
-                time_signatures.append(
-                    (_quantize(tick, tpb), message.numerator, message.denominator)
-                )
-            elif kind == "set_tempo" and message.tempo > 0:
-                tempos.append((_quantize(tick, tpb), message.tempo))
-            elif kind == "program_change":
-                programs[message.channel] = message.program
-            elif kind == "note_on" and message.velocity > 0:
-                key = (message.channel, message.note)
-                open_notes.setdefault(key, []).append(tick)
-                first_programs.setdefault(
-                    message.channel, programs.get(message.channel, 0)
-                )
-            elif kind in ("note_off", "note_on"):
-                starts = open_notes.get((message.channel, message.note))
-                if starts:
-                    start = starts.pop(0)
-                    channel_notes.setdefault(message.channel, []).append(
-                        (start, tick, message.note)
-                    )
-
-        # A note still sounding when its track ends stops there.
-        for (channel, pitch), starts in open_notes.items():
-            for start in starts:
-                channel_notes.setdefault(channel, []).append((start, tick, pitch))
-
-        for channel in sorted(channel_notes):
-            raw = channel_notes[channel]
+        notes = _track_notes(track)
+        for channel in sorted(notes.by_channel):
+            raw = notes.by_channel[channel]
             note_count += len(raw)
             if note_count > MAX_MIDI_NOTES:
                 msg = (
@@ -237,22 +223,82 @@ def _collect(midi: mido.MidiFile) -> _Song:
                     f"(the limit is {MAX_MIDI_NOTES:,})."
                 )
                 raise InvalidMidiFile(msg)
-            part = _Part(
-                name=_part_name(track_name, channel, len(parts), len(channel_notes)),
-                channel=channel,
-                program=first_programs.get(channel, 0),
+            name = _part_name(
+                notes.track_name, channel, len(parts), len(notes.by_channel)
             )
-            for start, end, pitch in raw:
-                q_start = _quantize(start, tpb)
-                # A very short note still gets one grid step so it is heard.
-                q_end = max(_quantize(end, tpb), q_start + 1)
-                part.notes.append(_Note(q_start, q_end, pitch))
-            parts.append(part)
-
+            parts.append(
+                _Part(
+                    name=name,
+                    channel=channel,
+                    program=notes.programs[channel],
+                    notes=[_quantized_note(note, midi.ticks_per_beat) for note in raw],
+                )
+            )
     if not parts:
         msg = "This MIDI file has no notes to play."
         raise InvalidMidiFile(msg)
+    time_signatures, tempos = _timing(midi)
     return _Song(parts, time_signatures, tempos)
+
+
+def _track_notes(track: mido.MidiTrack) -> _TrackNotes:
+    result = _TrackNotes()
+    tick = 0
+    programs: dict[int, int] = {}
+    # Start ticks of the notes still sounding, by channel and pitch.
+    open_notes: dict[tuple[int, int], list[int]] = {}
+    for message in track:
+        tick += message.time
+        kind = message.type
+        if kind == "track_name" and not result.track_name:
+            result.track_name = message.name.strip()
+        elif kind == "program_change":
+            programs[message.channel] = message.program
+        elif kind == "note_on" and message.velocity > 0:
+            key = (message.channel, message.note)
+            open_notes.setdefault(key, []).append(tick)
+            result.programs.setdefault(
+                message.channel, programs.get(message.channel, 0)
+            )
+        # A note_on without velocity ends a note, like note_off.
+        elif kind in ("note_off", "note_on"):
+            starts = open_notes.get((message.channel, message.note))
+            if starts:
+                result.add(message.channel, (starts.pop(0), tick, message.note))
+
+    # A note still sounding when its track ends stops there.
+    for (channel, pitch), starts in open_notes.items():
+        for start in starts:
+            result.add(channel, (start, tick, pitch))
+    return result
+
+
+def _quantized_note(note: tuple[int, int, int], ticks_per_beat: int) -> _Note:
+    start, end, pitch = note
+    grid_start = _quantize(start, ticks_per_beat)
+    # A very short note still gets one grid step so it is heard.
+    grid_end = max(_quantize(end, ticks_per_beat), grid_start + 1)
+    return _Note(grid_start, grid_end, pitch)
+
+
+def _timing(
+    midi: mido.MidiFile,
+) -> tuple[list[tuple[int, int, int]], list[tuple[int, int]]]:
+    """The time signatures and tempos of all tracks, as `_Song` holds them."""
+    time_signatures: list[tuple[int, int, int]] = []
+    tempos: list[tuple[int, int]] = []
+    for track in midi.tracks:
+        tick = 0
+        for message in track:
+            tick += message.time
+            position = _quantize(tick, midi.ticks_per_beat)
+            if message.type == "time_signature":
+                time_signatures.append(
+                    (position, message.numerator, message.denominator)
+                )
+            elif message.type == "set_tempo" and message.tempo > 0:
+                tempos.append((position, message.tempo))
+    return time_signatures, tempos
 
 
 def _part_name(track_name: str, channel: int, index: int, channels: int) -> str:
@@ -422,8 +468,7 @@ def _write_score(
 
     for number, (part, part_voices) in enumerate(zip(parts, voices), start=1):
         _write_part(
-            score,
-            f"P{number}",
+            etree.SubElement(score, "part", id=f"P{number}"),
             part,
             part_voices,
             measures,
@@ -443,15 +488,13 @@ def _clef(part: _Part) -> tuple[str, int]:
 
 
 def _write_part(
-    score: etree._Element,
-    part_id: str,
+    part_element: etree._Element,
     part: _Part,
     voices: list[list[_Chord]],
     measures: list[_Measure],
     *,
     with_tempo: bool,
 ) -> None:
-    part_element = etree.SubElement(score, "part", id=part_id)
     for number, measure in enumerate(measures, start=1):
         measure_element = etree.SubElement(part_element, "measure", number=str(number))
         if number == 1 or measure.show_time:
@@ -509,59 +552,49 @@ def _write_segment(
     measure_element: etree._Element, segment: _Segment, voice: int
 ) -> None:
     values = _note_values(segment.end - segment.start)
+    pitches = segment.pitches or (None,)
     for index, (duration, note_type, dotted) in enumerate(values):
         tie_stop = segment.tie_from_previous or index > 0
         tie_start = segment.tie_to_next or index < len(values) - 1
-        if not segment.pitches:
-            _write_note(measure_element, None, duration, note_type, dotted, voice)
-            continue
-        for chord_index, pitch in enumerate(segment.pitches):
-            _write_note(
-                measure_element,
-                pitch,
-                duration,
-                note_type,
-                dotted,
-                voice,
+        for chord_index, pitch in enumerate(pitches):
+            note = _WrittenNote(
+                pitch=pitch,
+                duration=duration,
+                note_type=note_type,
+                dotted=dotted,
+                voice=voice,
                 in_chord=chord_index > 0,
-                tie_stop=tie_stop,
-                tie_start=tie_start,
+                # Rests are never tied.
+                tie_stop=tie_stop and pitch is not None,
+                tie_start=tie_start and pitch is not None,
             )
+            _write_note(measure_element, note)
 
 
-def _write_note(
-    measure_element: etree._Element,
-    pitch: int | None,
-    duration: int,
-    note_type: str,
-    dotted: bool,
-    voice: int,
-    *,
-    in_chord: bool = False,
-    tie_stop: bool = False,
-    tie_start: bool = False,
-) -> None:
-    note = etree.SubElement(measure_element, "note")
-    if in_chord:
-        etree.SubElement(note, "chord")
-    if pitch is None:
-        etree.SubElement(note, "rest")
+def _write_note(measure_element: etree._Element, note: _WrittenNote) -> None:
+    element = etree.SubElement(measure_element, "note")
+    if note.in_chord:
+        etree.SubElement(element, "chord")
+    if note.pitch is None:
+        etree.SubElement(element, "rest")
     else:
-        step, alter = STEPS[pitch % 12]
-        pitch_element = etree.SubElement(note, "pitch")
+        step, alter = STEPS[note.pitch % 12]
+        pitch_element = etree.SubElement(element, "pitch")
         etree.SubElement(pitch_element, "step").text = step
         if alter:
             etree.SubElement(pitch_element, "alter").text = str(alter)
-        etree.SubElement(pitch_element, "octave").text = str(pitch // 12 - 1)
-    etree.SubElement(note, "duration").text = str(duration)
-    ties = [kind for kind, on in (("stop", tie_stop), ("start", tie_start)) if on]
+        etree.SubElement(pitch_element, "octave").text = str(note.pitch // 12 - 1)
+    etree.SubElement(element, "duration").text = str(note.duration)
+    ties = [
+        kind for kind, on in (("stop", note.tie_stop), ("start", note.tie_start)) if on
+    ]
     for kind in ties:
-        etree.SubElement(note, "tie", type=kind)
-    etree.SubElement(note, "voice").text = str(voice)
-    etree.SubElement(note, "type").text = note_type
-    if dotted:
-        etree.SubElement(note, "dot")
+        etree.SubElement(element, "tie", type=kind)
+    etree.SubElement(element, "voice").text = str(note.voice)
+    etree.SubElement(element, "type").text = note.note_type
+    if note.dotted:
+        etree.SubElement(element, "dot")
     if ties:
-        notations = etree.SubElement(note, "notations")
+        notations = etree.SubElement(element, "notations")
         for kind in ties:
             etree.SubElement(notations, "tied", type=kind)
