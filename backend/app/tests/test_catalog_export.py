@@ -281,7 +281,8 @@ def test_query_results_do_not_reuse_a_variable_name():
     # The query service crashes on "(MIN(?x) AS ?x)".
     select, where = catalog_export.DETAIL_QUERY.split("WHERE", 1)
     for name in re.findall(r"AS \?(\w+)\)", select):
-        assert f"?{name} " not in where and f"?{name})" not in where, name
+        assert f"?{name} " not in where
+        assert f"?{name})" not in where
 
 
 def test_a_server_error_names_the_exception_not_the_query():

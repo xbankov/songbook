@@ -90,7 +90,7 @@ def test_parses_title_artist_and_body():
 
 
 @pytest.mark.parametrize(
-    "token, expected",
+    ("token", "expected"),
     [
         ("Es", "Eb"),
         ("As", "Ab"),
@@ -290,9 +290,11 @@ def test_logged_url_escapes_control_characters(caplog, monkeypatch):
         lambda *args, **kwargs: (_ for _ in ()).throw(requests.ConnectionError("down")),
     )
 
-    with caplog.at_level(logging.ERROR, logger="app.services.scraper"):
-        with pytest.raises(SongImportError):
-            import_from_url("https://pisnicky-akordy.cz/a\nFORGED")
+    with (
+        caplog.at_level(logging.ERROR, logger="app.services.scraper"),
+        pytest.raises(SongImportError),
+    ):
+        import_from_url("https://pisnicky-akordy.cz/a\nFORGED")
 
     assert "\nFORGED" not in caplog.text
     assert "\\nFORGED" in caplog.text
@@ -303,8 +305,10 @@ def test_parser_failure_is_logged(caplog, monkeypatch):
         scraper, "fetch_url", lambda url, *args, **kwargs: "<html>No song</html>"
     )
 
-    with caplog.at_level(logging.WARNING, logger="app.services.scraper"):
-        with pytest.raises(SongImportError, match="No song text"):
-            import_from_url(PISNICKY_URL)
+    with (
+        caplog.at_level(logging.WARNING, logger="app.services.scraper"),
+        pytest.raises(SongImportError, match="No song text"),
+    ):
+        import_from_url(PISNICKY_URL)
 
     assert "parse failed" in caplog.text

@@ -135,7 +135,7 @@ def test_tab_staff_lines_are_dropped():
 
 
 @pytest.mark.parametrize(
-    "header, label, title",
+    ("header", "label", "title"),
     [
         ("Chorus", "chorus", None),
         ("Refrain", "chorus", "Refrain"),
@@ -646,7 +646,7 @@ def test_fetch_reports_http_errors(monkeypatch, fake_clock):
 
 
 @pytest.mark.parametrize(
-    "url, source",
+    ("url", "source"),
     [
         ("https://tabs.ultimate-guitar.com/tab/a/b-chords-1", "ultimate-guitar"),
         ("https://ultimate-guitar.com/tab/a", "ultimate-guitar"),

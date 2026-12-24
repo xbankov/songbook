@@ -21,30 +21,26 @@ from app.services.batch_import import (
 )
 from fastapi.testclient import TestClient
 
-CHORDPRO = "\n".join(
-    [
-        "{title: Wagon Wheel}",
-        "{artist: Old Crow Medicine Show}",
-        "{capo: 2}",
-        "{key: A}",
-        "{comment: Banjo kicks off}",
-        "{tempo: 120}",
-        "{start_of_chorus}",
-        "[A]Rock me momma like a [E]wagon wheel",
-        "{end_of_chorus}",
-    ]
+CHORDPRO = (
+    "{title: Wagon Wheel}\n"
+    "{artist: Old Crow Medicine Show}\n"
+    "{capo: 2}\n"
+    "{key: A}\n"
+    "{comment: Banjo kicks off}\n"
+    "{tempo: 120}\n"
+    "{start_of_chorus}\n"
+    "[A]Rock me momma like a [E]wagon wheel\n"
+    "{end_of_chorus}"
 )
 
-PLAIN = "\n".join(
-    [
-        "Wagon Wheel",
-        "",
-        "[Verse]",
-        "G          D",
-        "Heading down south to the land of the pines",
-        "Em                    C",
-        "Riding my horse into North Caroline",
-    ]
+PLAIN = (
+    "Wagon Wheel\n"
+    "\n"
+    "[Verse]\n"
+    "G          D\n"
+    "Heading down south to the land of the pines\n"
+    "Em                    C\n"
+    "Riding my horse into North Caroline"
 )
 
 

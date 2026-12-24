@@ -99,7 +99,7 @@ class TestBigBandSet:
 
 class TestNames:
     @pytest.mark.parametrize(
-        "name, label",
+        ("name", "label"),
         [
             ("Alto 1.pdf", "Alto Sax 1"),
             ("TENOR_2.PDF", "Tenor Sax 2"),
@@ -128,7 +128,7 @@ class TestNames:
         assert identify_part(name).label == label
 
     @pytest.mark.parametrize(
-        "name, label",
+        ("name", "label"),
         [
             ("Altsaxophon 1.pdf", "Alto Sax 1"),
             ("Tenorsaxophon 2.pdf", "Tenor Sax 2"),
@@ -211,7 +211,7 @@ class TestNames:
         assert identify_part("Take 5 - Alto Sax.pdf").number is None
 
     @pytest.mark.parametrize(
-        "name, label", [("Drums v2.pdf", "Drums"), ("Trumpet v3.pdf", "Trumpet")]
+        ("name", "label"), [("Drums v2.pdf", "Drums"), ("Trumpet v3.pdf", "Trumpet")]
     )
     def test_version_suffix_is_not_a_roman_part_number(self, name: str, label: str):
         assert identify_part(name).label == label

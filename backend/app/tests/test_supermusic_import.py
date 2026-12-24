@@ -183,7 +183,7 @@ UG_URL = "https://tabs.ultimate-guitar.com/tab/a/b-chords-1"
 
 
 @pytest.mark.parametrize(
-    "path, status", [("/api/songs/import", 201), ("/api/search/import", 200)]
+    ("path", "status"), [("/api/songs/import", 201), ("/api/search/import", 200)]
 )
 def test_ultimate_guitar_song_still_imports(session, monkeypatch, path, status):
     page = _ug_page("[tab][ch]G[/ch]\nHello world[/tab]")

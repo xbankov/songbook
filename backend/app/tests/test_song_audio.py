@@ -297,7 +297,7 @@ def test_upload_path_stays_inside_the_upload_folder(tmp_path):
     expected = tmp_path.resolve() / f"{SONG_ID}.webm"
     assert upload_path(str(tmp_path), f"{SONG_ID}.webm") == str(expected)
     for name in ("../x.webm", "/etc/passwd", "", "."):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="leaves the upload folder"):
             upload_path(str(tmp_path), name)
 
 

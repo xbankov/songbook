@@ -21,7 +21,8 @@ BOOKMARKS_HTML = """<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <DL><p>
     <DT><H3>Chords</H3>
     <DL><p>
-        <DT><A HREF="https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-27596">Wonderwall Chords by Oasis &amp; friends</A>
+        <DT><A HREF="https://tabs.ultimate-guitar.com/tab/oasis/\
+wonderwall-chords-27596">Wonderwall Chords by Oasis &amp; friends</A>
         <DT><A HREF="javascript:alert(1)">Bookmarklet</A>
     </DL><p>
     <DT><A HREF="place:sort=8&maxResults=10">Recent tags</A>
@@ -191,7 +192,8 @@ def test_bookmarks_keep_web_links_and_report_the_others():
     assert rows[1].error == "Only http and https links can be imported."
     assert rows[2].error == "Only http and https links can be imported."
     # A page that is not a song is still a readable link; matching decides.
-    assert rows[3].url == "https://example.com/news" and rows[3].error is None
+    assert rows[3].url == "https://example.com/news"
+    assert rows[3].error is None
     assert all(row.title is None for row in rows)
     assert rows[0].line == 8
 
@@ -339,7 +341,7 @@ def test_a_bad_duration_in_milliseconds_is_reported():
 
 
 @pytest.mark.parametrize(
-    "column,value",
+    ("column", "value"),
     [
         ("duration (ms)", "9" * 5000),
         ("duration", "9" * 5000),
@@ -366,7 +368,7 @@ def test_an_isrc_with_non_ascii_digits_is_refused():
 
 
 @pytest.mark.parametrize(
-    "column,value",
+    ("column", "value"),
     [
         ("duration", "\u0662\u0665\u0668"),
         ("duration", "4:\u0661\u0668"),

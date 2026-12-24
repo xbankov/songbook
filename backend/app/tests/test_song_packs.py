@@ -193,14 +193,16 @@ def test_an_id_that_does_not_match_the_file_name_is_rejected(tmp_path):
 def test_an_invalid_definition_names_the_file(tmp_path, overrides):
     _write(tmp_path, _definition(**overrides), name="test-pack")
 
-    with pytest.raises(PackError, match="Invalid pack definition test-pack.json"):
+    with pytest.raises(PackError, match=r"Invalid pack definition test-pack\.json"):
         load_packs(tmp_path)
 
 
 def test_a_definition_that_is_not_json_names_the_file(tmp_path):
     (tmp_path / "broken.json").write_text("{")
 
-    with pytest.raises(PackError, match="Cannot read the pack definition broken.json"):
+    with pytest.raises(
+        PackError, match=r"Cannot read the pack definition broken\.json"
+    ):
         load_packs(tmp_path)
 
 

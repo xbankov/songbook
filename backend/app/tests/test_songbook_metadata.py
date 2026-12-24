@@ -43,14 +43,14 @@ class _Session:
 
 def _songbook(**fields) -> Songbook:
     now = datetime.now(UTC)
-    defaults = dict(
-        id=uuid4(),
-        name="Book",
-        description="",
-        chord_diagrams="none",
-        created_at=now,
-        updated_at=now,
-    )
+    defaults = {
+        "id": uuid4(),
+        "name": "Book",
+        "description": "",
+        "chord_diagrams": "none",
+        "created_at": now,
+        "updated_at": now,
+    }
     defaults.update(fields)
     songbook = Songbook(**defaults)
     songbook.entries = []

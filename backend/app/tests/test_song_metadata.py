@@ -24,16 +24,14 @@ from fastapi.testclient import TestClient
 
 CLEAN_BODY = "{start_of_verse}\n[G]Hello [C]world\n{end_of_verse}"
 
-TAGGED_BODY = "\n".join(
-    [
-        "{title: Old Title}",
-        "{artist: Old Artist}",
-        "{capo: 3}",
-        "{key: G}",
-        "{start_of_verse}",
-        "[G]Hello [C]world",
-        "{end_of_verse}",
-    ]
+TAGGED_BODY = (
+    "{title: Old Title}\n"
+    "{artist: Old Artist}\n"
+    "{capo: 3}\n"
+    "{key: G}\n"
+    "{start_of_verse}\n"
+    "[G]Hello [C]world\n"
+    "{end_of_verse}"
 )
 
 
@@ -80,18 +78,18 @@ class _Session:
 
 def _song(**overrides) -> Song:
     now = datetime.now(UTC)
-    values = dict(
-        id=uuid4(),
-        title="New Title",
-        artist="New Artist",
-        capo=0,
-        key="G",
-        body=CLEAN_BODY,
-        metadata_={},
-        version=1,
-        created_at=now,
-        updated_at=now,
-    )
+    values = {
+        "id": uuid4(),
+        "title": "New Title",
+        "artist": "New Artist",
+        "capo": 0,
+        "key": "G",
+        "body": CLEAN_BODY,
+        "metadata_": {},
+        "version": 1,
+        "created_at": now,
+        "updated_at": now,
+    }
     values.update(overrides)
     song = Song(**values)
     song.tags = []
@@ -148,16 +146,14 @@ def test_analyze_without_chords_returns_empty_evidence():
 
 
 def test_split_removes_metadata_lines_and_keeps_other_directives():
-    body = "\n".join(
-        [
-            "{ Title : Song }",
-            "{ARTIST: Band}",
-            "",
-            "{comment: intro}",
-            "{start_of_chorus}",
-            "[G]La",
-            "{end_of_chorus}",
-        ]
+    body = (
+        "{ Title : Song }\n"
+        "{ARTIST: Band}\n"
+        "\n"
+        "{comment: intro}\n"
+        "{start_of_chorus}\n"
+        "[G]La\n"
+        "{end_of_chorus}"
     )
 
     clean, values = split_chordpro_metadata(body)
@@ -270,9 +266,11 @@ def test_update_strips_tags_and_keeps_the_sent_fields():
     assert (data["title"], data["artist"], data["capo"]) == ("Renamed", "New Artist", 0)
     # The request left the key out, so the stored key stays.
     assert data["key"] == "G"
-    assert "{title" not in data["body"] and "{key" not in data["body"]
+    assert "{title" not in data["body"]
+    assert "{key" not in data["body"]
     version = next(obj for obj in db.added if isinstance(obj, SongVersion))
-    assert version.title == "Renamed" and version.body == data["body"]
+    assert version.title == "Renamed"
+    assert version.body == data["body"]
 
 
 def test_bulk_export_chordpro_uses_the_song_fields():
@@ -303,7 +301,8 @@ def test_transpose_updates_the_key_field_and_keeps_tags_out_of_the_body():
     assert response.status_code == 200
     data = response.json()
     assert data["key"] == "A"
-    assert "[A]Hello" in data["body"] and "[D]world" in data["body"]
+    assert "[A]Hello" in data["body"]
+    assert "[D]world" in data["body"]
     assert "{" not in data["body"]
 
 
@@ -356,7 +355,14 @@ def test_transpose_chordpro_body_keeps_comments():
 
 
 def test_split_keeps_a_mid_song_key_change():
-    body = "{title: Song}\n{key: G}\n[G]First verse\n\n{key: A}\n[A]Last verse"
+    body = (
+        "{title: Song}\n"
+        "{key: G}\n"
+        "[G]First verse\n"
+        "\n"
+        "{key: A}\n"
+        "[A]Last verse"
+    )
 
     clean, values = split_chordpro_metadata(body)
 

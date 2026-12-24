@@ -17,19 +17,11 @@ ignore = [
   "B008",    # Until the Annotated dependency style is adopted.
   # Temporary: small findings in many places, not fixed yet. Remove a line
   # together with its last finding.
-  "C408",
-  "FLY002",
-  "PT006",
-  "PT011",
-  "PT018",
   "RUF001",
-  "RUF043",
-  "RUF059",
   "S105",    # Setting names and "bearer" are mistaken for passwords.
   "S106",    # Same.
   "S608",    # SQL built from fixed table names.
   "S701",    # Tests render plain text, not HTML.
-  "SIM117",
   "T201",    # Command-line tools print their result.
 ]
 

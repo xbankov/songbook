@@ -39,7 +39,8 @@ def _assert_measures_are_full(score: etree._Element) -> None:
                     continue
                 voice = element.findtext("voice")
                 totals[voice] = totals.get(voice, 0) + int(element.findtext("duration"))
-            assert totals and all(total == length for total in totals.values())
+            assert totals
+            assert all(total == length for total in totals.values())
 
 
 def test_two_tracks_become_two_parts_with_their_instruments():
