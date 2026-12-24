@@ -13,7 +13,7 @@ from app.services import cover_image
 from app.services.auth import create_access_token
 from app.services.cover_image import InvalidCoverImageError, cover_image_media_type
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageFile
 from sqlalchemy import inspect
 
 OLD_UPDATE = datetime(2026, 1, 1, tzinfo=UTC)
@@ -211,6 +211,27 @@ def test_cover_image_requires_login(method):
     response = TestClient(app).request(method, f"/api/songbooks/{uuid4()}/cover-image")
 
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize("image_format", ["JPEG", "PNG", "WEBP"])
+def test_cut_off_image_is_refused_when_pillow_accepts_truncated_files(
+    monkeypatch, image_format
+):
+    # WeasyPrint turns this on for the whole process when it is imported.
+    monkeypatch.setattr(ImageFile, "LOAD_TRUNCATED_IMAGES", True)
+    content = _image(image_format, size=(200, 150))
+
+    with pytest.raises(InvalidCoverImageError, match="damaged"):
+        cover_image_media_type(content[: len(content) // 2])
+
+
+@pytest.mark.parametrize("image_format", ["JPEG", "PNG", "WEBP"])
+def test_whole_image_is_accepted_when_pillow_accepts_truncated_files(
+    monkeypatch, image_format
+):
+    monkeypatch.setattr(ImageFile, "LOAD_TRUNCATED_IMAGES", True)
+
+    assert cover_image_media_type(_image(image_format)).startswith("image/")
 
 
 def test_image_with_too_many_pixels_is_refused(monkeypatch):
