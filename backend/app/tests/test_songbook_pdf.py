@@ -23,7 +23,7 @@ def _page_rule(html: str) -> str:
 
 
 def render_songbook(songs: list[dict]) -> str:
-    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     return env.get_template("songbook_pdf.html").render(
         songbook_title="Book",
         songbook_description="",
@@ -76,7 +76,7 @@ def test_songbook_pdf_has_a_toc_and_per_song_columns():
 
 
 def test_song_pdf_has_the_new_page_layout():
-    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)))
+    env = Environment(loader=FileSystemLoader(str(TEMPLATE_DIR)), autoescape=True)
     html = env.get_template("song_pdf.html").render(
         title="Song",
         artist="Artist",

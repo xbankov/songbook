@@ -45,7 +45,7 @@ def downgrade() -> None:
 def _mark_live(entity_type: str, ids_query: str) -> None:
     """Give the feed rows of the selected records a new seq, as not deleted."""
     op.execute(
-        "UPDATE sync_changes SET deleted = false, changed_at = now(), "
-        "seq = nextval('sync_changes_seq') "
+        "UPDATE sync_changes SET deleted = false, "  # noqa: S608  fixed names
+        "changed_at = now(), seq = nextval('sync_changes_seq') "
         f"WHERE entity_type = '{entity_type}' AND entity_id IN ({ids_query})"
     )

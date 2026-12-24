@@ -6,6 +6,8 @@ include = ["app/**/*.py", "migrations/**/*.py"]
 
 [tool.ruff.lint]
 select = ["ALL"]
+# Song pages and catalogs separate a title and an artist with an en dash.
+allowed-confusables = ["–"]
 ignore = [
   "D",       # Docstrings: the code explains "why" in comments, not on every function.
   "COM812",  # Conflicts with the formatter.
@@ -15,14 +17,6 @@ ignore = [
   "TD",      # TODO policy lives in GitHub issues.
   "FAST002", # Until the Annotated dependency style is adopted.
   "B008",    # Until the Annotated dependency style is adopted.
-  # Temporary: small findings in many places, not fixed yet. Remove a line
-  # together with its last finding.
-  "RUF001",
-  "S105",    # Setting names and "bearer" are mistaken for passwords.
-  "S106",    # Same.
-  "S608",    # SQL built from fixed table names.
-  "S701",    # Tests render plain text, not HTML.
-  "T201",    # Command-line tools print their result.
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -39,6 +33,8 @@ ignore = [
   "SLF001",
 ]
 "migrations/**" = ["ANN", "ERA", "INP001"]
+# Command-line tools print their errors.
+"app/{catalog,song_packs}.py" = ["T201"]
 # The first argument of RejectedError is a short code for the client, not a message.
 "app/services/sync_push.py" = ["EM101"]
 

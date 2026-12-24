@@ -4,12 +4,13 @@ from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://songbook:changeme@localhost:5432/songbook"
-    secret_key: str = "changeme-secret-key-rotate-in-production"
+    # Production refuses the default key and password; see the validator below.
+    secret_key: str = "changeme-secret-key-rotate-in-production"  # noqa: S105  as above
     cors_origins: str = "http://localhost:8081,http://localhost:5173"
     redis_url: str = "redis://localhost:6379/0"
     access_token_expire_minutes: int = 1440
     auth_username: str = "admin"
-    auth_password: str = "admin"
+    auth_password: str = "admin"  # noqa: S105  as above
     environment: str = "development"
     backup_dir: str = "/backups"
     backup_retention_days: int = 7
