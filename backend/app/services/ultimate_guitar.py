@@ -436,6 +436,23 @@ def _drop_leading_header(
     return lines[index:]
 
 
+def _next_header(lines: list[str], index: int) -> int:
+    """Index of the first section header from `index` on, or the end."""
+    while index < len(lines) and _header(lines[index]) is None:
+        index += 1
+    return index
+
+
+def _content_line(line: str, following: str) -> tuple[str, bool]:
+    """The ChordPro line, and whether the lyric line below was merged into it."""
+    if not _is_chord_line(line):
+        # Lyrics without chords, or text with chords inline already.
+        return chord_only_line(line), False
+    if _mergeable(line) and _is_lyric(following):
+        return merge_chord_line(line, following), True
+    return chord_only_line(line, keep_indent=True), False
+
+
 def parse_content(
     content: str, title: str | None = None, artist: str | None = None
 ) -> list[Section]:
@@ -472,8 +489,7 @@ def parse_content(
         if _NOTES.match(line) and (sections or current):
             # Footnotes and the alternate-chord/tab lines that follow run
             # until the next section, or to the end of the tab.
-            while index < len(lines) and _header(lines[index]) is None:
-                index += 1
+            index = _next_header(lines, index)
             continue
         next_header = _header(line)
         if next_header is not None:
@@ -481,18 +497,11 @@ def parse_content(
             header = next_header
             label, section_title = _section_for(header)
             current = []
-        elif _STAFF.fullmatch(line):
-            continue
-        elif _is_chord_line(line):
+        elif not _STAFF.fullmatch(line):
             following = lines[index] if index < len(lines) else ""
-            if _mergeable(line) and _is_lyric(following):
-                current.append(merge_chord_line(line, following))
-                index += 1
-            else:
-                current.append(chord_only_line(line, keep_indent=True))
-        else:
-            # Lyrics without chords, or text with chords inline already.
-            current.append(chord_only_line(line))
+            converted, merged = _content_line(line, following)
+            current.append(converted)
+            index += merged
     close()
     return sections
 

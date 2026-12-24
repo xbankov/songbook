@@ -262,28 +262,31 @@ def _too_large(limit: int = MAX_TEXT_BYTES) -> str:
     return f"File is too large (max {limit // (1024 * 1024)} MB)."
 
 
+def _upload_error(upload: Upload) -> str | None:
+    """Why the file is refused before its text is read, or None."""
+    if upload.error:
+        return upload.error
+    suffix = PurePosixPath(upload.name).suffix.lower()
+    if suffix == ".zip":
+        return "Nested zip archives are not unpacked."
+    if suffix not in ALLOWED_EXTENSIONS:
+        return (
+            f"Unsupported file type {suffix or '(none)'}: "
+            f"use {', '.join(ALLOWED_EXTENSIONS)} or .zip."
+        )
+    if len(upload.data) > MAX_TEXT_BYTES:
+        return _too_large()
+    return None
+
+
 def _entry(index: int, upload: Upload) -> BatchEntry:
     entry = BatchEntry(
         index=index,
         filename=upload.name,
         title=title_from_name(upload.name),
     )
-    if upload.error:
-        entry.error = upload.error
-        return entry
-
-    suffix = PurePosixPath(upload.name).suffix.lower()
-    if suffix == ".zip":
-        entry.error = "Nested zip archives are not unpacked."
-        return entry
-    if suffix not in ALLOWED_EXTENSIONS:
-        entry.error = (
-            f"Unsupported file type {suffix or '(none)'}: "
-            f"use {', '.join(ALLOWED_EXTENSIONS)} or .zip."
-        )
-        return entry
-    if len(upload.data) > MAX_TEXT_BYTES:
-        entry.error = _too_large()
+    entry.error = _upload_error(upload)
+    if entry.error:
         return entry
     try:
         text = decode_text(upload.data)
