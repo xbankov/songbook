@@ -8,10 +8,13 @@ from typing import Any
 from app.config import settings as app_settings
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
+from app.models.catalog import CatalogSong
 from app.models.song import Song
+from app.schemas.catalog import SpotifyLinkChoice, SpotifyLookupOut, SpotifyTrackOut
 from app.schemas.song import ListeningLinksUpdate, SongOut, YoutubeLinkUpdate
 from app.services.listening_links import (
     InvalidListeningLinkError,
+    keep_found_details,
     parse_listening_links,
 )
 from app.services.song_audio import (
@@ -24,6 +27,13 @@ from app.services.song_audio import (
     save_capped,
     stored_audio_name,
     upload_path,
+)
+from app.services.spotify_links import (
+    Confidence,
+    SpotifyLinkExistsError,
+    attach_spotify_link,
+    find_spotify_tracks,
+    has_spotify_link,
 )
 from app.services.youtube import canonical_youtube_url
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -176,10 +186,66 @@ async def set_listening_links(
         ) from exc
     meta = dict(song.metadata_ or {})
     if links:
-        meta["listening_links"] = links
+        meta["listening_links"] = keep_found_details(links, meta.get("listening_links"))
     else:
         meta.pop("listening_links", None)
     song.metadata_ = meta
+    await db.flush()
+    await db.refresh(song)
+    return song
+
+
+def _attach(song: Song, track: CatalogSong, confidence: Confidence) -> None:
+    try:
+        attach_spotify_link(song, track, confidence)
+    except SpotifyLinkExistsError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except InvalidListeningLinkError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.post("/{song_id}/spotify-link/find")
+async def find_spotify_link(
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+) -> SpotifyLookupOut:
+    """Look up the song's Spotify track in the local catalog.
+
+    A certain match is attached at once; otherwise up to three tracks are
+    returned for the user to choose from, and nothing is saved. The lookup
+    reads only the local catalog, never a third-party service.
+    """
+    if has_spotify_link(song.metadata_):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This song has a Spotify link already. Remove it to look up another.",
+        )
+    lookup = await find_spotify_tracks(db, song.title, song.artist)
+    if lookup.match is not None:
+        _attach(song, lookup.match, "high")
+        await db.flush()
+        await db.refresh(song)
+    return SpotifyLookupOut(
+        song=SongOut.model_validate(song),
+        found=SpotifyTrackOut.model_validate(lookup.match) if lookup.match else None,
+        candidates=[SpotifyTrackOut.model_validate(c) for c in lookup.candidates],
+    )
+
+
+@router.put("/{song_id}/spotify-link", response_model=SongOut)
+async def choose_spotify_link(
+    body: SpotifyLinkChoice,
+    song: Song = Depends(load_song_for_update),
+    db: AsyncSession = Depends(get_db),
+) -> Song:
+    """Attach the catalog track the user picked from a lookup's candidates."""
+    track = await db.get(CatalogSong, body.wikidata_id)
+    if track is None or not track.spotify_track_id:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            "The catalog no longer has this Spotify track. Look up the link again.",
+        )
+    _attach(song, track, "chosen")
     await db.flush()
     await db.refresh(song)
     return song

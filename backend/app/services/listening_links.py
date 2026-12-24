@@ -5,6 +5,7 @@ an embedded player, so every URL is checked and stored in a canonical form.
 """
 
 import re
+from typing import Any
 from urllib.parse import urlparse
 
 MAX_LINKS = 10
@@ -84,3 +85,23 @@ def parse_listening_links(texts: list[str]) -> list[dict[str, str]]:
         msg = f"A song can have at most {MAX_LINKS} listening links."
         raise InvalidListeningLinkError(msg)
     return links
+
+
+def keep_found_details(
+    links: list[dict[str, Any]], previous: object
+) -> list[dict[str, Any]]:
+    """Copy how each unchanged link was found from the previous list.
+
+    A link that a lookup found keeps that record while the user edits the
+    other links; a link the user changed is their own and gets none.
+    """
+    found: dict[tuple[object, object], object] = {}
+    if isinstance(previous, list):
+        for link in previous:
+            if isinstance(link, dict) and isinstance(link.get("found"), dict):
+                found.setdefault((link.get("service"), link.get("url")), link["found"])
+    kept: list[dict[str, Any]] = []
+    for link in links:
+        details = found.get((link["service"], link["url"]))
+        kept.append(link if details is None else {**link, "found": details})
+    return kept
