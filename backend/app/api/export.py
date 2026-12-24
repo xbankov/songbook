@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Callable
 from functools import partial
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.schemas.song import SongIdsRequest
@@ -22,11 +22,10 @@ from app.services.pdf import (
     generate_songbook_pdf,
 )
 from app.services.settings import get_or_create_settings as get_global_settings
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, undefer
 
 router = APIRouter(prefix="/api/export", tags=["export"])
@@ -43,7 +42,7 @@ def _render_songbook_pdf(render: Callable[[], io.BytesIO]) -> bytes:
 @router.get("/song/{song_id}/pdf")
 async def export_song_pdf(
     song_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Response:
     result = await db.execute(
         select(Song).where(Song.id == song_id, Song.deleted_at.is_(None))
@@ -66,7 +65,7 @@ async def export_song_pdf(
 @router.post("/selected/pdf")
 async def export_selected_pdf(
     body: SongIdsRequest,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Response:
     ids = list(dict.fromkeys(body.ids))
     result = await db.execute(
@@ -130,7 +129,7 @@ def _songbook_cover(songbook: Songbook) -> SongbookCover:
 @router.get("/songbook/{songbook_id}/pdf")
 async def export_songbook_pdf(
     songbook_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Response:
     result = await db.execute(
         select(Songbook)
@@ -188,7 +187,7 @@ async def export_songbook_pdf(
 @router.get("/songbook/{songbook_id}/chordpro")
 async def export_songbook_chordpro(
     songbook_id: uuid.UUID,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Response:
     result = await db.execute(
         select(Songbook)

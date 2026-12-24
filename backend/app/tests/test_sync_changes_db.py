@@ -138,7 +138,7 @@ async def test_entry_changes_move_the_songbook_but_not_the_song(session_factory)
     book_seq = await _seq(session_factory, "songbook", book.id)
 
     async with session_factory() as db:
-        entry = await add_song_to_songbook(book.id, song.id, None, db)
+        entry = await add_song_to_songbook(book.id, song.id, db=db)
         await db.commit()
     added = await _seq(session_factory, "songbook", book.id)
     assert added > book_seq

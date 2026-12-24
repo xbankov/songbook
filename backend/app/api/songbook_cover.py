@@ -2,8 +2,9 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Annotated
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.songbook import Songbook
 from app.schemas.songbook import SongbookOut
 from app.services.cover_image import (
@@ -14,7 +15,6 @@ from app.services.cover_image import (
 )
 from fastapi import (
     APIRouter,
-    Depends,
     File,
     HTTPException,
     Response,
@@ -58,8 +58,8 @@ async def _store(
 @router.post("", response_model=SongbookOut)
 async def upload_cover_image(
     songbook_id: uuid.UUID,
-    file: UploadFile = File(...),
-    db: AsyncSession = Depends(get_db),
+    file: Annotated[UploadFile, File()],
+    db: DbSession,
 ) -> Songbook:
     """Set the songbook's cover image, replacing the one it had."""
     songbook = await _load_songbook(db, songbook_id)
@@ -84,9 +84,7 @@ async def upload_cover_image(
 
 
 @router.get("")
-async def get_cover_image(
-    songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> Response:
+async def get_cover_image(songbook_id: uuid.UUID, db: DbSession) -> Response:
     songbook = await _load_songbook(db, songbook_id, with_image=True)
     if not songbook.has_cover_image:
         raise HTTPException(
@@ -101,9 +99,7 @@ async def get_cover_image(
 
 
 @router.delete("", response_model=SongbookOut)
-async def delete_cover_image(
-    songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> Songbook:
+async def delete_cover_image(songbook_id: uuid.UUID, db: DbSession) -> Songbook:
     songbook = await _load_songbook(db, songbook_id)
     if not songbook.has_cover_image:
         # A repeated delete has nothing to change.
