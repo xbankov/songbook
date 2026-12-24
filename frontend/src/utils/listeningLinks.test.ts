@@ -52,6 +52,24 @@ describe('readListeningLinks', () => {
     expect(links.map((link) => link.service)).toEqual(['link', 'spotify'])
   })
 
+  it('keeps the catalog song a found link came from', () => {
+    const url = `https://open.spotify.com/track/${TRACK}`
+    const links = readListeningLinks({
+      listening_links: [
+        { service: 'spotify', url, found: { source: 'catalog', title: 'Hey', artist: 'Band' } },
+        { service: 'spotify', url, found: { source: 'catalog', title: 'Hey', artist: 3 } },
+        { service: 'spotify', url, found: { source: 'other', title: 'Hey' } },
+        { service: 'spotify', url, found: 'catalog' },
+      ],
+    })
+    expect(links.map((link) => link.found)).toEqual([
+      { title: 'Hey', artist: 'Band' },
+      { title: 'Hey', artist: null },
+      undefined,
+      undefined,
+    ])
+  })
+
   it('returns nothing for missing or malformed metadata', () => {
     expect(readListeningLinks(undefined)).toEqual([])
     expect(readListeningLinks({ listening_links: 'x' })).toEqual([])

@@ -10,6 +10,8 @@ export interface ListeningLink {
   label: string
   /** Set only for a Spotify track; the embed is built from it. */
   spotifyTrackId?: string
+  /** Set when a catalog lookup found the link: the catalog song it came from. */
+  found?: { title: string; artist: string | null }
 }
 
 const SPOTIFY_TRACK_PATH = /^\/track\/([A-Za-z0-9]{22})$/
@@ -53,7 +55,16 @@ export function readListeningLinks(metadata: Record<string, unknown> | undefined
     const url = (item as { url?: unknown } | null)?.url
     if (typeof url !== 'string') continue
     const link = toListeningLink(url)
-    if (link) links.push(link)
+    if (!link) continue
+    const found = readFound((item as { found?: unknown }).found)
+    links.push(found ? { ...link, found } : link)
   }
   return links
+}
+
+function readFound(raw: unknown): ListeningLink['found'] {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const { source, title, artist } = raw as Record<string, unknown>
+  if (source !== 'catalog' || typeof title !== 'string') return undefined
+  return { title, artist: typeof artist === 'string' ? artist : null }
 }

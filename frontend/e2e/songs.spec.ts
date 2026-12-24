@@ -1137,6 +1137,124 @@ test.describe('Songbook UI', () => {
     expect(saved.slice(1)).toEqual([[`spotify:track:${second}`], []])
   })
 
+  test('finds a Spotify link in the catalog: accept, reject and retry after a failure', async ({
+    page,
+  }) => {
+    await mockApi(page)
+    const found = '4uLU6hMCjMI75M1A2tKUQC'
+    const picked = '7GhIk7Il098yCjg4BQjzvb'
+    const track = (id: string, trackId: string, artist: string) => ({
+      wikidata_id: id,
+      title: 'Test Song',
+      artist,
+      spotify_track_id: trackId,
+    })
+    const foundLink = (trackId: string, artist: string, confidence: string) => ({
+      service: 'spotify',
+      url: `https://open.spotify.com/track/${trackId}`,
+      found: { source: 'catalog', confidence, title: 'Test Song', artist },
+    })
+    const lookups = [
+      () => ({ status: 500, json: { detail: 'The catalog is not reachable.' } }),
+      () => ({
+        json: {
+          song,
+          found: null,
+          candidates: [track('Q2', picked, 'Cover Band'), track('Q3', found, 'Other')],
+        },
+      }),
+      () => ({ json: { song, found: null, candidates: [track('Q2', picked, 'Cover Band')] } }),
+      () => ({
+        json: {
+          song: {
+            ...song,
+            metadata: { listening_links: [foundLink(found, 'Test Artist', 'high')] },
+          },
+          found: track('Q1', found, 'Test Artist'),
+          candidates: [],
+        },
+      }),
+    ]
+    await page.route(`**/api/songs/${song.id}/spotify-link/find`, (route) =>
+      route.fulfill(lookups.shift()!()),
+    )
+    const chosen: unknown[] = []
+    await page.route(`**/api/songs/${song.id}/spotify-link`, (route) => {
+      chosen.push(route.request().postDataJSON())
+      return route.fulfill({
+        json: {
+          ...song,
+          metadata: { listening_links: [foundLink(picked, 'Cover Band', 'chosen')] },
+        },
+      })
+    })
+    await page.route(`**/api/songs/${song.id}/listening-links`, (route) =>
+      route.fulfill({ json: { ...song, metadata: {} } }),
+    )
+    const thirdParty: string[] = []
+    page.on('request', (request) => {
+      const host = new URL(request.url()).hostname
+      if (host !== 'localhost' && host !== '127.0.0.1') thirdParty.push(request.url())
+    })
+
+    await page.goto(`/songs/${song.id}`)
+    // A failed lookup says why and offers to try again.
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+    await expect(
+      page.getByText('Could not look up a Spotify link: The catalog is not'),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Try finding the Spotify link again' }).click()
+
+    // Unsure results are only offered; rejecting them saves nothing.
+    const offered = page.getByRole('group', { name: 'Spotify tracks to choose from' })
+    await expect(offered.getByText('Test Song · Cover Band')).toBeVisible()
+    await expect(offered.getByText('Test Song · Other')).toBeVisible()
+    await offered.getByRole('button', { name: 'None of these' }).click()
+    await expect(offered).toHaveCount(0)
+    await expect(page.locator('.listening-link')).toHaveCount(0)
+
+    // Picking an offered track attaches it.
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+    await page.getByRole('button', { name: 'Use Spotify track: Test Song · Cover Band' }).click()
+    await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${picked}`,
+    )
+    expect(chosen).toEqual([{ wikidata_id: 'Q2' }])
+    await expect(
+      page.getByText('Spotify link found: Test Song · Cover Band (from catalog)'),
+    ).toBeVisible()
+    // A song with a Spotify link is never looked up again.
+    await expect(page.getByRole('button', { name: 'Find Spotify link' })).toHaveCount(0)
+
+    // After removing it, a certain match is attached at once.
+    await page.getByRole('button', { name: 'Remove link: Open in Spotify' }).click()
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+    await expect(
+      page.getByText('Spotify link found: Test Song · Test Artist (from catalog)'),
+    ).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${found}`,
+    )
+    await expect(page.locator('.spotify-player iframe')).toHaveCount(0)
+    expect(lookups).toEqual([])
+    expect(thirdParty).toEqual([])
+  })
+
+  test('says when the catalog has no Spotify link for the song', async ({ page }) => {
+    await mockApi(page)
+    await page.route(`**/api/songs/${song.id}/spotify-link/find`, (route) =>
+      route.fulfill({ json: { song, found: null, candidates: [] } }),
+    )
+
+    await page.goto(`/songs/${song.id}`)
+    await page.getByRole('button', { name: 'Find Spotify link' }).click()
+
+    await expect(page.getByText('No Spotify link found in the catalog.')).toBeVisible()
+    await expect(page.locator('.listening-link')).toHaveCount(0)
+  })
+
   test('blocks listening link edits while a save is running', async ({ page }) => {
     await mockApi(page)
     const stored = [{ service: 'link', url: 'https://example.org/a' }]
