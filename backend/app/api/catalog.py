@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.catalog import CatalogSong
 from app.models.song import Song
 from app.schemas.catalog import CatalogGenreOut, CatalogSongOut, DiscoverSongOut
@@ -17,8 +17,7 @@ from app.services.catalog import (
     song_from_catalog,
     top_catalog_songs,
 )
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, HTTPException, Path, Query, status
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 
@@ -30,9 +29,9 @@ WikidataId = Annotated[str, Path(pattern=f"^{WIKIDATA_ID.pattern}$")]
 
 @router.get("/match", response_model=CatalogSongOut)
 async def match_catalog_song(
-    title: str = Query(min_length=1, max_length=MAX_TEXT),
-    artist: str | None = Query(default=None, max_length=MAX_TEXT),
-    db: AsyncSession = Depends(get_db),
+    title: Annotated[str, Query(min_length=1, max_length=MAX_TEXT)],
+    db: DbSession,
+    artist: Annotated[str | None, Query(max_length=MAX_TEXT)] = None,
 ) -> CatalogSong:
     """The best known catalog song with this title (and artist, when given)."""
     song = await find_catalog_song(db, title, artist)
@@ -46,8 +45,8 @@ async def match_catalog_song(
 
 @router.get("/genres")
 async def list_catalog_genres(
-    limit: int = Query(200, ge=1, le=1000),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
 ) -> list[CatalogGenreOut]:
     """The genres with the most songs; empty while no catalog is imported."""
     genres = await catalog_genres(db, limit)
@@ -56,9 +55,9 @@ async def list_catalog_genres(
 
 @router.get("/songs")
 async def list_top_catalog_songs(
-    genre: str | None = Query(default=None, min_length=1, max_length=MAX_GENRE),
-    limit: int = Query(100, ge=1, le=100),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    genre: Annotated[str | None, Query(min_length=1, max_length=MAX_GENRE)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ) -> list[DiscoverSongOut]:
     """The best known songs, of one genre when given, marked when in the library."""
     songs = await top_catalog_songs(db, genre, limit)
@@ -78,7 +77,7 @@ async def list_top_catalog_songs(
 )
 async def add_catalog_song_to_library(
     wikidata_id: WikidataId,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Song:
     """Add a catalog song to the library as a song without chords.
 

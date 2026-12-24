@@ -3,9 +3,9 @@
 import hashlib
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.song import Song, SongSource, SongTab, SongVersion
 from app.schemas.song import SongOut
 from app.services.batch_import import (
@@ -39,7 +39,6 @@ from app.services.tab_collection import (
 )
 from fastapi import (
     APIRouter,
-    Depends,
     File,
     Form,
     HTTPException,
@@ -57,7 +56,7 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 @router.post("/import", response_model=SongOut, status_code=status.HTTP_201_CREATED)
 async def import_song(
-    url: str = Query(..., max_length=2048), db: AsyncSession = Depends(get_db)
+    url: Annotated[str, Query(max_length=2048)], db: DbSession
 ) -> Song:
     try:
         song_model = await run_in_threadpool(import_from_url, url)
@@ -108,7 +107,7 @@ async def import_song(
 )
 async def bulk_import(
     body: str,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> list[Song]:
     models = parse_bulk_chordpro(body)
     created = []
@@ -162,11 +161,11 @@ async def _read_uploads(files: list[UploadFile]) -> list[Upload]:
 @router.post("/import/files")
 async def import_files(
     response: Response,
-    files: list[UploadFile] = File(...),
+    files: Annotated[list[UploadFile], File()],
     *,
-    dry_run: bool = Query(default=True),
-    selected: str | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    dry_run: Annotated[bool, Query()] = True,
+    selected: Annotated[str | None, Query()] = None,
+    db: DbSession,
 ) -> dict[str, Any]:
     """Preview (default) or import uploaded ChordPro/text files and zips (#29).
 
@@ -230,9 +229,9 @@ async def import_files(
 # gets the same limit as an uploaded file.
 @router.post("/import/references", form_limits={"max_part_size": MAX_INPUT_BYTES})
 async def preview_reference_list(
-    file: UploadFile | None = File(None),
-    text: str | None = Form(None),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    file: Annotated[UploadFile | None, File()] = None,
+    text: Annotated[str | None, Form()] = None,
 ) -> dict[str, Any]:
     """Rows read from a pasted or uploaded list of song references.
 
@@ -400,11 +399,11 @@ async def _attach_tabs(
 @router.post("/import/guitar-pro")
 async def import_guitar_pro(
     response: Response,
-    files: list[UploadFile] = File(...),
+    files: Annotated[list[UploadFile], File()],
     *,
-    dry_run: bool = Query(default=True),
-    selected: str | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    dry_run: Annotated[bool, Query()] = True,
+    selected: Annotated[str | None, Query()] = None,
+    db: DbSession,
 ) -> dict[str, Any]:
     """Preview (default) or import a Guitar Pro collection, one song per file.
 
