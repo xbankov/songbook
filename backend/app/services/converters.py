@@ -8,6 +8,17 @@ from app.services.music_theory import Chord, ChordQuality, SongModel
 logger = logging.getLogger(__name__)
 
 
+def song_details(song: SongModel) -> list[str]:
+    """The filled fields shown under a song's title, for example "Capo: 2"."""
+    details = (
+        ("Capo", song.capo),
+        ("Key", song.key),
+        ("Starting note", song.starting_note),
+        ("Rhythm", song.rhythm),
+    )
+    return [f"{name}: {value}" for name, value in details if value]
+
+
 def _text_lines(parts: list[str | Chord]) -> list[str]:
     """Render one ChordPro line as a chord line over its lyrics.
 
@@ -33,16 +44,7 @@ def _text_lines(parts: list[str | Chord]) -> list[str]:
 
 
 def chordpro_to_text(song: SongModel) -> str:
-    lines = [f"{song.title} - {song.artist}"]
-    if song.capo:
-        lines.append(f"Capo: {song.capo}")
-    if song.key:
-        lines.append(f"Key: {song.key}")
-    if song.starting_note:
-        lines.append(f"Starting note: {song.starting_note}")
-    if song.rhythm:
-        lines.append(f"Rhythm: {song.rhythm}")
-    lines.append("")
+    lines = [f"{song.title} - {song.artist}", *song_details(song), ""]
     for section in song.sections:
         if section.label and section.label != "verse":
             label = section.title or section.label.capitalize()
