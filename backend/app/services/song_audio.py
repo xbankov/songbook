@@ -1,5 +1,6 @@
 """Rules for the single audio recording stored per song."""
 
+import os
 import uuid
 from pathlib import Path, PurePath
 from typing import BinaryIO
@@ -56,12 +57,14 @@ def upload_path(upload_dir: str, name: str) -> str:
     to stay inside the upload folder before any file operation uses it.
     Raises ValueError when it does not.
     """
-    base = Path(upload_dir).resolve()
-    path = (base / name).resolve()
-    if path == base or not path.is_relative_to(base):
+    # CodeQL recognises realpath followed by startswith as a safe path check,
+    # but not the same check written with pathlib.
+    base = os.path.realpath(upload_dir)
+    path = os.path.realpath(os.path.join(base, name))  # noqa: PTH118  see above
+    if not path.startswith(base + os.sep):
         msg = f"Audio file name {name!r} leaves the upload folder"
         raise ValueError(msg)
-    return str(path)
+    return path
 
 
 def save_capped(source: BinaryIO, destination: str | Path, max_bytes: int) -> int:
