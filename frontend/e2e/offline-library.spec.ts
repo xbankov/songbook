@@ -117,4 +117,45 @@ test.describe('Offline library copy', () => {
     await page.getByRole('button', { name: 'Performance' }).click()
     await expect(page.locator('.play-stage .song-title')).toHaveText(song.title)
   })
+
+  test('searches the downloaded library while offline', async ({ page, context }) => {
+    await mockApi(page)
+    await page.goto('/songs')
+    await expect
+      .poll(async () => (await readLocal(page, 'songs')) as string[] | null)
+      .toHaveLength(2)
+    await expect(page.locator('.device-copy-notice')).toHaveCount(0)
+
+    await context.setOffline(true)
+    await page.getByPlaceholder('Search songs...').fill('second')
+
+    await expect(page.locator('.song-card')).toHaveCount(1)
+    await expect(page.locator('.song-card')).toContainText(song2.title)
+    await expect(page.locator('.device-copy-notice')).toContainText('You are offline')
+    await expect(page.locator('.page-info')).toHaveText('1 songs')
+
+    await page.getByPlaceholder('Search songs...').fill('')
+    await expect(page.locator('.song-card')).toHaveCount(2)
+  })
+
+  test('says the library is not on the device when nothing was downloaded', async ({
+    page,
+    context,
+  }) => {
+    await mockApi(page)
+    await page.route('**/api/sync/changes**', (route) =>
+      route.fulfill({ status: 503, json: { detail: 'Sync is unavailable' } }),
+    )
+    await page.goto('/songs')
+    await expect(page.locator('.library-sync-notice')).toBeVisible()
+    await expect(page.locator('.song-card').first()).toBeVisible()
+
+    await context.setOffline(true)
+    await page.getByPlaceholder('Search songs...').fill('second')
+
+    await expect(page.locator('.songs-page .error')).toHaveText(
+      'Your library is not saved on this device yet. Connect to the internet to load it.',
+    )
+    await expect(page.locator('.song-card')).toHaveCount(0)
+  })
 })
