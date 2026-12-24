@@ -18,3 +18,16 @@ class CatalogSongOut(BaseModel):
     isrc: str | None
     musicbrainz_recording_id: uuid.UUID | None
     popularity: int | None
+
+
+class CatalogGenreOut(BaseModel):
+    """A genre of the catalog and how many songs have it."""
+
+    name: str
+    song_count: int
+
+
+class DiscoverSongOut(CatalogSongOut):
+    """A catalog song, with the library song it matches when there is one."""
+
+    library_song_id: uuid.UUID | None = None
