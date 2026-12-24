@@ -224,7 +224,9 @@ async def import_files(
     return {"imported": imported, "skipped": skipped}
 
 
-@router.post("/import/references")
+# Starlette caps a text form field at 1 MB by default; raise it so pasted text
+# gets the same limit as an uploaded file.
+@router.post("/import/references", form_limits={"max_part_size": MAX_INPUT_BYTES})
 async def preview_reference_list(
     file: UploadFile | None = File(None),
     text: str | None = Form(None),
