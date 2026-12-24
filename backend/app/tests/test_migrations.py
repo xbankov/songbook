@@ -25,7 +25,7 @@ from app.migrate import (
     check_baseline,
     upgrade_database,
 )
-from sqlalchemy import pool, text
+from sqlalchemy import inspect, pool, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
@@ -606,3 +606,39 @@ def test_catalog_key_migration_fills_keys_and_downgrades(clean_db):
         ("Hey, Jude!", []),
         ("Café", ["rock"]),
     ]
+
+
+@needs_postgres
+def test_catalog_genre_index_migration_keeps_songs_and_downgrades(clean_db):
+    config = alembic_config(DATABASE_URL)
+    command.upgrade(config, "0013")
+
+    def insert_song(connection):
+        connection.execute(
+            text(
+                "INSERT INTO catalog_songs (wikidata_id, title, genres, "
+                "title_key, artist_keys) VALUES ('Q1', 'Song', '{rock}', "
+                "'song', '{}')"
+            )
+        )
+
+    def indexes(connection) -> set[str]:
+        return {
+            index["name"] for index in inspect(connection).get_indexes("catalog_songs")
+        }
+
+    def genres(connection) -> list[list[str]]:
+        return list(
+            connection.execute(text("SELECT genres FROM catalog_songs")).scalars()
+        )
+
+    _run(insert_song)
+    command.upgrade(config, "0014")
+
+    assert "ix_catalog_songs_genres" in _run(indexes)
+    assert _run(genres) == [["rock"]]
+
+    command.downgrade(config, "0013")
+
+    assert "ix_catalog_songs_genres" not in _run(indexes)
+    assert _run(genres) == [["rock"]]

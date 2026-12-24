@@ -11,7 +11,11 @@ class CatalogSong(Base):
     """
 
     __tablename__ = "catalog_songs"
-    __table_args__ = (Index("ix_catalog_songs_title_key", "title_key"),)
+    __table_args__ = (
+        Index("ix_catalog_songs_title_key", "title_key"),
+        # Finds the songs of one genre (`genres @> ARRAY[...]`) for Discover.
+        Index("ix_catalog_songs_genres", "genres", postgresql_using="gin"),
+    )
 
     # The Wikidata item (for example "Q123"): stable across catalog releases.
     wikidata_id = Column(String(16), primary_key=True)
