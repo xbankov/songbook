@@ -116,7 +116,6 @@ async def favorite_version(
 
 @router.delete("/{song_id}/versions/{version_number}/favorite", response_model=SongOut)
 async def unfavorite_version(
-    song_id: uuid.UUID,
     version_number: int,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),

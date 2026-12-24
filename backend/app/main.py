@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse, Response
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     yield
 

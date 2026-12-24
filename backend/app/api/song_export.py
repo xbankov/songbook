@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 @router.get("/export/bulk")
 async def bulk_export(
-    format: str = Query("chordpro"),
+    export_format: str = Query("chordpro", alias="format"),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     result = await db.execute(
@@ -34,13 +34,13 @@ async def bulk_export(
     songs = result.scalars().all()
     models = [song_model_from_row(s) for s in songs]
 
-    if format == "text":
+    if export_format == "text":
         content = "\n\n".join(chordpro_to_text(m) for m in models)
         media = "text/plain"
-    elif format == "abc":
+    elif export_format == "abc":
         content = "\n\n".join(chordpro_to_abc(m) for m in models)
         media = "text/plain"
-    elif format == "lilypond":
+    elif export_format == "lilypond":
         content = "\n\n".join(chordpro_to_ly(m) for m in models)
         media = "text/plain"
     else:
@@ -55,14 +55,14 @@ async def bulk_export(
     return Response(
         content=content,
         media_type=media,
-        headers={"Content-Disposition": content_disposition(f"songs.{format}")},
+        headers={"Content-Disposition": content_disposition(f"songs.{export_format}")},
     )
 
 
 @router.post("/export/selected")
 async def export_selected_songs(
     body: SongIdsRequest,
-    format: str = Query("chordpro"),
+    export_format: str = Query("chordpro", alias="format"),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     ids = list(dict.fromkeys(body.ids))
@@ -79,7 +79,7 @@ async def export_selected_songs(
     selected = [by_id[str(song_id)] for song_id in ids]
     settings = await get_global_settings(db)
 
-    if format == "chordpro":
+    if export_format == "chordpro":
         parts = []
         for song in selected:
             body = ensure_chordpro_metadata(
@@ -95,15 +95,15 @@ async def export_selected_songs(
             if settings.transpose:
                 model = model.transpose(settings.transpose)
             models.append(model)
-        if format == "text":
+        if export_format == "text":
             content = "\n\n".join(chordpro_to_text(model) for model in models)
-        elif format == "abc":
+        elif export_format == "abc":
             content = "\n\n".join(chordpro_to_abc(model) for model in models)
-        elif format == "lilypond":
+        elif export_format == "lilypond":
             content = "\n\n".join(chordpro_to_ly(model) for model in models)
         else:
             content = export_songs_as_chordpro(models)
-        extension = format
+        extension = export_format
 
     return Response(
         content=content,
@@ -114,7 +114,7 @@ async def export_selected_songs(
 
 @router.get("/{song_id}/export")
 async def export_song_format(
-    format: str = Query("chordpro"),
+    export_format: str = Query("chordpro", alias="format"),
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
 ) -> PlainTextResponse:
@@ -123,11 +123,11 @@ async def export_song_format(
     if settings.transpose:
         model = model.transpose(settings.transpose)
 
-    if format == "text":
+    if export_format == "text":
         content = chordpro_to_text(model)
-    elif format == "abc":
+    elif export_format == "abc":
         content = chordpro_to_abc(model)
-    elif format == "lilypond":
+    elif export_format == "lilypond":
         content = chordpro_to_ly(model)
     else:
         content = transpose_chordpro_body(
@@ -139,5 +139,7 @@ async def export_song_format(
 
     return PlainTextResponse(
         content=content,
-        headers={"Content-Disposition": content_disposition(f"{song.title}.{format}")},
+        headers={
+            "Content-Disposition": content_disposition(f"{song.title}.{export_format}")
+        },
     )
