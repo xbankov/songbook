@@ -65,7 +65,9 @@ export function useSongDetail(songId: () => string, onLoaded: (song: SongRespons
     if (request !== loadRequestId) return
     const loaded = store.current?.id === id ? store.current : null
     onLoaded(loaded)
-    if (!loaded) return
+    // The key analysis and sources come only from the server, which a song
+    // read from the device's copy could not reach.
+    if (!loaded || store.currentFromDevice) return
     const result = await fetchAnalysis(id)
     if (request !== loadRequestId) return
     analysis.value = result

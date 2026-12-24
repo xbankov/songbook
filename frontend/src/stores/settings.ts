@@ -39,11 +39,15 @@ export const useSettingsStore = defineStore('settings', {
       this.loading = true
       this._fetchPromise = (async () => {
         try {
-          const settings = await settingsApi.getSettings()
+          const read = await librarySync.read(
+            () => settingsApi.getSettings(),
+            (local) => local.getSettings(),
+            'The settings are not saved on this device yet. Connect to the internet to load them.',
+          )
           // Ignore a response that started before a settings update.
           if (requestId === this._fetchId) {
-            this.settings = settings
-            keepOffline(settings)
+            this.settings = read.value
+            if (!read.fromDevice) keepOffline(read.value)
           }
         } finally {
           this.loading = false

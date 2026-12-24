@@ -9,6 +9,14 @@ vi.mock('../api/songs', () => ({
   analyzeSong: vi.fn(),
   listSongSources: vi.fn(),
 }))
+vi.mock('../localStore/librarySync', () => ({
+  librarySync: {
+    read: async (fromServer: () => Promise<unknown>) => ({
+      value: await fromServer(),
+      fromDevice: false,
+    }),
+  },
+}))
 vi.mock('../stores/settings', () => ({
   useSettingsStore: () => ({ fetchSettings: vi.fn(async () => {}) }),
 }))
