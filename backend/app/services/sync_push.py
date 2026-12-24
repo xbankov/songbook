@@ -252,7 +252,7 @@ async def _apply(
     return result
 
 
-def _base_seq(mutation: SyncMutationIn, has_cursor: bool) -> int:
+def _base_seq(mutation: SyncMutationIn, *, has_cursor: bool) -> int:
     """The base_seq of an update or delete, checked against the push rules."""
     if mutation.base_seq is None:
         raise RejectedError("invalid", f"An {mutation.op} needs the record's base_seq.")
@@ -394,7 +394,7 @@ async def _apply_song(
         records.songs[song.id] = song
         return await _applied(db, mutation)
 
-    base_seq = _base_seq(mutation, records.has_cursor)
+    base_seq = _base_seq(mutation, has_cursor=records.has_cursor)
     if mutation.op == "delete":
         return await _delete(db, mutation, song, base_seq)
 
@@ -502,7 +502,7 @@ async def _apply_songbook(
         records.songbooks[songbook.id] = songbook
         return await _applied(db, mutation)
 
-    base_seq = _base_seq(mutation, records.has_cursor)
+    base_seq = _base_seq(mutation, has_cursor=records.has_cursor)
     if mutation.op == "delete":
         return await _delete(db, mutation, songbook, base_seq)
 

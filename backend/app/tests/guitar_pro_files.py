@@ -110,6 +110,6 @@ def bcfz_compress(data: bytes) -> bytes:
     return b"BCFZ" + struct.pack("<i", len(data)) + bits.to_bytes()
 
 
-def gpx_tab(title: str, artist: str, compressed: bool = True) -> bytes:
+def gpx_tab(title: str, artist: str, *, compressed: bool = True) -> bytes:
     image = b"BCFS" + bcfs_image({"score.gpif": score_xml(title, artist)})
     return bcfz_compress(image) if compressed else image

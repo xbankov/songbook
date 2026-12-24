@@ -287,7 +287,7 @@ def test_a_download_timeout_stops_with_a_clear_message(tmp_path):
 class _Session:
     """Records what the import writes, without a database."""
 
-    def __init__(self, locked: bool = True):
+    def __init__(self, *, locked: bool = True):
         self.locked = locked
         self.statements: list[tuple[object, object]] = []
         self.committed = False

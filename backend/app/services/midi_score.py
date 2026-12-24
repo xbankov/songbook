@@ -114,9 +114,9 @@ class _Segment:
 
     start: int
     end: int
-    pitches: tuple[int, ...]  # empty for a rest
-    tie_from_previous: bool
-    tie_to_next: bool
+    pitches: tuple[int, ...] = ()  # empty for a rest
+    tie_from_previous: bool = False
+    tie_to_next: bool = False
 
 
 @dataclass
@@ -403,7 +403,7 @@ def _segments(voice: list[_Chord], measure: _Measure) -> list[_Segment]:
         start = max(chord.start, measure.start)
         end = min(chord.end, measure_end)
         if start > position:
-            segments.append(_Segment(position, start, (), False, False))
+            segments.append(_Segment(position, start))
         segments.append(
             _Segment(
                 start,
@@ -415,7 +415,7 @@ def _segments(voice: list[_Chord], measure: _Measure) -> list[_Segment]:
         )
         position = end
     if segments and position < measure_end:
-        segments.append(_Segment(position, measure_end, (), False, False))
+        segments.append(_Segment(position, measure_end))
     return segments
 
 
@@ -514,9 +514,7 @@ def _write_part(
                 _write_segment(measure_element, segment, voice_number)
             written_voice = True
         if not written_voice:
-            rest = _Segment(
-                measure.start, measure.start + measure.length, (), False, False
-            )
+            rest = _Segment(measure.start, measure.start + measure.length)
             _write_segment(measure_element, rest, 1)
 
 

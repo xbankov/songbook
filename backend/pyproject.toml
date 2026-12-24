@@ -23,9 +23,6 @@ ignore = [
   "B905",
   "C408",
   "E501",
-  "FBT001",  # Boolean parameters become keyword-only.
-  "FBT002",  # Same.
-  "FBT003",  # Same.
   "FLY002",
   "FURB171",
   "ISC004",

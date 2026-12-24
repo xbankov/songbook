@@ -228,6 +228,7 @@ def _identifier(
     values: dict[str, str],
     column: str,
     pattern: re.Pattern[str],
+    *,
     required: bool = False,
 ) -> str | None:
     value = values[column]
