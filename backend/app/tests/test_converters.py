@@ -103,3 +103,43 @@ def test_lilypond_export_logs_nothing_when_every_chord_has_a_name(caplog):
         _ly_chords("[Am]a [G/B]b")
 
     assert caplog.text == ""
+
+
+def _song() -> SongModel:
+    return SongModel.from_chordpro(
+        "{title: Song}\n{artist: Band}\n{capo: 2}\n{key: G}\n{rhythm: 3/4}\n"
+        "{start_of_chorus: Refrain}\n[G]\nLa la\n{end_of_chorus}\n\nA verse\n"
+    )
+
+
+def test_text_export_lists_the_filled_details_and_names_the_sections():
+    assert chordpro_to_text(_song()).split("\n") == [
+        "Song - Band",
+        "Capo: 2",
+        "Key: G",
+        "Rhythm: 3/4",
+        "",
+        "[Refrain]",
+        "G",
+        "La la",
+        "",
+        "A verse",
+        "",
+    ]
+
+
+def test_lilypond_export_writes_one_chord_line_per_song_line_with_chords():
+    song = SongModel.from_chordpro("{title: Song}\n[C]One [G/B]two\nno chords\n[F]x")
+
+    ly_lines = chordpro_to_ly(song).split("\n")
+
+    assert '  title = "Song"' in ly_lines
+    start = ly_lines.index("      \\chordmode {")
+    assert ly_lines[start + 1 : start + 4] == ["        c g/b", "        f", "      }"]
+
+
+def test_an_end_directive_without_a_section_does_not_end_the_next_one():
+    song = SongModel.from_chordpro("{end_of_verse}\n[C]One\nTwo\n\n{key: G}\nThree")
+
+    assert [len(section.lines) for section in song.sections] == [2, 1]
+    assert song.key == "G"

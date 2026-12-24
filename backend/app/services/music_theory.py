@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from enum import Enum
 from typing import Any
 
@@ -192,6 +193,53 @@ class Line(BaseModel):
         return Line(parts=parts)
 
 
+def parse_directive(line: str) -> tuple[str, str | None] | None:
+    """The tag and value of a ``{tag: value}`` line, or None for any other line."""
+    stripped = line.strip()
+    if not (stripped.startswith("{") and stripped.endswith("}")):
+        return None
+    tag, separator, value = stripped[1:-1].partition(":")
+    return tag.strip(), value.strip() if separator else None
+
+
+def _song_fields(lines: list[str]) -> dict[str, Any]:
+    """The song's own fields from its directives; the last filled one wins."""
+    fields: dict[str, Any] = {"title": "Unknown", "artist": "Unknown"}
+    for directive in map(parse_directive, lines):
+        if directive is None:
+            continue
+        tag, value = directive
+        if tag == "capo":
+            # A non-numeric capo ("II", "2 (optional)") must not break
+            # parsing; the song's capo field is what counts.
+            fields["capo"] = int(value) if value and value.isdigit() else 0
+        elif tag in ("title", "artist", "key", "starting_note", "rhythm") and value:
+            fields[tag] = value
+    return fields
+
+
+def _section_blocks(lines: list[str]) -> Iterator[list[str]]:
+    """The lines of each section: a blank line or a section directive ends one."""
+    block: list[str] = []
+    for line in lines:
+        directive = parse_directive(line)
+        if directive is None and line.strip():
+            block.append(line)
+        elif directive is None or directive[0].startswith("start_of_"):
+            if block:
+                yield block
+            block = [] if directive is None else [line.strip()]
+        elif directive[0].startswith("end_of_"):
+            # Without a section to end, the line starts a block of its own.
+            ends_section = bool(block)
+            block.append(line.strip())
+            if ends_section:
+                yield block
+                block = []
+    if block:
+        yield block
+
+
 class Section(BaseModel):
     lines: list[Line]
     label: str | None = None
@@ -212,25 +260,17 @@ class Section(BaseModel):
 
     @staticmethod
     def from_chordpro(text: str) -> "Section":
-        text_lines = text.split("\n")
         label = None
         title = None
         parsed_lines = []
-        for i, line in enumerate(text_lines):
-            if not line.strip():
-                continue
-            stripped = line.strip()
-            if stripped.startswith("{") and stripped.endswith("}"):
-                splits = stripped[1:-1].split(":", 1)
-                tag = splits[0].strip()
-                content = splits[1].strip() if len(splits) == 2 else None
-                if tag.startswith("start_of_"):
-                    label = tag[9:]
-                    title = content
-                elif tag.startswith("end_of_"):
-                    pass
-            elif line:
-                parsed_lines.append(Line.from_chordpro(line))
+        for line in text.split("\n"):
+            directive = parse_directive(line)
+            if directive is None:
+                if line.strip():
+                    parsed_lines.append(Line.from_chordpro(line))
+            elif directive[0].startswith("start_of_"):
+                label = directive[0].removeprefix("start_of_")
+                title = directive[1]
         return Section(lines=parsed_lines, label=label, title=title)
 
     def transpose(self, interval: int) -> "Section":
@@ -266,63 +306,13 @@ class SongModel(BaseModel):
 
     @classmethod
     def from_chordpro(cls, text: str) -> "SongModel":
-        title = "Unknown"
-        artist = "Unknown"
-        capo = 0
-        key = None
-        starting_note = None
-        rhythm = None
-        text = text.replace("\r", "")
-        lines = text.split("\n")
-        sections = []
-        current_lines = []
-        for line in lines:
-            stripped = line.strip()
-            if stripped.startswith("{") and stripped.endswith("}"):
-                splits = stripped[1:-1].split(":", 1)
-                tag = splits[0].strip()
-                content = splits[1].strip() if len(splits) == 2 else None
-                if tag == "title":
-                    title = content or title
-                elif tag == "artist":
-                    artist = content or artist
-                elif tag == "capo":
-                    # A non-numeric capo ("II", "2 (optional)") must not
-                    # break parsing; the song's capo field is what counts.
-                    capo = int(content) if content and content.isdigit() else 0
-                elif tag == "key":
-                    key = content or key
-                elif tag == "starting_note":
-                    starting_note = content or starting_note
-                elif tag == "rhythm":
-                    rhythm = content or rhythm
-                elif tag.startswith("start_of_"):
-                    if current_lines:
-                        sections.append(Section.from_chordpro("\n".join(current_lines)))
-                        current_lines = []
-                    current_lines.append(stripped)
-                elif tag.startswith("end_of_"):
-                    if current_lines:
-                        current_lines.append(stripped)
-                        sections.append(Section.from_chordpro("\n".join(current_lines)))
-                        current_lines = []
-                    elif stripped:
-                        current_lines.append(stripped)
-            elif stripped == "" and current_lines:
-                sections.append(Section.from_chordpro("\n".join(current_lines)))
-                current_lines = []
-            elif stripped:
-                current_lines.append(line)
-        if current_lines:
-            sections.append(Section.from_chordpro("\n".join(current_lines)))
+        lines = text.replace("\r", "").split("\n")
         return cls(
-            sections=sections,
-            title=title,
-            artist=artist,
-            capo=capo,
-            key=key,
-            starting_note=starting_note,
-            rhythm=rhythm,
+            sections=[
+                Section.from_chordpro("\n".join(block))
+                for block in _section_blocks(lines)
+            ],
+            **_song_fields(lines),
         )
 
     def transpose(self, interval: int) -> "SongModel":
