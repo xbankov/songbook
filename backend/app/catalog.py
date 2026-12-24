@@ -23,9 +23,8 @@ import argparse
 import asyncio
 import logging
 import sys
-from collections.abc import Sequence
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 
 from app.database import async_session_factory, engine
 from app.services.catalog import (
@@ -36,6 +35,9 @@ from app.services.catalog import (
     pinned_dataset,
 )
 from app.services.catalog_export import ExportError, ExportResult, export_catalog
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

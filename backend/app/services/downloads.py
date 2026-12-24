@@ -10,13 +10,16 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import requests
 from app.config import settings
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 

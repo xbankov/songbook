@@ -30,11 +30,9 @@ import re
 import unicodedata
 import uuid
 import zlib
-from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import requests
 from app.config import settings
 from app.models.catalog import CatalogSong
 from app.models.song import Song
@@ -43,7 +41,12 @@ from app.services.listening_links import parse_listening_link
 from app.services.youtube import youtube_watch_url
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import any_, delete, func, insert, select, text, true
-from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+
+    import requests
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

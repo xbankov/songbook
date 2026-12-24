@@ -21,10 +21,9 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import requests
 from app.services.catalog import (
@@ -35,6 +34,10 @@ from app.services.catalog import (
     read_rows,
 )
 from app.services.downloads import USER_AGENT
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
+    from pathlib import Path
 
 logger = logging.getLogger(__name__)
 

@@ -15,13 +15,11 @@ import logging
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
 
-import requests
 from app.config import settings
 from app.models.song import Song, SongSource, SongVersion
-from app.models.tag import Tag
 from app.services.batch_import import (
     BatchEntry,
     collect_archive_entries,
@@ -31,7 +29,11 @@ from app.services.downloads import DownloadError, RemoteFile, download_cached
 from app.services.tags import resolve_tags
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    import requests
+    from app.models.tag import Tag
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

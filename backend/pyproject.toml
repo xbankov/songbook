@@ -46,8 +46,6 @@ ignore = [
   "S701",    # Tests render plain text, not HTML.
   "SIM117",
   "T201",    # Command-line tools print their result.
-  "TC002",   # Type-checking imports; FastAPI and Pydantic need some at runtime.
-  "TC003",   # Same.
 ]
 
 [tool.ruff.lint.per-file-ignores]

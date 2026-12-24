@@ -16,8 +16,7 @@ import argparse
 import asyncio
 import logging
 import sys
-from collections.abc import Coroutine, Iterable, Sequence
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 from app.database import async_session_factory, engine
 from app.services.batch_import import BatchEntry, BatchImportError, parse_selection
@@ -30,6 +29,9 @@ from app.services.song_packs import (
     load_packs,
     preview_pack,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Coroutine, Iterable, Sequence
 
 logger = logging.getLogger(__name__)
 

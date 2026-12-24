@@ -9,13 +9,11 @@ so both passes agree without keeping state on the server.
 
 from __future__ import annotations
 
-import uuid
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 from app.services.batch_import import (
     BatchImportError,
@@ -31,6 +29,10 @@ from app.services.song_tabs import (
     MAX_TABS_PER_SONG,
     tab_checksum,
 )
+
+if TYPE_CHECKING:
+    import uuid
+    from collections.abc import Iterable, Mapping, Sequence
 
 # The frontend web server accepts request bodies up to 52 MB.
 MAX_COLLECTION_UPLOAD_BYTES = 50 * 1024 * 1024
