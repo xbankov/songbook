@@ -1,0 +1,339 @@
+"""Read a list of song references into rows: the first step of a list import.
+
+A reference names a song (artist and title, maybe an album or ISRC) or points
+at a page with its chords (a URL). The list comes as pasted lines, a CSV/TSV
+export (Exportify works), a URL list or a browser bookmarks export.
+
+Nothing here touches the library. A line that cannot be read becomes a row
+with an error, so one bad line never hides the rest of the list. The input is
+hostile: its size and row count are limited and every URL is checked.
+"""
+
+from __future__ import annotations
+
+import csv
+import re
+from dataclasses import asdict, dataclass
+from html.parser import HTMLParser
+from pathlib import PurePosixPath
+from urllib.parse import urlsplit
+
+MAX_INPUT_BYTES = 2 * 1024 * 1024
+MAX_ROWS = 1000
+MAX_FIELD_CHARS = 512
+MAX_URL_CHARS = 2048
+MAX_KEY_CHARS = 16
+
+LINES = "lines"
+TABLE = "table"
+BOOKMARKS = "bookmarks"
+
+# Column names as they appear in hand-made sheets and in Exportify exports,
+# compared after case folding and trimming.
+_COLUMNS = {
+    "title": ("title", "track name", "track", "song", "name"),
+    "artist": ("artist", "artists", "artist name", "artist name(s)"),
+    "album": ("album", "album name"),
+    "isrc": ("isrc",),
+    "url": ("url", "link"),
+    "key": ("key",),
+    "duration": ("duration", "length"),
+    "duration_ms": ("duration (ms)", "track duration (ms)"),
+}
+# "Artist - Title", also with the en or em dash that copied text often has.
+_ARTIST_TITLE = re.compile(r"\s+[-\u2013\u2014]\s+")
+_DURATION = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
+_ISRC = re.compile(r"^[A-Z]{2}[A-Z0-9]{3}\d{7}$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class ReferenceListError(Exception):
+    """The whole list cannot be read; the message is shown to the user."""
+
+
+@dataclass
+class ReferenceRow:
+    """One song reference, or why its line could not be read.
+
+    ``line`` is the 1-based line in the input (for a table, the data row
+    after the header), so the user can find the line to fix.
+    """
+
+    index: int
+    line: int
+    title: str | None = None
+    artist: str | None = None
+    album: str | None = None
+    isrc: str | None = None
+    url: str | None = None
+    key: str | None = None
+    duration_seconds: int | None = None
+    label: str | None = None
+    error: str | None = None
+
+    def preview(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class ReferenceList:
+    format: str
+    rows: list[ReferenceRow]
+
+
+def parse_reference_list(text: str, filename: str | None = None) -> ReferenceList:
+    """Rows of the list, in input order; the format is taken from the input.
+
+    Raises ReferenceListError when the input is empty, too large or has too
+    many rows, or when a CSV/TSV file has no title or URL column.
+    """
+    if len(text.encode("utf-8")) > MAX_INPUT_BYTES:
+        msg = f"The list is too large (max {MAX_INPUT_BYTES // (1024 * 1024)} MB)."
+        raise ReferenceListError(msg)
+    if not text.strip():
+        msg = "The list is empty."
+        raise ReferenceListError(msg)
+
+    suffix = PurePosixPath(filename).suffix.lower() if filename else ""
+    if _is_bookmarks(text, suffix):
+        result = ReferenceList(BOOKMARKS, _bookmark_rows(text))
+    else:
+        table = _table_rows(text, suffix)
+        if table is not None:
+            result = ReferenceList(TABLE, table)
+        else:
+            result = ReferenceList(LINES, _line_rows(text))
+
+    if not result.rows:
+        msg = "No song references found in the list."
+        raise ReferenceListError(msg)
+    if len(result.rows) > MAX_ROWS:
+        msg = f"The list has too many rows (max {MAX_ROWS})."
+        raise ReferenceListError(msg)
+    return result
+
+
+def _is_bookmarks(text: str, suffix: str) -> bool:
+    if suffix in (".html", ".htm"):
+        return True
+    start = text.lstrip()[:64].casefold()
+    return start.startswith(("<!doctype", "<html", "<dl"))
+
+
+def _line_rows(text: str) -> list[ReferenceRow]:
+    rows: list[ReferenceRow] = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        if len(rows) > MAX_ROWS:
+            break
+        row = ReferenceRow(index=len(rows), line=number)
+        rows.append(row)
+        if _looks_like_url(line):
+            _set_url(row, line)
+            continue
+        parts = _ARTIST_TITLE.split(line, maxsplit=1)
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            row.error = "Expected 'Artist - Title' or a URL."
+            continue
+        _set_text(row, "artist", parts[0])
+        _set_text(row, "title", parts[1])
+    return rows
+
+
+def _table_rows(text: str, suffix: str) -> list[ReferenceRow] | None:
+    """Rows of a CSV/TSV table, or None when the input is not a table.
+
+    Without a .csv or .tsv name the input counts as a table only when its
+    first line is a header naming a title or URL column, so a pasted line
+    with a comma stays a line.
+    """
+    lines = text.splitlines()
+    header_at = next((i for i, line in enumerate(lines) if line.strip()), 0)
+    header_line = lines[header_at]
+    delimiter = _delimiter(header_line, suffix)
+    try:
+        reader = csv.reader(lines[header_at:], delimiter=delimiter)
+        header = next(reader)
+        columns = _columns(header)
+        if "title" not in columns and "url" not in columns:
+            if suffix in (".csv", ".tsv"):
+                msg = "The table needs a 'title' or 'url' column in its first line."
+                raise ReferenceListError(msg)
+            return None
+        rows: list[ReferenceRow] = []
+        for cells in reader:
+            if not any(cell.strip() for cell in cells):
+                continue
+            if len(rows) > MAX_ROWS:
+                break
+            rows.append(_table_row(len(rows), reader.line_num - 1, cells, columns))
+    except csv.Error as e:
+        msg = f"Could not read the table: {e}."
+        raise ReferenceListError(msg) from e
+    return rows
+
+
+def _delimiter(header: str, suffix: str) -> str:
+    if suffix == ".tsv" or "\t" in header:
+        return "\t"
+    if ";" in header and "," not in header:
+        return ";"
+    return ","
+
+
+def _columns(header: list[str]) -> dict[str, int]:
+    """Field name to column position; the first matching column wins."""
+    columns: dict[str, int] = {}
+    for position, name in enumerate(header):
+        name = name.strip().lstrip("\ufeff").casefold()
+        for field, aliases in _COLUMNS.items():
+            if name in aliases and field not in columns:
+                columns[field] = position
+    return columns
+
+
+def _table_row(
+    index: int, line: int, cells: list[str], columns: dict[str, int]
+) -> ReferenceRow:
+    def cell(field: str) -> str:
+        position = columns.get(field)
+        if position is None or position >= len(cells):
+            return ""
+        return cells[position].strip()
+
+    row = ReferenceRow(index=index, line=line)
+    for field in ("title", "artist", "album"):
+        _set_text(row, field, cell(field))
+    _set_isrc(row, cell("isrc"))
+    _set_key(row, cell("key"))
+    _set_duration(row, cell("duration"), cell("duration_ms"))
+    if url := cell("url"):
+        _set_url(row, url)
+    elif not row.title:
+        _fail(row, "The row has neither a title nor a URL.")
+    return row
+
+
+class _BookmarkLinks(HTMLParser):
+    """The address and text of every link; folders and the rest are ignored."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[int, str, list[str]]] = []
+        self._open: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            return
+        href = next((value or "" for name, value in attrs if name == "href"), "")
+        self._open = []
+        self.links.append((self.getpos()[0], href, self._open))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a":
+            self._open = None
+
+    def handle_data(self, data: str) -> None:
+        if self._open is not None:
+            self._open.append(data)
+
+
+def _bookmark_rows(text: str) -> list[ReferenceRow]:
+    parser = _BookmarkLinks()
+    parser.feed(text)
+    parser.close()
+    rows: list[ReferenceRow] = []
+    for line, href, parts in parser.links:
+        if len(rows) > MAX_ROWS:
+            break
+        row = ReferenceRow(index=len(rows), line=line)
+        rows.append(row)
+        _set_text(row, "label", "".join(parts))
+        _set_url(row, href.strip())
+    return rows
+
+
+def _looks_like_url(value: str) -> bool:
+    return "://" in value.split(maxsplit=1)[0]
+
+
+def _set_url(row: ReferenceRow, value: str) -> None:
+    """Keep the URL only when it is a plain web address."""
+    if len(value) > MAX_URL_CHARS:
+        _fail(row, f"The URL is too long (max {MAX_URL_CHARS} characters).")
+        return
+    if not value or any(char.isspace() for char in value) or _CONTROL.search(value):
+        _fail(row, "Not a valid URL.")
+        return
+    try:
+        parts = urlsplit(value)
+        # Reading the port raises ValueError when it is not a number in range.
+        port_ok = parts.port != 0
+    except ValueError:
+        port_ok = False
+    if not port_ok:
+        _fail(row, "Not a valid URL.")
+        return
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        _fail(row, "Only http and https links can be imported.")
+        return
+    row.url = value
+
+
+def _set_text(row: ReferenceRow, field: str, value: str) -> None:
+    value = " ".join(_CONTROL.sub(" ", value).split())
+    setattr(row, field, value[:MAX_FIELD_CHARS] or None)
+
+
+def _set_isrc(row: ReferenceRow, value: str) -> None:
+    if not value:
+        return
+    isrc = value.replace("-", "").upper()
+    if _ISRC.match(isrc):
+        row.isrc = isrc
+    else:
+        _fail(row, f"Not a valid ISRC: {value[:32]}.")
+
+
+def _set_key(row: ReferenceRow, value: str) -> None:
+    if not value:
+        return
+    if len(value) > MAX_KEY_CHARS:
+        _fail(row, f"The key is too long (max {MAX_KEY_CHARS} characters).")
+        return
+    row.key = value
+
+
+def _set_duration(row: ReferenceRow, value: str, milliseconds: str) -> None:
+    if value:
+        seconds = _seconds(value)
+    elif milliseconds.isdecimal():
+        seconds = round(int(milliseconds) / 1000)
+    elif milliseconds:
+        seconds = None
+    else:
+        return
+    if seconds is None:
+        _fail(row, "The duration must be seconds, m:ss or h:mm:ss.")
+    else:
+        row.duration_seconds = seconds
+
+
+def _seconds(value: str) -> int | None:
+    """Seconds in "258", "4:18" or "1:04:18"; None when it is none of those."""
+    if value.isdecimal():
+        return int(value)
+    match = _DURATION.match(value)
+    if not match:
+        return None
+    hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    if seconds >= 60 or (hours and minutes >= 60):
+        return None
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def _fail(row: ReferenceRow, message: str) -> None:
+    """Record why the row cannot be used; the first problem found is kept."""
+    row.error = row.error or message

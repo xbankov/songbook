@@ -13,10 +13,16 @@ from app.services.batch_import import (
     BatchImportError,
     Upload,
     collect_entries,
+    decode_text,
     mark_duplicates,
     parse_selection,
 )
 from app.services.converters import chordpro_body, parse_bulk_chordpro
+from app.services.reference_list import (
+    MAX_INPUT_BYTES,
+    ReferenceListError,
+    parse_reference_list,
+)
 from app.services.scraper import SongImportError, detect_source, import_from_url
 from app.services.song_tabs import build_tab
 from app.services.tab_collection import (
@@ -30,7 +36,16 @@ from app.services.tab_collection import (
     plan,
     read_entries,
 )
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -207,6 +222,54 @@ async def import_files(
         await db.refresh(song)
         imported.append(SongOut.model_validate(song))
     return {"imported": imported, "skipped": skipped}
+
+
+@router.post("/import/references")
+async def preview_reference_list(
+    file: UploadFile | None = File(None),
+    text: str | None = Form(None),
+) -> dict[str, Any]:
+    """Rows read from a pasted or uploaded list of song references.
+
+    Accepts "Artist - Title" lines, a URL list, a CSV/TSV table or a browser
+    bookmarks export. Each row carries its own error, so the user can fix
+    the bad lines; nothing is saved.
+    """
+    if (file is None) == (text is None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Send a file or pasted text, but not both.",
+        )
+    if file is None:
+        filename, source = None, text or ""
+    else:
+        filename, source = file.filename, await _read_list_file(file)
+    try:
+        result = await run_in_threadpool(parse_reference_list, source, filename)
+    except ReferenceListError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
+    return {
+        "format": result.format,
+        "rows": [row.preview() for row in result.rows],
+    }
+
+
+async def _read_list_file(file: UploadFile) -> str:
+    # Read one byte over the limit so a larger file is refused, not cut.
+    data = await file.read(MAX_INPUT_BYTES + 1)
+    if len(data) > MAX_INPUT_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"The list is too large (max {MAX_INPUT_BYTES // (1024 * 1024)} MB).",
+        )
+    try:
+        return decode_text(data)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from e
 
 
 def _read_tab_entries(files: list[UploadFile]) -> list[TabEntry]:
