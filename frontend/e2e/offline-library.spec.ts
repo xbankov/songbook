@@ -29,6 +29,15 @@ function readLocal(page: Page, storeName: string, key?: string): Promise<unknown
   )
 }
 
+/** Count the requests for library changes from now on. */
+function countSyncRequests(page: Page): () => number {
+  let count = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/sync/changes') count += 1
+  })
+  return () => count
+}
+
 test.describe('Offline library copy', () => {
   test('downloads the library and settings when the app opens', async ({ page }) => {
     await mockApi(page)
@@ -65,5 +74,24 @@ test.describe('Offline library copy', () => {
     await expect(page).toHaveURL(/\/login$/)
     await expect.poll(() => readLocal(page, 'songs')).toEqual([])
     expect(await readLocal(page, 'meta')).toEqual([])
+  })
+
+  test('downloads changes again when the device is back online', async ({ page, context }) => {
+    await mockApi(page, { seedAuthOnce: true })
+    const syncRequests = countSyncRequests(page)
+    await page.goto('/songs')
+    await expect.poll(syncRequests).toBe(1)
+
+    await context.setOffline(true)
+    await context.setOffline(false)
+    await expect.poll(syncRequests).toBe(2)
+
+    await page.getByRole('button', { name: 'Logout' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    await context.setOffline(true)
+    await context.setOffline(false)
+    // Nothing visible happens when it works, so give a refresh time to start.
+    await page.waitForTimeout(500)
+    expect(syncRequests()).toBe(2)
   })
 })
