@@ -1,5 +1,7 @@
+import io
 import uuid
-from typing import Any
+from collections.abc import Callable
+from functools import partial
 
 from app.database import get_db
 from app.models.song import Song
@@ -13,7 +15,6 @@ from app.services.converters import (
 )
 from app.services.cover_image import cover_image_data_uri
 from app.services.http import content_disposition
-from app.services.music_theory import SongModel
 from app.services.pdf import (
     PdfRenderingUnavailable,
     generate_song_pdf,
@@ -30,10 +31,10 @@ from sqlalchemy.orm import selectinload, undefer
 router = APIRouter(prefix="/api/export", tags=["export"])
 
 
-def _render_songbook_pdf(songs: list[SongModel], **kwargs: Any) -> bytes:
+def _render_songbook_pdf(render: Callable[[], io.BytesIO]) -> bytes:
     """Render a songbook PDF, or answer 503 when the server cannot render one."""
     try:
-        return generate_songbook_pdf(songs, **kwargs).getvalue()
+        return render().getvalue()
     except PdfRenderingUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -42,7 +43,7 @@ def _render_songbook_pdf(songs: list[SongModel], **kwargs: Any) -> bytes:
 async def export_song_pdf(
     song_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     result = await db.execute(
         select(Song).where(Song.id == song_id, Song.deleted_at.is_(None))
     )
@@ -65,7 +66,7 @@ async def export_song_pdf(
 async def export_selected_pdf(
     body: SongIdsRequest,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     ids = list(dict.fromkeys(body.ids))
     result = await db.execute(
         select(Song).where(Song.id.in_(ids), Song.deleted_at.is_(None))
@@ -83,10 +84,13 @@ async def export_selected_pdf(
         {"transpose": 0, "double_column": bool(settings.double_column)} for _ in songs
     ]
     pdf = _render_songbook_pdf(
-        songs,
-        settings=settings,
-        title="Selected songs",
-        per_song=per_song,
+        partial(
+            generate_songbook_pdf,
+            songs,
+            settings=settings,
+            title="Selected songs",
+            per_song=per_song,
+        )
     )
     return Response(
         content=pdf,
@@ -112,7 +116,7 @@ def songbook_metadata(songbook: Songbook) -> list[tuple[str, str]]:
 async def export_songbook_pdf(
     songbook_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     result = await db.execute(
         select(Songbook)
         .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
@@ -144,20 +148,23 @@ async def export_songbook_pdf(
     # not hold up other requests.
     pdf = await run_in_threadpool(
         _render_songbook_pdf,
-        songs,
-        settings=settings,
-        title=songbook.name,
-        subtitle=songbook.subtitle,
-        description=songbook.description or "",
-        per_song=per_song,
-        metadata=songbook_metadata(songbook),
-        print_settings=SongbookPrintSettings.model_validate(
-            songbook.print_settings or {}
-        ),
-        cover_image=(
-            cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
-            if songbook.has_cover_image
-            else None
+        partial(
+            generate_songbook_pdf,
+            songs,
+            settings=settings,
+            title=songbook.name,
+            subtitle=songbook.subtitle,
+            description=songbook.description or "",
+            per_song=per_song,
+            metadata=songbook_metadata(songbook),
+            print_settings=SongbookPrintSettings.model_validate(
+                songbook.print_settings or {}
+            ),
+            cover_image=(
+                cover_image_data_uri(songbook.cover_image, songbook.cover_image_type)
+                if songbook.has_cover_image
+                else None
+            ),
         ),
     )
     return Response(
@@ -175,7 +182,7 @@ async def export_songbook_pdf(
 async def export_songbook_chordpro(
     songbook_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     result = await db.execute(
         select(Songbook)
         .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))

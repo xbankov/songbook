@@ -3,6 +3,7 @@
 import hashlib
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from app.database import get_db
 from app.models.song import Song, SongSource, SongTab, SongVersion
@@ -41,7 +42,7 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 @router.post("/import", response_model=SongOut, status_code=status.HTTP_201_CREATED)
 async def import_song(
     url: str = Query(..., max_length=2048), db: AsyncSession = Depends(get_db)
-):
+) -> Song:
     try:
         song_model = await run_in_threadpool(import_from_url, url)
     except SongImportError as e:
@@ -92,7 +93,7 @@ async def import_song(
 async def bulk_import(
     body: str,
     db: AsyncSession = Depends(get_db),
-):
+) -> list[Song]:
     models = parse_bulk_chordpro(body)
     created = []
     for m in models:
@@ -149,7 +150,7 @@ async def import_files(
     dry_run: bool = Query(True),
     selected: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
-):
+) -> dict[str, Any]:
     """Preview (default) or import uploaded ChordPro/text files and zips (#29).
 
     The dry run lists every song found, its duplicates and errors, and saves
@@ -249,7 +250,7 @@ async def import_guitar_pro(
     dry_run: bool = Query(True),
     selected: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
-):
+) -> dict[str, Any]:
     """Preview (default) or import a Guitar Pro collection, one song per file.
 
     Each file attaches to the library song with the same title and artist,

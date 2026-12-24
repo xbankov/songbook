@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from typing import Any
+
 from app.database import get_db
 from app.models.song import Song
 from app.schemas.song import SongOut
@@ -13,7 +16,7 @@ async def list_artists(
     search: str | None = Query(None),
     limit: int = Query(50, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
-):
+) -> list[dict[str, Any]]:
     query = select(Song.artist, func.count(Song.id).label("song_count")).where(
         Song.deleted_at.is_(None)
     )
@@ -32,7 +35,7 @@ async def get_artist_songs(
     sort: str = Query("title"),
     order: str = Query("asc"),
     db: AsyncSession = Depends(get_db),
-):
+) -> Sequence[Song]:
     query = select(Song).where(
         Song.artist.ilike(artist_name), Song.deleted_at.is_(None)
     )

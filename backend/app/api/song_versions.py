@@ -1,6 +1,7 @@
 """Song version history: list, restore, fork and favourite versions."""
 
 import uuid
+from collections.abc import Sequence
 
 from app.database import get_db
 from app.dependencies import load_song, load_song_for_update
@@ -14,7 +15,9 @@ router = APIRouter(prefix="/api/songs", tags=["songs"])
 
 
 @router.get("/{song_id}/versions", response_model=list[SongVersionOut])
-async def list_versions(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def list_versions(
+    song_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> Sequence[SongVersion]:
     result = await db.execute(
         select(SongVersion)
         .join(SongVersion.song)
@@ -27,7 +30,7 @@ async def list_versions(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
 @router.get("/{song_id}/versions/{version_number}", response_model=SongVersionOut)
 async def get_version(
     song_id: uuid.UUID, version_number: int, db: AsyncSession = Depends(get_db)
-):
+) -> SongVersion:
     result = await db.execute(
         select(SongVersion)
         .join(SongVersion.song)
@@ -51,7 +54,7 @@ async def restore_version(
     version_number: int,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number
@@ -91,7 +94,7 @@ async def favorite_version(
     version_number: int,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number
@@ -117,7 +120,7 @@ async def unfavorite_version(
     version_number: int,
     song: Song = Depends(load_song_for_update),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     meta = dict(song.metadata_ or {})
     favorites = set(meta.get("favorite_versions", []))
     favorites.discard(version_number)
@@ -138,7 +141,7 @@ async def fork_version(
     version_number: int,
     song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
-):
+) -> Song:
     result = await db.execute(
         select(SongVersion).where(
             SongVersion.song_id == song_id, SongVersion.version == version_number

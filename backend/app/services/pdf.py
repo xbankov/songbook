@@ -2,12 +2,16 @@ import io
 import logging
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from app.models.settings import Settings
 from app.schemas.songbook import SongbookPrintSettings
 from app.services.booklet import impose_booklet
-from app.services.music_theory import SongModel
+from app.services.music_theory import Section, SongModel
 from jinja2 import Environment, FileSystemLoader
+
+if TYPE_CHECKING:
+    from fpdf import FPDF
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
@@ -64,7 +68,7 @@ def _build_line_data(line_parts: list) -> dict:
     }
 
 
-def _build_section_data(section) -> dict:
+def _build_section_data(section: Section) -> dict:
     label = section.label
     lines = [_build_line_data(line.parts) for line in section.lines]
     return {
@@ -92,7 +96,7 @@ def _build_song_data(song: SongModel) -> dict:
     }
 
 
-def _render_song_fpdf(pdf, song: SongModel, settings: Settings):
+def _render_song_fpdf(pdf: "FPDF", song: SongModel, settings: Settings) -> None:
     if settings.transpose:
         song = song.transpose(settings.transpose)
 
@@ -238,7 +242,7 @@ def _generate_song_fpdf(song: SongModel, settings: Settings) -> io.BytesIO:
     from fpdf import FPDF
 
     class NumberedPDF(FPDF):
-        def footer(self):
+        def footer(self) -> None:
             self.set_y(-15)
             self.set_font("DejaVu", "", 8)
             self.set_text_color(102, 102, 102)

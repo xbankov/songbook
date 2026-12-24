@@ -134,11 +134,11 @@ def _page_data(html: str) -> dict[str, Any]:
     return data
 
 
-def _dict(value: Any) -> dict[str, Any]:
+def _dict(value: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _text(*values: Any) -> str:
+def _text(*values: object) -> str:
     """The first non-empty string among ``values``, else "Unknown"."""
     for value in values:
         if isinstance(value, str) and value.strip():
@@ -149,7 +149,7 @@ def _text(*values: Any) -> str:
 # --- search -----------------------------------------------------------------
 
 
-def _optional_text(value: Any) -> str | None:
+def _optional_text(value: object) -> str | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, float) and not math.isfinite(value):
@@ -160,7 +160,7 @@ def _optional_text(value: Any) -> str | None:
     return None
 
 
-def _optional_int(value: Any) -> int | None:
+def _optional_int(value: object) -> int | None:
     if isinstance(value, bool):
         return None
     try:
@@ -169,7 +169,7 @@ def _optional_int(value: Any) -> int | None:
         return None
 
 
-def _number(value: Any) -> float:
+def _number(value: object) -> float:
     if isinstance(value, bool):
         return 0.0
     try:
@@ -179,7 +179,7 @@ def _number(value: Any) -> float:
     return number if math.isfinite(number) else 0.0
 
 
-def _flag(value: Any) -> bool:
+def _flag(value: object) -> bool:
     if isinstance(value, bool):
         return value
     if isinstance(value, str):

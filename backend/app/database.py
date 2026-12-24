@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import AsyncIterator
 
 from app.config import settings
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -14,7 +15,7 @@ class Base(DeclarativeBase):
     pass
 
 
-async def get_db():
+async def get_db() -> AsyncIterator[AsyncSession]:
     async with async_session_factory() as session:
         try:
             yield session

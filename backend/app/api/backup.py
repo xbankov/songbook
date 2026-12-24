@@ -3,6 +3,7 @@ import logging
 import os
 import subprocess
 from datetime import UTC, datetime
+from typing import Any
 
 from app.config import settings
 from app.database import init_db
@@ -28,7 +29,7 @@ async def _run(command: list[str], timeout: int) -> subprocess.CompletedProcess[
 
 
 @router.post("/create")
-async def create_backup():
+async def create_backup() -> dict[str, Any]:
     os.makedirs(settings.backup_dir, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     filename = f"songbook_backup_{timestamp}.sql"
@@ -66,7 +67,7 @@ async def create_backup():
 
 
 @router.get("/list")
-async def list_backups():
+async def list_backups() -> list[dict[str, Any]]:
     os.makedirs(settings.backup_dir, exist_ok=True)
     backups = []
     for f in sorted(os.listdir(settings.backup_dir), reverse=True):
@@ -104,7 +105,7 @@ def _backup_path(filename: str) -> str:
 
 
 @router.get("/download/{filename}")
-async def download_backup(filename: str):
+async def download_backup(filename: str) -> Response:
     filepath = _backup_path(filename)
     with open(filepath, "rb") as f:
         content = f.read()
@@ -126,7 +127,7 @@ def _dump_has_alembic_version(filepath: str) -> bool:
 
 
 @router.post("/restore")
-async def restore_backup(filename: str):
+async def restore_backup(filename: str) -> dict[str, Any]:
     filepath = _backup_path(filename)
     try:
         url = settings.database_url_sync

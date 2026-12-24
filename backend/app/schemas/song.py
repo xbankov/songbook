@@ -1,5 +1,6 @@
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -70,7 +71,7 @@ class SongOut(BaseModel):
 
     @field_validator("tags", mode="before")
     @classmethod
-    def _tag_names(cls, value: Any) -> list[str]:
+    def _tag_names(cls, value: Iterable[object] | None) -> list[str]:
         if value is None:
             return []
         return [getattr(tag, "name", tag) for tag in value]

@@ -2,6 +2,7 @@
 
 import os
 import uuid
+from collections.abc import Sequence
 
 from app.database import get_db
 from app.models.song import Song, SongTab
@@ -80,7 +81,9 @@ async def _get_tab(
 
 
 @router.get("", response_model=list[SongTabOut])
-async def list_tabs(song_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def list_tabs(
+    song_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> Sequence[SongTab]:
     await _require_song(db, song_id)
     result = await db.execute(
         select(SongTab)
@@ -100,7 +103,7 @@ async def upload_tab(
     song_id: uuid.UUID,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
-):
+) -> SongTab:
     await _require_song(db, song_id, lock=True)
 
     original_name = os.path.basename((file.filename or "").strip()) or "tab.gp"
@@ -169,7 +172,7 @@ async def set_default_tab(
     tab_id: uuid.UUID,
     body: SongTabDefaultUpdate,
     db: AsyncSession = Depends(get_db),
-):
+) -> SongTab:
     await _require_song(db, song_id, lock=True)
     tab = await _get_tab(db, song_id, tab_id)
     if not body.is_default:
@@ -199,7 +202,7 @@ async def delete_tab(
     song_id: uuid.UUID,
     tab_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> dict[str, str]:
     await _require_song(db, song_id, lock=True)
     tab = await _get_tab(db, song_id, tab_id)
     was_default = tab.is_default
@@ -228,7 +231,7 @@ async def download_tab(
     song_id: uuid.UUID,
     tab_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     tab = await _get_tab(db, song_id, tab_id, include_content=True)
     return Response(
         content=tab.content,
@@ -242,7 +245,7 @@ async def play_tab(
     song_id: uuid.UUID,
     tab_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     """The file in a form the score player reads; MIDI comes back as MusicXML."""
     tab = await _get_tab(db, song_id, tab_id, include_content=True)
     try:

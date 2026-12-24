@@ -1,6 +1,6 @@
 from datetime import date as Date
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from app.schemas.song import SongOut
@@ -104,7 +104,7 @@ class SongbookOut(BaseModel):
 
     @field_validator("print_settings", mode="before")
     @classmethod
-    def _null_print_settings_to_empty(cls, value: Any) -> Any:
+    def _null_print_settings_to_empty(cls, value: object) -> object:
         return {} if value is None else value
 
 
