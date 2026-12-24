@@ -94,6 +94,11 @@ async function onImported(message: string) {
       <button :class="{ active: letter === '#' }" @click="setLetter('#')">#</button>
     </div>
 
+    <AppNotice
+      v-if="store.songsFromDevice"
+      class="device-copy-notice"
+      message="You are offline. This is the library saved on this device, so recent changes may be missing."
+    />
     <AppNotice v-if="notice" :type="notice.type" :message="notice.message" />
 
     <div v-if="showImport" class="import-bar">
