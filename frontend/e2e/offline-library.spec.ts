@@ -1,0 +1,57 @@
+import { expect, test, type Page } from '@playwright/test'
+
+import { mockApi, settings, song, song2, songbook } from './fixtures'
+
+/** Read one object store of the app's local library copy. */
+function readLocal(page: Page, storeName: string, key?: string): Promise<unknown> {
+  return page.evaluate(
+    ({ storeName, key }) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('songbook-library')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          if (!db.objectStoreNames.contains(storeName)) {
+            db.close()
+            resolve(null)
+            return
+          }
+          const objects = db.transaction(storeName).objectStore(storeName)
+          const request = key === undefined ? objects.getAllKeys() : objects.get(key)
+          request.onerror = () => reject(request.error)
+          request.onsuccess = () => {
+            db.close()
+            resolve(request.result ?? null)
+          }
+        }
+      }),
+    { storeName, key },
+  )
+}
+
+test.describe('Offline library copy', () => {
+  test('downloads the library and settings when the app opens', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/songs')
+
+    await expect
+      .poll(async () => ((await readLocal(page, 'songs')) as string[] | null)?.sort())
+      .toEqual([song.id, song2.id].sort())
+    expect(await readLocal(page, 'songbooks')).toEqual([songbook.id])
+    await expect.poll(() => readLocal(page, 'meta', 'settings')).toEqual(settings)
+    expect(await readLocal(page, 'meta', 'server')).toBe(new URL(page.url()).origin)
+    await expect(page.locator('.library-sync-notice')).toHaveCount(0)
+  })
+
+  test('says when the library could not be downloaded', async ({ page }) => {
+    await mockApi(page)
+    await page.route('**/api/sync/changes**', (route) =>
+      route.fulfill({ status: 503, json: { detail: 'Sync is unavailable' } }),
+    )
+    await page.goto('/songs')
+
+    await expect(page.locator('.library-sync-notice')).toHaveText(
+      'Updating the offline copy of your library failed: Sync is unavailable',
+    )
+  })
+})

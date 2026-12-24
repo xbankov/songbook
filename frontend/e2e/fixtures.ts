@@ -79,6 +79,36 @@ export const settings = {
   display_mode: 'above',
 }
 
+/** The whole mocked library as one page of the sync feed. */
+export function syncPage() {
+  const { entries, ...book } = songbook
+  return {
+    cursor: 'e2e-cursor',
+    has_more: false,
+    changes: [
+      { type: 'song', id: song.id, op: 'upsert', seq: 1, data: song },
+      { type: 'song', id: song2.id, op: 'upsert', seq: 2, data: song2 },
+      {
+        type: 'songbook',
+        id: songbook.id,
+        op: 'upsert',
+        seq: 3,
+        data: {
+          ...book,
+          chord_diagrams: 'none',
+          entries: entries.map(({ id, song_id, transpose, double_column, capo }) => ({
+            id,
+            song_id,
+            transpose,
+            double_column,
+            capo,
+          })),
+        },
+      },
+    ],
+  }
+}
+
 /**
  * Mock the API so e2e tests do not need Postgres, Redis, or the FastAPI app.
  * Only paths under `/api/` are intercepted; Vite module requests continue.
@@ -271,6 +301,9 @@ export async function mockApi(
         contentType: 'text/plain',
         body: '{title: Test Song}\n[G]Hello [C]world\n',
       })
+    }
+    if (url.pathname === '/api/sync/changes') {
+      return route.fulfill({ json: syncPage() })
     }
     return route.fulfill({
       status: 404,

@@ -1,0 +1,144 @@
+import { reactive } from 'vue'
+
+import { apiBase } from '../api/server'
+import type { GlobalSettings } from '../api/settings'
+import { pullChanges } from '../api/sync'
+import { openIndexedDbStore } from './indexedDbStore'
+import type { LocalStore } from './localStore'
+import { type PullPage, type SyncResult, pullLibrary, withLibraryLock } from './syncLibrary'
+
+export interface LibrarySyncOptions {
+  openStore: () => Promise<LocalStore>
+  pull: PullPage
+  /** The origin of the server the app talks to. */
+  server: () => string
+  isOnline: () => boolean
+}
+
+export interface LibrarySyncState {
+  syncing: boolean
+  /** What went wrong in the last failed step, for the user; null when it worked. */
+  error: string | null
+}
+
+export interface LibrarySync {
+  readonly state: LibrarySyncState
+  /**
+   * Download what changed on the server since the last run. Skipped while
+   * the device is offline; a run already going on is shared.
+   */
+  refresh(): Promise<SyncResult | null>
+  saveSettings(settings: GlobalSettings): Promise<void>
+  /** Remove the local copy, for example when the user signs out. */
+  clear(): Promise<void>
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : String(error)
+}
+
+/**
+ * Keep the device's library copy in step with the server and the session.
+ *
+ * Its methods run in the background, so they are where failures stop: they
+ * never reject, but log the error and put a message in `state.error` for the
+ * app to show. The copy stays as it was, and the next refresh tries again.
+ */
+export function createLibrarySync(options: LibrarySyncOptions): LibrarySync {
+  const state = reactive<LibrarySyncState>({ syncing: false, error: null })
+  let opened: Promise<LocalStore> | null = null
+  let running: Promise<SyncResult | null> | null = null
+  // Counts clears, so a refresh that waited for the lock while the user
+  // signed out does not download the library again.
+  let clears = 0
+  // The step that set `state.error`; only that step working again clears it.
+  let failedStep: string | null = null
+
+  function store(): Promise<LocalStore> {
+    if (!opened) {
+      opened = options.openStore()
+      // Let the next call try again instead of keeping the failure.
+      opened.catch(() => {
+        opened = null
+      })
+    }
+    return opened
+  }
+
+  /** Empty a copy that came from another server. Call it inside the lock. */
+  async function claim(local: LocalStore): Promise<void> {
+    const server = options.server()
+    if ((await local.getServer()) !== server) await local.reset(server)
+  }
+
+  async function report<T>(what: string, task: () => Promise<T>): Promise<T | null> {
+    try {
+      const result = await task()
+      if (failedStep === what) {
+        failedStep = null
+        state.error = null
+      }
+      return result
+    } catch (error) {
+      console.error(`${what} failed`, error)
+      failedStep = what
+      state.error = `${what} failed: ${messageOf(error)}`
+      return null
+    }
+  }
+
+  async function runRefresh(): Promise<SyncResult | null> {
+    const startedAfter = clears
+    state.syncing = true
+    try {
+      return await report('Updating the offline copy of your library', async () => {
+        const local = await store()
+        return withLibraryLock(async () => {
+          if (clears !== startedAfter) return null
+          await claim(local)
+          return pullLibrary(local, options.pull)
+        })
+      })
+    } finally {
+      state.syncing = false
+      running = null
+    }
+  }
+
+  return {
+    state,
+
+    refresh() {
+      if (!options.isOnline()) return Promise.resolve(null)
+      running ??= runRefresh()
+      return running
+    },
+
+    async saveSettings(settings) {
+      await report('Saving the settings for offline use', async () => {
+        const local = await store()
+        await withLibraryLock(async () => {
+          await claim(local)
+          await local.saveSettings(settings)
+        })
+      })
+    },
+
+    async clear() {
+      clears += 1
+      await report('Removing the offline copy of your library', async () => {
+        const local = await store()
+        await withLibraryLock(() => local.reset(null))
+      })
+    },
+  }
+}
+
+/** The app's library copy, kept in IndexedDB on this device. */
+export const librarySync = createLibrarySync({
+  openStore: () => openIndexedDbStore(),
+  pull: pullChanges,
+  // The web app shares the server's origin; the Android app has it set.
+  server: () => apiBase() || window.location.origin,
+  isOnline: () => navigator.onLine,
+})
