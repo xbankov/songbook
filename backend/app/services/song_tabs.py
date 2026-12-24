@@ -75,16 +75,18 @@ def check_tab_content(file_format: str, content: bytes) -> None:
     """
     if file_format == MUSICXML_FORMAT:
         if _xml_root(io.BytesIO(content)) not in MUSICXML_ROOTS:
-            raise InvalidScoreFile(
+            msg = (
                 "This file is not a MusicXML score. "
                 "Export the score as MusicXML and try again."
             )
+            raise InvalidScoreFile(msg)
     elif file_format == COMPRESSED_MUSICXML_FORMAT:
         if not _is_compressed_musicxml(content):
-            raise InvalidScoreFile(
+            msg = (
                 "This .mxl file is not a compressed MusicXML score. "
                 "Export the score as MusicXML and try again."
             )
+            raise InvalidScoreFile(msg)
     elif file_format == MIDI_FORMAT:
         try:
             check_midi(content)
@@ -189,7 +191,8 @@ def build_tab(
     """A new tab row; the caller checks the file name, content and limits first."""
     file_format = tab_format(filename)
     if file_format is None:
-        raise ValueError(f"Not a supported score file name: {filename!r}")
+        msg = f"Not a supported score file name: {filename!r}"
+        raise ValueError(msg)
     return SongTab(
         id=uuid.uuid4(),
         song_id=song_id,

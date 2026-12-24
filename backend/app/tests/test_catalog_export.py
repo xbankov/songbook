@@ -268,7 +268,8 @@ def test_the_command_prints_the_size_and_checksum(tmp_path, monkeypatch, capsys)
 
 def test_the_command_reports_a_failed_export(tmp_path, monkeypatch, capsys):
     def failing_export(path: Path) -> catalog_export.ExportResult:
-        raise ExportError("The Wikidata query failed 4 times.")
+        msg = "The Wikidata query failed 4 times."
+        raise ExportError(msg)
 
     monkeypatch.setattr(cli, "export_catalog", failing_export)
 

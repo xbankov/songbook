@@ -29,7 +29,8 @@ class SongCreate(BaseModel):
     def _tags_fit_column(cls, value: list[str]) -> list[str]:
         for tag in value:
             if len(tag) > 128:
-                raise ValueError("Tag names must be 128 characters or fewer")
+                msg = "Tag names must be 128 characters or fewer"
+                raise ValueError(msg)
         return value
 
 
@@ -47,7 +48,8 @@ class SongUpdate(BaseModel):
     def _tags_fit_column(cls, value: list[str] | None) -> list[str] | None:
         for tag in value or []:
             if len(tag) > 128:
-                raise ValueError("Tag names must be 128 characters or fewer")
+                msg = "Tag names must be 128 characters or fewer"
+                raise ValueError(msg)
         return value
 
 

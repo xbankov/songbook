@@ -60,7 +60,8 @@ def no_push(monkeypatch):
     """Fails the test if the push reaches the service."""
 
     async def push_changes(db, push):
-        raise AssertionError("the push should have been refused before applying")
+        msg = "the push should have been refused before applying"
+        raise AssertionError(msg)
 
     monkeypatch.setattr("app.api.sync.push_changes", push_changes)
 
@@ -147,7 +148,8 @@ def test_a_malformed_mutation_answers_422(client, no_push, change):
 
 def test_a_cursor_reset_on_push_answers_410(client, monkeypatch):
     async def reset(db, push):
-        raise CursorReset("The library was restored since the cursor was written.")
+        msg = "The library was restored since the cursor was written."
+        raise CursorReset(msg)
 
     monkeypatch.setattr("app.api.sync.push_changes", reset)
 

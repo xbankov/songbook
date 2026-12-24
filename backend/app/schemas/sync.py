@@ -116,7 +116,8 @@ class SyncSongData(BaseModel):
     @classmethod
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("must not be blank")
+            msg = "must not be blank"
+            raise ValueError(msg)
         return value
 
     # Postgres text and JSONB refuse NUL, so without this check the write
@@ -125,7 +126,8 @@ class SyncSongData(BaseModel):
     @classmethod
     def _no_nul(cls, value: Any) -> Any:
         if _has_nul(value):
-            raise ValueError("must not contain a NUL character")
+            msg = "must not contain a NUL character"
+            raise ValueError(msg)
         return value
 
 
@@ -163,7 +165,8 @@ class SyncSongbookData(SongbookMetadata):
     @classmethod
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("must not be blank")
+            msg = "must not be blank"
+            raise ValueError(msg)
         return value
 
     # Postgres text refuses NUL; see SyncSongData.
@@ -171,14 +174,16 @@ class SyncSongbookData(SongbookMetadata):
     @classmethod
     def _no_nul(cls, value: Any) -> Any:
         if _has_nul(value):
-            raise ValueError("must not contain a NUL character")
+            msg = "must not contain a NUL character"
+            raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
     def _unique_entry_ids(self) -> "SyncSongbookData":
         ids = [entry.id for entry in self.entries]
         if len(ids) != len(set(ids)):
-            raise ValueError("entries must not repeat an entry id")
+            msg = "entries must not repeat an entry id"
+            raise ValueError(msg)
         return self
 
 

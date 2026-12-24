@@ -59,10 +59,10 @@ def cover_image_media_type(content: bytes) -> str:
     except Image.DecompressionBombError as error:
         raise InvalidCoverImage(_TOO_MANY_PIXELS) from error
     except UnidentifiedImageError as error:
-        raise InvalidCoverImage("Choose a JPEG, PNG or WebP image.") from error
+        msg = "Choose a JPEG, PNG or WebP image."
+        raise InvalidCoverImage(msg) from error
     except (OSError, SyntaxError, ValueError, struct.error, zlib.error) as error:
         # The errors Pillow's decoders raise for truncated or corrupt data.
-        raise InvalidCoverImage(
-            "That image is damaged. Save it again or choose another one."
-        ) from error
+        msg = "That image is damaged. Save it again or choose another one."
+        raise InvalidCoverImage(msg) from error
     return media_type

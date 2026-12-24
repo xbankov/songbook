@@ -107,27 +107,30 @@ def fetch(url: str) -> str:
             )
         except requests.RequestException as e:
             logger.error(f"Ultimate Guitar request failed: {url}: {e}")
-            raise UltimateGuitarError("Could not reach Ultimate Guitar.") from e
+            msg = "Could not reach Ultimate Guitar."
+            raise UltimateGuitarError(msg) from e
         finally:
             _last_request = time.monotonic()
     if response.status_code != 200:
         logger.error(f"Ultimate Guitar returned {response.status_code} for {url}")
-        raise UltimateGuitarError(
-            f"Ultimate Guitar answered with HTTP {response.status_code}."
-        )
+        msg = f"Ultimate Guitar answered with HTTP {response.status_code}."
+        raise UltimateGuitarError(msg)
     return response.text
 
 
 def _page_data(html: str) -> dict[str, Any]:
     store = BeautifulSoup(html, "lxml").find("div", {"class": "js-store"})
     if store is None or not store.get("data-content"):
-        raise UltimateGuitarError("That page has no Ultimate Guitar song data.")
+        msg = "That page has no Ultimate Guitar song data."
+        raise UltimateGuitarError(msg)
     try:
         data = json.loads(store["data-content"])["store"]["page"]["data"]
     except (ValueError, KeyError, TypeError) as e:
-        raise UltimateGuitarError("Could not read the Ultimate Guitar page.") from e
+        msg = "Could not read the Ultimate Guitar page."
+        raise UltimateGuitarError(msg) from e
     if not isinstance(data, dict):
-        raise UltimateGuitarError("Could not read the Ultimate Guitar page.")
+        msg = "Could not read the Ultimate Guitar page."
+        raise UltimateGuitarError(msg)
     return data
 
 
@@ -519,15 +522,15 @@ def parse_tab_html(html: str) -> SongModel:
     meta = _dict(view.get("meta"))
     content = _dict(view.get("wiki_tab")).get("content")
     if not isinstance(content, str):
-        raise UltimateGuitarError("That Ultimate Guitar page has no song text.")
+        msg = "That Ultimate Guitar page has no song text."
+        raise UltimateGuitarError(msg)
     title = _text(tab.get("song_name"), first_version.get("song_name"))
     artist = _text(tab.get("artist_name"), first_version.get("artist_name"))
     try:
         sections = parse_content(content, title=title, artist=artist)
     except (KeyError, IndexError, ValueError, TypeError, AttributeError) as e:
-        raise UltimateGuitarError(
-            "Could not read the Ultimate Guitar song text."
-        ) from e
+        msg = "Could not read the Ultimate Guitar song text."
+        raise UltimateGuitarError(msg) from e
     return SongModel(
         sections=sections,
         title=title,

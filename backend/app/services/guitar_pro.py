@@ -44,7 +44,8 @@ def read_info(data: bytes, extension: str) -> GuitarProInfo:
         return _read_score_xml(_gpx_score(data))
     if extension == ".gp":
         return _read_score_xml(_zip_score(data))
-    raise GuitarProError(f"Unsupported Guitar Pro format {extension}.")
+    msg = f"Unsupported Guitar Pro format {extension}."
+    raise GuitarProError(msg)
 
 
 class _Reader:
@@ -54,7 +55,8 @@ class _Reader:
 
     def take(self, count: int) -> bytes:
         if count < 0 or self.position + count > len(self.data):
-            raise GuitarProError("The file ends too early.")
+            msg = "The file ends too early."
+            raise GuitarProError(msg)
         chunk = self.data[self.position : self.position + count]
         self.position += count
         return chunk
@@ -75,7 +77,8 @@ def _read_binary_header(data: bytes) -> GuitarProInfo:
     reader = _Reader(data)
     version = _sized_text(reader, reader.byte(), 30)
     if not version.startswith("FICHIER GUITAR"):
-        raise GuitarProError("This is not a Guitar Pro 3-5 file.")
+        msg = "This is not a Guitar Pro 3-5 file."
+        raise GuitarProError(msg)
     title = _info_field(reader)
     _info_field(reader)  # subtitle
     artist = _info_field(reader)
@@ -85,14 +88,16 @@ def _read_binary_header(data: bytes) -> GuitarProInfo:
 def _info_field(reader: _Reader) -> str:
     size = reader.int32()
     if size < 1:
-        raise GuitarProError("The song information is damaged.")
+        msg = "The song information is damaged."
+        raise GuitarProError(msg)
     return _sized_text(reader, reader.byte(), size - 1)
 
 
 def _sized_text(reader: _Reader, length: int, padded: int) -> str:
     raw = reader.take(padded)
     if length > padded:
-        raise GuitarProError("The song information is damaged.")
+        msg = "The song information is damaged."
+        raise GuitarProError(msg)
     return _decode(raw[:length])
 
 
@@ -113,22 +118,27 @@ def _zip_score(data: bytes) -> bytes:
     try:
         archive = zipfile.ZipFile(BytesIO(data))
     except zipfile.BadZipFile as e:
-        raise GuitarProError("This is not a Guitar Pro 7 or later file.") from e
+        msg = "This is not a Guitar Pro 7 or later file."
+        raise GuitarProError(msg) from e
     with archive:
         try:
             info = archive.getinfo("Content/score.gpif")
         except KeyError as e:
-            raise GuitarProError("The file has no score.") from e
+            msg = "The file has no score."
+            raise GuitarProError(msg) from e
         if info.flag_bits & 0x1:
-            raise GuitarProError("Encrypted files are not supported.")
+            msg = "Encrypted files are not supported."
+            raise GuitarProError(msg)
         try:
             with archive.open(info) as member:
                 # Do not trust the declared size: read at most one byte over.
                 score = member.read(MAX_SCORE_XML_BYTES + 1)
         except (zipfile.BadZipFile, OSError, EOFError) as e:
-            raise GuitarProError("The score cannot be unpacked.") from e
+            msg = "The score cannot be unpacked."
+            raise GuitarProError(msg) from e
     if len(score) > MAX_SCORE_XML_BYTES:
-        raise GuitarProError("The score is too large.")
+        msg = "The score is too large."
+        raise GuitarProError(msg)
     return score
 
 
@@ -142,11 +152,13 @@ def _gpx_score(data: bytes) -> bytes:
     if header == b"BCFZ":
         unpacked = _bcfz_decompress(data[4:])
         if unpacked[:4] != b"BCFS":
-            raise GuitarProError("This is not a Guitar Pro 6 file.")
+            msg = "This is not a Guitar Pro 6 file."
+            raise GuitarProError(msg)
         return _bcfs_file(unpacked[4:], "score.gpif")
     if header == b"BCFS":
         return _bcfs_file(data[4:], "score.gpif")
-    raise GuitarProError("This is not a Guitar Pro 6 file.")
+    msg = "This is not a Guitar Pro 6 file."
+    raise GuitarProError(msg)
 
 
 # Each byte value with its bits in reverse order.
@@ -169,7 +181,8 @@ class _BitReader:
         """Read count bits, most significant bit first."""
         end = self.bit + count
         if end > self.end:
-            raise GuitarProError("The file ends too early.")
+            msg = "The file ends too early."
+            raise GuitarProError(msg)
         first = self.bit >> 3
         last = (end + 7) >> 3
         chunk = int.from_bytes(self.data[first:last], "big")
@@ -189,10 +202,12 @@ class _BitReader:
 
 def _bcfz_decompress(data: bytes) -> bytes:
     if len(data) < 4:
-        raise GuitarProError("The file ends too early.")
+        msg = "The file ends too early."
+        raise GuitarProError(msg)
     expected = struct.unpack("<i", data[:4])[0]
     if expected < 0 or expected > MAX_GPX_UNPACKED_BYTES:
-        raise GuitarProError("The file is too large once unpacked.")
+        msg = "The file is too large once unpacked."
+        raise GuitarProError(msg)
     bits = _BitReader(data[4:])
     out = bytearray()
     # Every step must add bytes: a real encoder never writes an empty literal
@@ -205,12 +220,14 @@ def _bcfz_decompress(data: bytes) -> bytes:
             size = bits.read_reversed(word_size)
             start = len(out) - offset
             if offset == 0 or size == 0 or start < 0:
-                raise GuitarProError("The file is damaged.")
+                msg = "The file is damaged."
+                raise GuitarProError(msg)
             out += out[start : start + min(offset, size)]
         else:
             count = bits.read_reversed(2)
             if count == 0:
-                raise GuitarProError("The file is damaged.")
+                msg = "The file is damaged."
+                raise GuitarProError(msg)
             out += bits.read_bytes(count)
     return bytes(out[:expected])
 
@@ -227,7 +244,8 @@ def _bcfs_file(data: bytes, wanted: str) -> bytes:
             continue
         size = _int_at(data, offset + _GPX_SIZE_OFFSET)
         if size < 0 or size > MAX_SCORE_XML_BYTES:
-            raise GuitarProError("The score is too large.")
+            msg = "The score is too large."
+            raise GuitarProError(msg)
         content = bytearray()
         pointer = offset + _GPX_SECTORS_OFFSET
         # The sector list ends with 0 or at the end of this entry's sector.
@@ -236,19 +254,23 @@ def _bcfs_file(data: bytes, wanted: str) -> bytes:
             if sector == 0:
                 break
             if sector < 0 or sector >= sector_count:
-                raise GuitarProError("The file is damaged.")
+                msg = "The file is damaged."
+                raise GuitarProError(msg)
             start = sector * _GPX_SECTOR
             content += data[start : start + _GPX_SECTOR]
             pointer += 4
         if len(content) < size:
-            raise GuitarProError("The file is damaged.")
+            msg = "The file is damaged."
+            raise GuitarProError(msg)
         return bytes(content[:size])
-    raise GuitarProError("The file has no score.")
+    msg = "The file has no score."
+    raise GuitarProError(msg)
 
 
 def _int_at(data: bytes, offset: int) -> int:
     if offset < 0 or offset + 4 > len(data):
-        raise GuitarProError("The file ends too early.")
+        msg = "The file ends too early."
+        raise GuitarProError(msg)
     return struct.unpack_from("<i", data, offset)[0]
 
 
@@ -263,9 +285,11 @@ def _read_score_xml(score: bytes) -> GuitarProInfo:
     try:
         root = etree.fromstring(score, parser)
     except etree.XMLSyntaxError as e:
-        raise GuitarProError("The score is not valid XML.") from e
+        msg = "The score is not valid XML."
+        raise GuitarProError(msg) from e
     if root.tag != "GPIF":
-        raise GuitarProError("The file has no score.")
+        msg = "The file has no score."
+        raise GuitarProError(msg)
     return GuitarProInfo(
         title=(root.findtext("Score/Title") or "").strip(),
         artist=(root.findtext("Score/Artist") or "").strip(),

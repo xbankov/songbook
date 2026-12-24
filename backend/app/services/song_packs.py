@@ -72,7 +72,8 @@ class PackDefinition(BaseModel):
     def _not_blank(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("must not be blank")
+            msg = "must not be blank"
+            raise ValueError(msg)
         return value
 
     @field_validator("url")
@@ -81,7 +82,8 @@ class PackDefinition(BaseModel):
         if not value.startswith(("https://", "http://")) or any(
             char.isspace() for char in value
         ):
-            raise ValueError("must be an http or https URL without spaces")
+            msg = "must be an http or https URL without spaces"
+            raise ValueError(msg)
         return value
 
 
@@ -96,14 +98,17 @@ def load_packs(directory: Path | None = None) -> dict[str, PackDefinition]:
         try:
             pack = PackDefinition.model_validate(json.loads(path.read_text("utf-8")))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
-            raise PackError(f"Cannot read the pack definition {path.name}: {e}") from e
+            msg = f"Cannot read the pack definition {path.name}: {e}"
+            raise PackError(msg) from e
         except ValidationError as e:
-            raise PackError(f"Invalid pack definition {path.name}: {e}") from e
+            msg = f"Invalid pack definition {path.name}: {e}"
+            raise PackError(msg) from e
         if pack.id != path.stem:
-            raise PackError(
+            msg = (
                 f"Pack definition {path.name} has the id {pack.id!r}; "
                 "the id must match the file name."
             )
+            raise PackError(msg)
         packs[pack.id] = pack
     return packs
 
@@ -114,9 +119,8 @@ def get_pack(pack_id: str, directory: Path | None = None) -> PackDefinition:
         return packs[pack_id]
     except KeyError:
         known = ", ".join(packs) or "none"
-        raise PackError(
-            f"Unknown song pack {pack_id!r} (available: {known})."
-        ) from None
+        msg = f"Unknown song pack {pack_id!r} (available: {known})."
+        raise PackError(msg) from None
 
 
 def download_pack(
@@ -149,10 +153,11 @@ def _check_zip(pack: PackDefinition, partial: Path) -> None:
     run of the pack.
     """
     if not zipfile.is_zipfile(partial):
-        raise DownloadError(
+        msg = (
             f"The download of the song pack {pack.id} is not a complete zip "
             "archive; it was deleted, run the command again to start over."
         )
+        raise DownloadError(msg)
 
 
 @dataclass

@@ -118,7 +118,8 @@ def parse_selection(value: str | None, count: int) -> set[int]:
         try:
             index = int(part)
         except ValueError as e:
-            raise BatchImportError("Invalid selection.") from e
+            msg = "Invalid selection."
+            raise BatchImportError(msg) from e
         if 0 <= index < count:
             chosen.add(index)
     return chosen
@@ -139,15 +140,17 @@ def expand(uploads: Sequence[Upload]) -> list[Upload]:
     for upload in uploads:
         received += len(upload.data)
         if received > MAX_UPLOAD_BYTES:
-            raise BatchImportError(
+            msg = (
                 f"The upload is too large (max {MAX_UPLOAD_BYTES // (1024 * 1024)} MB)."
             )
+            raise BatchImportError(msg)
         if upload.name.lower().endswith(".zip"):
             files.extend(_unpack(upload))
         else:
             files.append(upload)
         if len(files) > MAX_FILES:
-            raise BatchImportError(f"Too many files (max {MAX_FILES}).")
+            msg = f"Too many files (max {MAX_FILES})."
+            raise BatchImportError(msg)
     return files
 
 
@@ -162,7 +165,8 @@ def collect_archive_entries(
     try:
         archive = zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError) as e:
-        raise BatchImportError(f"{path.name} is not a readable zip archive.") from e
+        msg = f"{path.name} is not a readable zip archive."
+        raise BatchImportError(msg) from e
     with archive:
         members = unpack_members(
             archive,
@@ -177,7 +181,8 @@ def _unpack(upload: Upload) -> list[Upload]:
     try:
         archive = zipfile.ZipFile(BytesIO(upload.data))
     except zipfile.BadZipFile as e:
-        raise BatchImportError(f"{upload.name} is not a readable zip archive.") from e
+        msg = f"{upload.name} is not a readable zip archive."
+        raise BatchImportError(msg) from e
     with archive:
         return unpack_members(
             archive,
@@ -208,10 +213,12 @@ def unpack_members(
         if not info.is_dir() and not _is_junk(info.filename)
     ]
     if len(infos) > max_files:
-        raise BatchImportError(f"{name} has too many files (max {max_files}).")
+        msg = f"{name} has too many files (max {max_files})."
+        raise BatchImportError(msg)
     for info in infos:
         if _is_unsafe(info.filename):
-            raise BatchImportError(f"{name} contains an unsafe path: {info.filename}")
+            msg = f"{name} contains an unsafe path: {info.filename}"
+            raise BatchImportError(msg)
         member_name = PurePosixPath(info.filename).name
         if info.flag_bits & 0x1:
             members.append(
@@ -230,7 +237,8 @@ def unpack_members(
         # Count the bytes actually unpacked, not the (possibly lying) header.
         total += len(data)
         if total > max_unpacked_bytes:
-            raise BatchImportError(f"{name} is too large once unpacked.")
+            msg = f"{name} is too large once unpacked."
+            raise BatchImportError(msg)
         members.append(Upload(member_name, data))
     return members
 
@@ -302,13 +310,15 @@ def _entry(index: int, upload: Upload) -> BatchEntry:
 
 def _decode(data: bytes) -> str:
     if b"\x00" in data:
-        raise ValueError("This is not a text file.")
+        msg = "This is not a text file."
+        raise ValueError(msg)
     for encoding in ("utf-8-sig", "cp1250"):
         try:
             return data.decode(encoding)
         except UnicodeDecodeError:
             continue
-    raise ValueError("Could not read the text: it is neither UTF-8 nor Windows-1250.")
+    msg = "Could not read the text: it is neither UTF-8 nor Windows-1250."
+    raise ValueError(msg)
 
 
 def title_from_name(name: str) -> str:

@@ -101,10 +101,12 @@ def collect_uploads(files: Sequence[tuple[str, BinaryIO]]) -> list[Upload]:
             ]
         unpacked += sum(len(member.data) for member in members)
         if unpacked > MAX_COLLECTION_UNPACKED_BYTES:
-            raise BatchImportError("The upload is too large once unpacked.")
+            msg = "The upload is too large once unpacked."
+            raise BatchImportError(msg)
         uploads.extend(members)
         if len(uploads) > MAX_COLLECTION_FILES:
-            raise BatchImportError(f"Too many files (max {MAX_COLLECTION_FILES}).")
+            msg = f"Too many files (max {MAX_COLLECTION_FILES})."
+            raise BatchImportError(msg)
     return uploads
 
 
@@ -117,7 +119,8 @@ def _unpack(name: str, stream: BinaryIO) -> list[Upload]:
     try:
         archive = zipfile.ZipFile(stream)
     except zipfile.BadZipFile as e:
-        raise BatchImportError(f"{name} is not a readable zip archive.") from e
+        msg = f"{name} is not a readable zip archive."
+        raise BatchImportError(msg) from e
     with archive:
         try:
             return unpack_members(
@@ -128,7 +131,8 @@ def _unpack(name: str, stream: BinaryIO) -> list[Upload]:
                 max_member_bytes=MAX_TAB_BYTES,
             )
         except (zipfile.BadZipFile, OSError, EOFError) as e:
-            raise BatchImportError(f"{name} is a damaged zip archive.") from e
+            msg = f"{name} is a damaged zip archive."
+            raise BatchImportError(msg) from e
 
 
 def _too_large() -> str:

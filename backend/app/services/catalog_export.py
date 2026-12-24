@@ -155,17 +155,19 @@ def run_query(
             if response.status_code == 200:
                 return _bindings(response)
             if response.status_code not in RETRY_STATUSES:
-                raise ExportError(
+                msg = (
                     f"The Wikidata query service answered HTTP "
                     f"{response.status_code}: {_error_text(response)}"
                 )
+                raise ExportError(msg)
             problem = f"HTTP {response.status_code}: {_error_text(response)}"
             wait = _retry_after(response) or _backoff(attempt)
         if attempt == MAX_ATTEMPTS:
-            raise ExportError(
+            msg = (
                 f"The Wikidata query failed {MAX_ATTEMPTS} times; the last "
                 f"time {problem}. Try again later."
             )
+            raise ExportError(msg)
         logger.warning(
             "Wikidata query attempt %d failed: %s; retrying in %.0f s",
             attempt,
@@ -173,7 +175,8 @@ def run_query(
             wait,
         )
         sleep(wait)
-    raise AssertionError("unreachable")
+    msg = "unreachable"
+    raise AssertionError(msg)
 
 
 def _error_text(response: requests.Response) -> str:
@@ -197,16 +200,14 @@ def _retry_after(response: requests.Response) -> float | None:
 
 def _bindings(response: requests.Response) -> list[dict[str, str]]:
     if len(response.content) > MAX_RESPONSE_BYTES:
-        raise ExportError(
-            f"The Wikidata reply is larger than {MAX_RESPONSE_BYTES} bytes."
-        )
+        msg = f"The Wikidata reply is larger than {MAX_RESPONSE_BYTES} bytes."
+        raise ExportError(msg)
     try:
         rows = response.json()["results"]["bindings"]
         return [{name: value["value"] for name, value in row.items()} for row in rows]
     except (ValueError, KeyError, TypeError, AttributeError) as e:
-        raise ExportError(
-            f"The Wikidata reply is not a SPARQL JSON result: {e!r}"
-        ) from e
+        msg = f"The Wikidata reply is not a SPARQL JSON result: {e!r}"
+        raise ExportError(msg) from e
 
 
 def list_items(
@@ -223,7 +224,8 @@ def list_items(
 def _item_id(row: dict[str, str]) -> str:
     match = ENTITY_URI.fullmatch(row.get("item", ""))
     if match is None:
-        raise ExportError(f"Wikidata returned an unexpected item {row!r:.200}.")
+        msg = f"Wikidata returned an unexpected item {row!r:.200}."
+        raise ExportError(msg)
     return match.group(1)
 
 
@@ -299,27 +301,30 @@ def write_catalog(rows: Iterable[list[str]], path: Path) -> ExportResult:
                     continue
                 if fields[0] in seen:
                     # The import refuses a file that lists a song twice.
-                    raise ExportError(f"{fields[0]} would be exported twice.")
+                    msg = f"{fields[0]} would be exported twice."
+                    raise ExportError(msg)
                 seen.add(fields[0])
                 writer.writerow(fields)
         count = len(seen)
         if count == 0:
-            raise ExportError("Wikidata returned no songs the catalog accepts.")
+            msg = "Wikidata returned no songs the catalog accepts."
+            raise ExportError(msg)
         size = partial.stat().st_size
         if size > MAX_DATASET_BYTES:
-            raise ExportError(
+            msg = (
                 f"The export is {size} bytes, more than the {MAX_DATASET_BYTES} "
                 "bytes the import accepts."
             )
+            raise ExportError(msg)
         checked = sum(1 for _ in read_rows(partial))
         if checked != count:
-            raise ExportError(
-                f"The export holds {checked} songs after writing {count}."
-            )
+            msg = f"The export holds {checked} songs after writing {count}."
+            raise ExportError(msg)
         digest = _sha256(partial)
         os.replace(partial, path)
     except CatalogError as e:
-        raise ExportError(f"The export failed the import's check: {e}") from e
+        msg = f"The export failed the import's check: {e}"
+        raise ExportError(msg) from e
     finally:
         partial.unlink(missing_ok=True)
     return ExportResult(rows=count, size_bytes=size, sha256=digest, skipped=skipped)

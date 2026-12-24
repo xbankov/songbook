@@ -211,9 +211,8 @@ async def import_files(
 def _read_tab_entries(files: list[UploadFile]) -> list[TabEntry]:
     received = sum(file.size or 0 for file in files)
     if received > MAX_COLLECTION_UPLOAD_BYTES:
-        raise BatchImportError(
-            f"The upload is too large (max {MAX_COLLECTION_UPLOAD_LABEL})."
-        )
+        msg = f"The upload is too large (max {MAX_COLLECTION_UPLOAD_LABEL})."
+        raise BatchImportError(msg)
     uploads = collect_uploads([(file.filename or "tab", file.file) for file in files])
     return read_entries(uploads)
 
