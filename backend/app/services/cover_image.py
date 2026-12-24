@@ -32,8 +32,31 @@ _TOO_MANY_PIXELS = (
 )
 
 
+_DAMAGED = "That image is damaged. Save it again or choose another one."
+
+
 class InvalidCoverImageError(Exception):
     """The upload cannot be used as a cover; the message is for the user."""
+
+
+class _EndTrackingFile(io.BytesIO):
+    """An in-memory file that notes when a reader asks for bytes past its end.
+
+    Pillow normally raises an error for a cut-off image, but the setting
+    `ImageFile.LOAD_TRUNCATED_IMAGES` makes it fill in the missing part
+    instead. WeasyPrint turns that setting on for the whole process, and it
+    cannot be switched off for one check while a PDF may render in another
+    thread. A decoder still has to ask for the missing bytes, though, while a
+    whole image never needs more than the file holds.
+    """
+
+    read_past_end = False
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        data = super().read(size)
+        if size != 0 and not data:
+            self.read_past_end = True
+        return data
 
 
 def cover_image_data_uri(content: bytes, media_type: str) -> str:
@@ -48,8 +71,9 @@ def cover_image_media_type(content: bytes) -> str:
     a damaged file is refused here instead of missing from the printed cover.
     Raises InvalidCoverImageError when the image cannot be used.
     """
+    file = _EndTrackingFile(content)
     try:
-        with Image.open(io.BytesIO(content), formats=COVER_IMAGE_FORMATS) as image:
+        with Image.open(file, formats=COVER_IMAGE_FORMATS) as image:
             # Opening reads only the header, so this runs before any pixels
             # are unpacked.
             if image.width * image.height > MAX_COVER_IMAGE_PIXELS:
@@ -63,6 +87,7 @@ def cover_image_media_type(content: bytes) -> str:
         raise InvalidCoverImageError(msg) from error
     except (OSError, SyntaxError, ValueError, struct.error, zlib.error) as error:
         # The errors Pillow's decoders raise for truncated or corrupt data.
-        msg = "That image is damaged. Save it again or choose another one."
-        raise InvalidCoverImageError(msg) from error
+        raise InvalidCoverImageError(_DAMAGED) from error
+    if file.read_past_end:
+        raise InvalidCoverImageError(_DAMAGED)
     return media_type
