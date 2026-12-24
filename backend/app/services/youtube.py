@@ -33,6 +33,11 @@ def youtube_video_id(url: str) -> str | None:
     return None
 
 
+def youtube_watch_url(video_id: str) -> str:
+    """The one URL form stored for a song's YouTube link."""
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
 def canonical_youtube_url(url: str) -> str | None:
     video_id = youtube_video_id(url)
-    return f"https://www.youtube.com/watch?v={video_id}" if video_id else None
+    return youtube_watch_url(video_id) if video_id else None
