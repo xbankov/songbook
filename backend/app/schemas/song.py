@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+MAX_TAG_LENGTH = 128  # the length of the tag name column
+
 
 class TagOut(BaseModel):
     id: UUID
@@ -29,8 +31,8 @@ class SongCreate(BaseModel):
     @classmethod
     def _tags_fit_column(cls, value: list[str]) -> list[str]:
         for tag in value:
-            if len(tag) > 128:
-                msg = "Tag names must be 128 characters or fewer"
+            if len(tag) > MAX_TAG_LENGTH:
+                msg = f"Tag names must be {MAX_TAG_LENGTH} characters or fewer"
                 raise ValueError(msg)
         return value
 
@@ -48,8 +50,8 @@ class SongUpdate(BaseModel):
     @classmethod
     def _tags_fit_column(cls, value: list[str] | None) -> list[str] | None:
         for tag in value or []:
-            if len(tag) > 128:
-                msg = "Tag names must be 128 characters or fewer"
+            if len(tag) > MAX_TAG_LENGTH:
+                msg = f"Tag names must be {MAX_TAG_LENGTH} characters or fewer"
                 raise ValueError(msg)
         return value
 

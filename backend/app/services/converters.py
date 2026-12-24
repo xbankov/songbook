@@ -214,6 +214,7 @@ _METADATA_LINE = re.compile(
 )
 _DIRECTIVE_LINE = re.compile(r"^\s*\{[^{}]*\}\s*$")
 _SECTION_START = re.compile(r"^\s*\{\s*(start_of_|so[cvbt]\b)", re.IGNORECASE)
+_MAX_CAPO = 24
 # Column limits in app.models.song.
 _MAX_LENGTH = {"title": 512, "artist": 512, "key": 16}
 
@@ -228,7 +229,7 @@ def parse_capo(value: str | None) -> int | None:
 def _valid_metadata(tag: str, value: str) -> bool:
     if tag == "capo":
         capo = parse_capo(value)
-        return capo is not None and 0 <= capo <= 24
+        return capo is not None and 0 <= capo <= _MAX_CAPO
     return bool(value) and len(value) <= _MAX_LENGTH[tag]
 
 

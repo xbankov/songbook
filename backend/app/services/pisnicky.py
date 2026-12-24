@@ -93,10 +93,10 @@ def _normalise_root(note: str) -> str:
 
 
 def _normalise_suffix(suffix: str) -> str:
-    if suffix.startswith("min") and (len(suffix) == 3 or suffix[3:4].isdigit()):
-        return "m" + suffix[3:]
-    if suffix.startswith("mi") and (len(suffix) == 2 or suffix[2:3].isdigit()):
-        return "m" + suffix[2:]
+    for minor in ("min", "mi"):
+        rest = suffix.removeprefix(minor)
+        if rest != suffix and (not rest or rest[0].isdigit()):
+            return "m" + rest
     return suffix
 
 
@@ -170,7 +170,7 @@ def _is_chord_line(line: str) -> bool:
 def _is_chord_list(line: str) -> bool:
     tokens = line.split()
     return (
-        len(tokens) >= 2
+        len(tokens) > 1
         and all(token.endswith(",") for token in tokens)
         and all(normalise_chord(token) is not None for token in tokens)
     )

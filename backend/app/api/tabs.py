@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 MUSICXML_MEDIA_TYPE = "application/vnd.recordare.musicxml+xml"
+MAX_FILE_NAME_LENGTH = 512  # the length of the file name column
 
 router = APIRouter(prefix="/api/songs/{song_id}/tabs", tags=["tabs"])
 
@@ -111,7 +112,7 @@ async def upload_tab(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The file name contains invalid characters.",
         )
-    if len(original_name) > 512:
+    if len(original_name) > MAX_FILE_NAME_LENGTH:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The file name is too long.",

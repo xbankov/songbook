@@ -12,6 +12,7 @@ import hashlib
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 
 import requests
@@ -127,7 +128,7 @@ def _write_mode(
     response: requests.Response, offset: int, partial: Path, label: str
 ) -> str | None:
     """How to store the reply: append, start over, or nothing left to fetch."""
-    if offset and response.status_code == 206:
+    if offset and response.status_code == HTTPStatus.PARTIAL_CONTENT:
         content_range = response.headers.get("Content-Range", "")
         if content_range.startswith(f"bytes {offset}-"):
             return "ab"
@@ -138,11 +139,11 @@ def _write_mode(
             "was deleted, run the command again to start over."
         )
         raise DownloadError(msg)
-    if offset and response.status_code == 416:
+    if offset and response.status_code == HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE:
         # The range starts at or after the end: the file was already complete
         # when the last run stopped. The checks that follow still apply.
         return None
-    if response.status_code == 200:
+    if response.status_code == HTTPStatus.OK:
         # A fresh download, or a server without range support: the body is
         # the whole file.
         return "wb"

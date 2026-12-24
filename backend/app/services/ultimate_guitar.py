@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import unicodedata
+from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote, urlparse
 
@@ -28,6 +29,7 @@ TIMEOUT_SECONDS = (5, 20)
 MIN_INTERVAL_SECONDS = 3.0
 SEARCH_URL = "https://www.ultimate-guitar.com/search.php"
 SEARCH_LIMIT = 10
+MAX_CAPO = 12  # a page with a higher value is read as having no capo
 # Types whose page carries the song text; Official/Pro tabs need the app.
 IMPORTABLE_TYPES = {"Chords", "Tabs", "Ukulele Chords"}
 
@@ -111,7 +113,7 @@ def fetch(url: str) -> str:
             raise UltimateGuitarError(msg) from e
         finally:
             _last_request = time.monotonic()
-    if response.status_code != 200:
+    if response.status_code != HTTPStatus.OK:
         logger.error("Ultimate Guitar returned %s for %s", response.status_code, url)
         msg = f"Ultimate Guitar answered with HTTP {response.status_code}."
         raise UltimateGuitarError(msg)
@@ -511,7 +513,7 @@ def _capo(meta: dict[str, Any]) -> int:
         capo = int(meta.get("capo") or 0)
     except (TypeError, ValueError, OverflowError):
         return 0
-    return capo if 0 <= capo <= 12 else 0
+    return capo if 0 <= capo <= MAX_CAPO else 0
 
 
 def _key(meta: dict[str, Any], tab: dict[str, Any]) -> str | None:

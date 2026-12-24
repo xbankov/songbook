@@ -23,6 +23,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from pathlib import Path
 
 import requests
@@ -151,7 +152,7 @@ def run_query(
             problem = f"the request failed ({e})"
             wait = _backoff(attempt)
         else:
-            if response.status_code == 200:
+            if response.status_code == HTTPStatus.OK:
                 return _bindings(response)
             if response.status_code not in RETRY_STATUSES:
                 msg = (

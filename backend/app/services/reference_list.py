@@ -26,6 +26,8 @@ MAX_KEY_CHARS = 16
 # Python refuses to parse integers of thousands of digits, and no real song
 # length needs more than a few, so longer duration cells are rejected first.
 MAX_DURATION_CHARS = 16
+# Seconds in a minute, and minutes in an hour.
+CLOCK_BASE = 60
 
 LINES = "lines"
 TABLE = "table"
@@ -138,12 +140,12 @@ def _line_rows(text: str) -> list[ReferenceRow]:
         if _looks_like_url(line):
             _set_url(row, line)
             continue
-        parts = _ARTIST_TITLE.split(line, maxsplit=1)
-        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            row.error = "Expected 'Artist - Title' or a URL."
-            continue
-        _set_text(row, "artist", parts[0])
-        _set_text(row, "title", parts[1])
+        match _ARTIST_TITLE.split(line, maxsplit=1):
+            case [artist, title] if artist.strip() and title.strip():
+                _set_text(row, "artist", artist)
+                _set_text(row, "title", title)
+            case _:
+                row.error = "Expected 'Artist - Title' or a URL."
     return rows
 
 
@@ -336,9 +338,9 @@ def _seconds(value: str) -> int | None:
     if not match:
         return None
     hours, minutes, seconds = (int(part or 0) for part in match.groups())
-    if seconds >= 60 or (hours and minutes >= 60):
+    if seconds >= CLOCK_BASE or (hours and minutes >= CLOCK_BASE):
         return None
-    return hours * 3600 + minutes * 60 + seconds
+    return (hours * CLOCK_BASE + minutes) * CLOCK_BASE + seconds
 
 
 def _is_ascii_number(value: str) -> bool:

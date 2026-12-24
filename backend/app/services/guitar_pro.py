@@ -20,6 +20,7 @@ MAX_SCORE_XML_BYTES = 16 * 1024 * 1024
 MAX_GPX_UNPACKED_BYTES = 32 * 1024 * 1024
 
 _GPX_SECTOR = 0x1000
+_GPX_INT_BYTES = 4
 _GPX_FILE_ENTRY = 2
 _GPX_NAME_LENGTH = 127
 _GPX_SIZE_OFFSET = 0x8C
@@ -201,14 +202,14 @@ class _BitReader:
 
 
 def _bcfz_decompress(data: bytes) -> bytes:
-    if len(data) < 4:
+    if len(data) < _GPX_INT_BYTES:
         msg = "The file ends too early."
         raise GuitarProError(msg)
-    expected = struct.unpack("<i", data[:4])[0]
+    expected = struct.unpack("<i", data[:_GPX_INT_BYTES])[0]
     if expected < 0 or expected > MAX_GPX_UNPACKED_BYTES:
         msg = "The file is too large once unpacked."
         raise GuitarProError(msg)
-    bits = _BitReader(data[4:])
+    bits = _BitReader(data[_GPX_INT_BYTES:])
     out = bytearray()
     # Every step must add bytes: a real encoder never writes an empty literal
     # or back-reference, and allowing them lets a small file of zero bits
