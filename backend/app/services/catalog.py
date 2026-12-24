@@ -40,6 +40,7 @@ from app.models.catalog import CatalogSong
 from app.models.song import Song
 from app.services.downloads import DownloadError, download_cached
 from app.services.listening_links import parse_listening_link
+from app.services.youtube import youtube_watch_url
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import any_, delete, func, insert, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -458,10 +459,7 @@ def song_from_catalog(song: CatalogSong) -> Song:
             parse_listening_link(f"spotify:track:{song.spotify_track_id}")
         ]
     if song.youtube_video_id:
-        # The form the song's YouTube link setting stores.
-        metadata["youtube_url"] = (
-            f"https://www.youtube.com/watch?v={song.youtube_video_id}"
-        )
+        metadata["youtube_url"] = youtube_watch_url(song.youtube_video_id)
     return Song(
         title=song.title,
         artist=song.artist or UNKNOWN_ARTIST,
