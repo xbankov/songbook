@@ -108,7 +108,7 @@ def _live_records(connection: Connection, records: set[RecordKey]) -> set[Record
 
 
 @event.listens_for(Session, "after_flush")
-def record_sync_changes(session: Session, flush_context: UOWTransaction) -> None:
+def record_sync_changes(session: Session, _flush_context: UOWTransaction) -> None:
     # After the flush every new row has its id, and Session.new/dirty/deleted
     # and attribute history still describe what the flush wrote.
     changes = changed_records(session)

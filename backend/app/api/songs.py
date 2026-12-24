@@ -142,10 +142,13 @@ async def create_song(body: SongCreate, db: AsyncSession = Depends(get_db)) -> S
     return song
 
 
-@router.get("/{song_id}/sources", response_model=list[SongSourceOut])
+@router.get(
+    "/{song_id}/sources",
+    response_model=list[SongSourceOut],
+    dependencies=[Depends(load_song)],
+)
 async def list_song_sources(
     song_id: uuid.UUID,
-    song: Song = Depends(load_song),
     db: AsyncSession = Depends(get_db),
 ) -> Sequence[SongSource]:
     result = await db.execute(

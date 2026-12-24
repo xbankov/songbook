@@ -17,8 +17,6 @@ ignore = [
   "B008",    # Until the Annotated dependency style is adopted.
   # Temporary: small findings in many places, not fixed yet. Remove a line
   # together with its last finding.
-  "A002",    # The export routes have a public query parameter named "format".
-  "ARG001",  # Dependencies that only check access look unused.
   "B007",
   "B905",
   "C408",
