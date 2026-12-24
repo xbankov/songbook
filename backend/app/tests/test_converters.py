@@ -5,7 +5,9 @@ from app.services.converters import (
     LY_CHORD_TYPES,
     LY_UNSUPPORTED_CHORD_TYPES,
     chordpro_to_ly,
+    chordpro_to_text,
     parse_bulk_chordpro,
+    song_model_from_fields,
     transpose_chordpro_body,
     transpose_key,
 )
@@ -26,6 +28,39 @@ def test_transpose_keeps_a_key_or_chord_it_cannot_read():
     assert transpose_key("H#", 2) == "H#"
     assert transpose_key("G", 2) == "A"
     assert transpose_chordpro_body("[x]la [G]la", 2) == "[x]la [A]la"
+
+
+def _text_body(body: str) -> str:
+    """Export a body as text, without the title header."""
+    text = chordpro_to_text(song_model_from_fields(body, "T", "A", None, None))
+    return text.split("\n", 2)[2].rstrip("\n")
+
+
+def test_text_export_puts_each_chord_above_its_word():
+    assert _text_body("[Am]Hello [G7]big [Cmaj7]world") == (
+        "Am    G7  CMaj7\nHello big world"
+    )
+
+
+def test_text_export_puts_a_chord_in_the_middle_of_a_word():
+    assert _text_body("Hel[C]lo") == "   C\nHello"
+
+
+def test_text_export_keeps_chords_close_together_apart():
+    assert _text_body("[C][G]Hi") == "C G\nHi"
+    assert _text_body("[Am7]a[G7]b") == "Am7 G7\nab"
+
+
+def test_text_export_prints_a_chord_only_line_without_empty_lyrics():
+    assert _text_body("[C] [G]") == "C G"
+
+
+def test_text_export_keeps_a_chord_at_the_end_of_the_line():
+    assert _text_body("Hi [G]") == "   G\nHi "
+
+
+def test_text_export_leaves_lines_without_chords_as_they_are():
+    assert _text_body("Hello world\n[G]la") == "Hello world\nG\nla"
 
 
 def _ly_chords(body: str) -> list[str]:

@@ -8,6 +8,30 @@ from app.services.music_theory import Chord, ChordQuality, SongModel
 logger = logging.getLogger(__name__)
 
 
+def _text_lines(parts: list[str | Chord]) -> list[str]:
+    """Render one ChordPro line as a chord line over its lyrics.
+
+    Each chord starts above the character it stands before. A chord that
+    would touch the previous one moves right, so chords stay readable even
+    when they are longer than the lyrics under them.
+    """
+    lyrics = ""
+    chord_line = ""
+    for part in parts:
+        if isinstance(part, Chord):
+            column = len(lyrics)
+            if chord_line:
+                column = max(column, len(chord_line) + 1)
+            chord_line = chord_line.ljust(column) + str(part)
+        else:
+            lyrics += part
+    if not chord_line:
+        return [lyrics]
+    if not lyrics.strip():
+        return [chord_line]
+    return [chord_line, lyrics]
+
+
 def chordpro_to_text(song: SongModel) -> str:
     lines = [f"{song.title} - {song.artist}"]
     if song.capo:
@@ -24,24 +48,7 @@ def chordpro_to_text(song: SongModel) -> str:
             label = section.title or section.label.capitalize()
             lines.append(f"[{label}]")
         for line in section.lines:
-            text_parts = []
-            chord_line_chars = {}
-            for part in line.parts:
-                if isinstance(part, Chord):
-                    chord_line_chars[len(text_parts)] = str(part)
-                else:
-                    text_parts.append(part)
-            if chord_line_chars:
-                chord_line = ""
-                for i, ch in enumerate(" ".join(text_parts)):
-                    if i in chord_line_chars:
-                        chord_line += chord_line_chars[i].ljust(
-                            len(ch) if ch != " " else 1
-                        )
-                    else:
-                        chord_line += " "
-                lines.append(chord_line.rstrip())
-            lines.append("".join(text_parts))
+            lines.extend(_text_lines(line.parts))
         lines.append("")
     return "\n".join(lines)
 
