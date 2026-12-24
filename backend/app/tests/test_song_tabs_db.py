@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -25,7 +25,7 @@ async def test_set_default_clears_the_previous_default_in_postgres():
     await asyncio.to_thread(upgrade_database, DATABASE_URL)
     engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song_id = uuid4()
     first_id = uuid4()
     second_id = uuid4()

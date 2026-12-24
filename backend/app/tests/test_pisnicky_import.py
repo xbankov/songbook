@@ -1,7 +1,7 @@
 """Import pisnicky-akordy.cz song pages (#50)."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,7 +14,6 @@ from app.services import scraper
 from app.services.auth import create_access_token
 from app.services.pisnicky import (
     BLOCKED,
-    NO_TEXT,
     normalise_chord,
     parse_pisnicky_html,
     parse_song_text,
@@ -39,7 +38,7 @@ class _Session:
         pass
 
     async def refresh(self, obj):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for name, value in [
             ("id", uuid4()),
             ("version", 1),

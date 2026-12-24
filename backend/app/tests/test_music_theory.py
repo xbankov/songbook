@@ -1,13 +1,10 @@
-import pytest
 from app.services.music_theory import (
     Chord,
     ChordQuality,
     Line,
-    Section,
     SongModel,
     Tone,
     analyze_key,
-    chord_quality_names,
     detect_key,
 )
 

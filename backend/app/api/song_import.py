@@ -2,7 +2,7 @@
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.database import get_db
 from app.models.song import Song, SongSource, SongTab, SongVersion
@@ -76,7 +76,7 @@ async def import_song(
             song_id=song.id,
             source_type=detect_source(url),
             source_url=url,
-            fetched_at=datetime.now(timezone.utc),
+            fetched_at=datetime.now(UTC),
             content_hash=hashlib.sha256(body.encode("utf-8")).hexdigest(),
             parser_version="1",
         )

@@ -208,10 +208,9 @@ async def test_the_lookup_finds_the_best_song_quickly(tmp_path):
             return song.wikidata_id if song else None
 
     try:
-        async with session_factory() as db:
-            async with db.begin():
-                await import_catalog(db, _write(tmp_path, rows))
-                await db.execute(text("ANALYZE catalog_songs"))
+        async with session_factory() as db, db.begin():
+            await import_catalog(db, _write(tmp_path, rows))
+            await db.execute(text("ANALYZE catalog_songs"))
 
         assert await found("AMAZING GRACE") == "Q2"
         assert await found("Amazing Grace", "joan baez") == "Q1"
@@ -236,7 +235,6 @@ async def test_the_lookup_finds_the_best_song_quickly(tmp_path):
             assert time.perf_counter() - started < 0.05
             assert song.wikidata_id == "Q1"
     finally:
-        async with session_factory() as db:
-            async with db.begin():
-                await db.execute(delete(CatalogSong))
+        async with session_factory() as db, db.begin():
+            await db.execute(delete(CatalogSong))
         await engine.dispose()

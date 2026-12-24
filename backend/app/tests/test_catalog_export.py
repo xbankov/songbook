@@ -218,7 +218,7 @@ def test_an_unexpected_item_is_refused(tmp_path):
 
 
 def _fields(**values: str) -> list[str]:
-    row = {column: "" for column in COLUMNS} | values
+    row = dict.fromkeys(COLUMNS, "") | values
     return [row[column] for column in COLUMNS]
 
 

@@ -3,7 +3,7 @@
 import asyncio
 import io
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -32,7 +32,7 @@ async def test_import_attaches_to_a_song_and_creates_another_in_postgres():
     await asyncio.to_thread(upgrade_database, DATABASE_URL)
     engine = create_async_engine(DATABASE_URL, poolclass=NullPool)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     marker = uuid4().hex
     song_id = uuid4()
     riff = binary_tab(f"Riff {marker}", "Band")

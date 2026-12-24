@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -215,7 +215,7 @@ def test_an_unreadable_cursor_answers_410(client):
 
 def test_a_pull_waits_for_a_writer_that_holds_the_feed_lock(client, session_factory):
     _, cursor = _pull_all(client)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=uuid4(),
         title=f"Late {uuid4()}",

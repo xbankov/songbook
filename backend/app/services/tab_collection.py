@@ -13,8 +13,9 @@ import os
 import uuid
 import zipfile
 from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import BinaryIO, Iterable, Mapping, Sequence
+from typing import BinaryIO
 
 from app.services.batch_import import (
     BatchImportError,

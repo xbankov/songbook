@@ -2,7 +2,7 @@
 
 import html
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -40,7 +40,7 @@ class _Session:
 
     async def refresh(self, obj):
         # Fill what the database would set, so the response validates.
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for name, value in [
             ("id", uuid4()),
             ("version", 1),

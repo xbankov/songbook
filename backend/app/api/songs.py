@@ -1,7 +1,7 @@
 """Song create, read, update and delete, plus listing, transpose and key analysis."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from app.database import get_db
@@ -187,7 +187,7 @@ async def delete_song(
     Sync clients learn of the delete from the row, and a later change from
     one of them can bring the whole song back.
     """
-    song.deleted_at = datetime.now(timezone.utc)
+    song.deleted_at = datetime.now(UTC)
     await db.flush()
 
 

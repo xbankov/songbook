@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
@@ -46,7 +46,7 @@ class _Session:
 
 
 def _song(title: str, body: str) -> Song:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=uuid4(),
         title=title,
@@ -92,7 +92,7 @@ def test_selected_chordpro_export_keeps_selection_order():
 
 
 def test_songbook_pdf_uses_each_entry_column_setting(monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     songbook = Songbook(
         id=uuid4(),
         name="Book",
@@ -185,7 +185,7 @@ def test_song_pdf_falls_back_when_weasyprint_libraries_are_missing(monkeypatch):
 def test_songbook_pdfs_answer_503_when_weasyprint_libraries_are_missing(
     monkeypatch,
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = _song("Broken", "[G]Hello")
     songbook = Songbook(
         id=uuid4(), name="Book", description="", created_at=now, updated_at=now

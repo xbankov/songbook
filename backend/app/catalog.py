@@ -92,9 +92,8 @@ def _print_export(output: Path, result: ExportResult, out: TextIO) -> None:
 async def _import(dataset: CatalogDataset) -> int:
     try:
         path = await asyncio.to_thread(download_dataset, dataset)
-        async with async_session_factory() as db:
-            async with db.begin():
-                return await import_catalog(db, path)
+        async with async_session_factory() as db, db.begin():
+            return await import_catalog(db, path)
     finally:
         # The pooled connections belong to this event loop; close them before
         # asyncio.run() closes the loop.

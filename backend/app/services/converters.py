@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from app.services.music_theory import Chord, Line, Section, SongModel
+from app.services.music_theory import Chord, SongModel
 
 
 def chordpro_to_text(song: SongModel) -> str:
@@ -43,7 +43,7 @@ def chordpro_to_text(song: SongModel) -> str:
 
 
 def chordpro_to_abc(song: SongModel) -> str:
-    abc_lines = [f"X:1", f"T:{song.title}", f"C:{song.artist}"]
+    abc_lines = ["X:1", f"T:{song.title}", f"C:{song.artist}"]
     if song.key:
         abc_lines.append(f"K:{song.key}")
     else:
@@ -55,7 +55,7 @@ def chordpro_to_abc(song: SongModel) -> str:
             parts = []
             for part in line.parts:
                 if isinstance(part, Chord):
-                    parts.append(f'"{str(part)}"z')
+                    parts.append(f'"{part!s}"z')
                 else:
                     parts.append("z" * len(part))
             if parts:

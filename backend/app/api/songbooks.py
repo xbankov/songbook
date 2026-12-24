@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.database import get_db
 from app.models.song import Song
@@ -122,7 +122,7 @@ async def update_songbook(
         changes["print_settings"] = stored or None
     for field, value in changes.items():
         setattr(songbook, field, value)
-    songbook.updated_at = datetime.now(timezone.utc)
+    songbook.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(songbook)
     return songbook
@@ -141,7 +141,7 @@ async def delete_songbook(songbook_id: uuid.UUID, db: AsyncSession = Depends(get
             status_code=status.HTTP_404_NOT_FOUND, detail="Songbook not found"
         )
     # The row and its entries stay, so sync clients learn of the delete.
-    songbook.deleted_at = datetime.now(timezone.utc)
+    songbook.deleted_at = datetime.now(UTC)
     await db.flush()
 
 
@@ -192,7 +192,7 @@ async def add_song_to_songbook(
         sort_order=sort_order,
         double_column=1 if default_columns == 2 else 0,
     )
-    songbook.updated_at = datetime.now(timezone.utc)
+    songbook.updated_at = datetime.now(UTC)
     db.add(entry)
     await db.flush()
     await db.refresh(entry)
@@ -224,7 +224,7 @@ async def reorder_songbook(
     reordered = [entries[entry_id] for entry_id in body.entry_ids]
     for index, entry in enumerate(songbook.with_hidden_entries(reordered)):
         entry.sort_order = index
-    songbook.updated_at = datetime.now(timezone.utc)
+    songbook.updated_at = datetime.now(UTC)
     # No refresh: it would reload the entries without their songs, and the
     # response needs both.
     await db.flush()
@@ -240,7 +240,7 @@ async def remove_song_from_songbook(
     entry = await _load_entry(db, songbook_id, entry_id)
     songbook = await db.get(Songbook, songbook_id)
     if songbook:
-        songbook.updated_at = datetime.now(timezone.utc)
+        songbook.updated_at = datetime.now(UTC)
     await db.delete(entry)
     await db.flush()
 
@@ -263,7 +263,7 @@ async def update_songbook_entry(
         setattr(entry, field, value)
     songbook = await db.get(Songbook, songbook_id)
     if songbook:
-        songbook.updated_at = datetime.now(timezone.utc)
+        songbook.updated_at = datetime.now(UTC)
     await db.flush()
     await db.refresh(entry)
     return entry

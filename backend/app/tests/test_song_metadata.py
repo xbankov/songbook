@@ -4,7 +4,7 @@ A pasted body may still carry {title}/{artist}/{capo}/{key}; saving moves them
 into the fields and strips them from the body.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.database import get_db
@@ -63,7 +63,7 @@ class _Session:
         self.added.append(obj)
 
     async def flush(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for obj in self.added:
             if obj.id is None:
                 obj.id = uuid4()
@@ -79,7 +79,7 @@ class _Session:
 
 
 def _song(**overrides) -> Song:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     values = dict(
         id=uuid4(),
         title="New Title",

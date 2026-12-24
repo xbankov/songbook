@@ -25,7 +25,7 @@ from app.schemas.sync import (
 from app.services.sync_changes import SYNC_LOCK_ID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only, noload, selectinload
+from sqlalchemy.orm import noload, selectinload
 
 logger = logging.getLogger(__name__)
 

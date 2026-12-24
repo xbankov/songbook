@@ -1,7 +1,7 @@
 """A songbook's cover image."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.database import get_db
 from app.models.songbook import Songbook
@@ -50,7 +50,7 @@ async def _store(
 ) -> Songbook:
     songbook.cover_image = content
     songbook.cover_image_type = media_type
-    songbook.updated_at = datetime.now(timezone.utc)
+    songbook.updated_at = datetime.now(UTC)
     await db.flush()
     return songbook
 

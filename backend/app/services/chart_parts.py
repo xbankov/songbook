@@ -330,7 +330,9 @@ def _compile(alternatives: Iterable[str]) -> re.Pattern[str]:
     return re.compile(_START + "(?:" + "|".join(alternatives) + ")" + _END)
 
 
-_FILE_EXTENSION = re.compile(r"\.(pdf|png|jpe?g|tiff?|musicxml|mxl|xml)$", re.I)
+_FILE_EXTENSION = re.compile(
+    r"\.(pdf|png|jpe?g|tiff?|musicxml|mxl|xml)$", re.IGNORECASE
+)
 _INSTRUMENT_PATTERNS = tuple((i, _compile(i.aliases)) for i in INSTRUMENTS)
 _FULL_SCORE_PATTERN = _compile([_FULL_SCORE])
 _SCORE_PATTERN = _compile([_SCORE])
