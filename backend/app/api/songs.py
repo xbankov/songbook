@@ -17,6 +17,7 @@ from app.services.converters import (
     transpose_key,
 )
 from app.services.music_theory import SongModel, analyze_key
+from app.services.spotify_links import find_links_for_new_songs
 from app.services.tags import resolve_tags
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import Response
@@ -135,6 +136,7 @@ async def create_song(body: SongCreate, db: DbSession) -> Song:
     await db.refresh(song)
 
     db.add(song.current_version())
+    await find_links_for_new_songs(db, [song])
     await db.flush()
     await db.refresh(song)
     return song

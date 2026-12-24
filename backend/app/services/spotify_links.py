@@ -7,11 +7,13 @@ Spotify link the song already has is never replaced.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from app.models.catalog import CatalogSong
+from app.models.settings import Settings
 from app.services.catalog import UNKNOWN_ARTIST, catalog_key
 from app.services.listening_links import (
     MAX_LINKS,
@@ -19,10 +21,15 @@ from app.services.listening_links import (
     parse_listening_link,
 )
 from sqlalchemy import any_, select
+from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from app.models.song import Song
     from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 MAX_CANDIDATES = 3
 # Catalog rows read per query. A song can be listed more than once (a
@@ -138,3 +145,53 @@ def attach_spotify_link(song: Song, track: CatalogSong, confidence: Confidence) 
     }
     metadata["listening_links"] = [*links, link]
     song.metadata_ = metadata
+
+
+async def find_links_enabled(db: AsyncSession) -> bool:
+    """Whether new songs get a Spotify link from the catalog without a click.
+
+    A failed read counts as off and is logged: the caller is saving songs,
+    and a missing link must not fail that.
+    """
+    try:
+        # The savepoint keeps the caller's transaction usable if this fails.
+        async with db.begin_nested():
+            enabled = await db.scalar(select(Settings.find_spotify_links).limit(1))
+    except SQLAlchemyError:
+        logger.exception("Could not read the Spotify lookup setting")
+        return False
+    # No settings row yet means the defaults, and the lookup is on by default.
+    return enabled is not False
+
+
+async def find_links_for_new_songs(db: AsyncSession, songs: Sequence[Song]) -> None:
+    """Attach the Spotify track of each new song the catalog is sure of.
+
+    Unsure results are not attached or kept; the song page offers them when
+    the user looks the link up. A failed lookup is logged and the songs are
+    saved without a link, because a lookup must never fail a create or an
+    import. Songs that have a Spotify link already are left alone.
+    """
+    pending = [song for song in songs if not has_spotify_link(song.metadata_)]
+    if not pending or not await find_links_enabled(db):
+        return
+    try:
+        async with db.begin_nested():
+            lookups = [
+                (song, await find_spotify_tracks(db, song.title, song.artist))
+                for song in pending
+            ]
+    except SQLAlchemyError:
+        logger.exception(
+            "Spotify lookup failed; %d new songs were saved without a link",
+            len(pending),
+        )
+        return
+    for song, lookup in lookups:
+        if lookup.match is None:
+            continue
+        try:
+            attach_spotify_link(song, lookup.match, "high")
+        except InvalidListeningLinkError:
+            # The song came with as many links as it may have.
+            logger.info("Song %s has no room for a Spotify link", song.id)

@@ -26,6 +26,7 @@ from app.services.batch_import import (
     mark_duplicates,
 )
 from app.services.downloads import DownloadError, RemoteFile, download_cached
+from app.services.spotify_links import find_links_for_new_songs
 from app.services.tags import resolve_tags
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
@@ -212,6 +213,8 @@ async def import_pack(
             result.skipped.append((entry, DUPLICATE_REASON))
             continue
         result.imported.append(await _create_song(db, pack, entry, tags))
+    await find_links_for_new_songs(db, result.imported)
+    await db.flush()
     return result
 
 

@@ -26,6 +26,7 @@ from app.services.reference_list import (
 )
 from app.services.scraper import SongImportError, detect_source, import_from_url
 from app.services.song_tabs import build_tab
+from app.services.spotify_links import find_links_for_new_songs
 from app.services.tab_collection import (
     MATCHED,
     MAX_COLLECTION_UPLOAD_BYTES,
@@ -97,6 +98,7 @@ async def import_song(
             parser_version="1",
         )
     )
+    await find_links_for_new_songs(db, [song])
     await db.flush()
     await db.refresh(song)
     return song
@@ -134,6 +136,8 @@ async def bulk_import(
         await db.flush()
         await db.refresh(song)
         created.append(song)
+    await find_links_for_new_songs(db, created)
+    await db.flush()
     return created
 
 
@@ -191,7 +195,7 @@ async def import_files(
         return {"entries": [entry.preview() for entry in entries]}
 
     response.status_code = status.HTTP_201_CREATED
-    imported = []
+    created: list[Song] = []
     skipped = []
     for entry in entries:
         if entry.index not in chosen:
@@ -221,7 +225,10 @@ async def import_files(
         db.add(version)
         await db.flush()
         await db.refresh(song)
-        imported.append(SongOut.model_validate(song))
+        created.append(song)
+    await find_links_for_new_songs(db, created)
+    await db.flush()
+    imported = [SongOut.model_validate(song) for song in created]
     return {"imported": imported, "skipped": skipped}
 
 
@@ -393,6 +400,8 @@ async def _attach_tabs(
                 "existing_song": entry.song_id is not None,
             }
         )
+    await find_links_for_new_songs(db, list(created.values()))
+    await db.flush()
     return {"imported": imported, "skipped": skipped}
 
 
