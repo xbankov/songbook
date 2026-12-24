@@ -59,6 +59,7 @@ async function mockCatalog(
   }: { catalogGenres?: typeof genres; addStatus?: number } = {},
 ) {
   const requests: string[] = []
+  let added = false
   page.on('request', (request) => {
     const url = new URL(request.url())
     if (url.pathname.startsWith('/api/')) requests.push(`${request.method()} ${url.pathname}`)
@@ -70,10 +71,15 @@ async function mockCatalog(
       const genre = new URL(route.request().url()).searchParams.get('genre')
       if (!catalogGenres.length) return route.fulfill({ json: [] })
       if (genre === 'folk') return route.fulfill({ json: [folkSong] })
-      return route.fulfill({ json: [rockSong, ownedSong] })
+      const loud = added
+        ? { ...rockSong, library_song_id: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' }
+        : rockSong
+      return route.fulfill({ json: [loud, ownedSong] })
     },
   )
   await page.route('**/api/catalog/songs/*/library', (route) => {
+    // After any add, even a 409, the song is in the library, so lists show it there.
+    added = true
     if (addStatus !== 201) {
       return route.fulfill({
         status: addStatus,
@@ -143,13 +149,19 @@ test.describe('Discover', () => {
 
   test('shows why a song could not be added', async ({ page }) => {
     await mockApi(page)
-    await mockCatalog(page, { addStatus: 409 })
+    const requests = await mockCatalog(page, { addStatus: 409 })
 
     await page.goto('/discover')
-    await page.getByRole('button', { name: 'Add Loud Song to my list' }).click()
+    const loud = page.locator('.discover-table tbody tr', { hasText: 'Loud Song' })
+    await loud.getByRole('button', { name: 'Add Loud Song to my list' }).click()
 
     await expect(page.getByText('"Loud Song" is already in your library.')).toBeVisible()
+    await expect(loud.getByRole('link', { name: 'In library' })).toHaveAttribute(
+      'href',
+      '/songs/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
+    )
     await expect(page.locator('.discover-table tbody tr')).toHaveCount(2)
+    expect(requests.filter((r) => r === 'GET /api/catalog/songs')).toHaveLength(2)
   })
 
   test('explains how to import an empty catalog', async ({ page }) => {
