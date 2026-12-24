@@ -1,7 +1,7 @@
 """Rules for the single audio recording stored per song."""
 
-import os
 import uuid
+from pathlib import Path, PurePath
 from typing import BinaryIO
 
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
@@ -30,7 +30,7 @@ class AudioTooLargeError(Exception):
 
 def audio_extension(filename: str) -> str | None:
     """Return the lowercase extension when it is a supported audio format."""
-    extension = os.path.splitext(filename)[1].lower()
+    extension = PurePath(filename).suffix.lower()
     return extension if extension in AUDIO_MEDIA_TYPES else None
 
 
@@ -41,10 +41,10 @@ def stored_audio_name(song_id: uuid.UUID, name: object) -> str | None:
     trusted as a path. Only `<song id><extension>` inside the upload folder
     is accepted.
     """
-    if not isinstance(name, str) or os.path.basename(name) != name:
+    if not isinstance(name, str) or PurePath(name).name != name:
         return None
-    stem, extension = os.path.splitext(name)
-    if stem != str(song_id) or not extension:
+    path = PurePath(name)
+    if path.stem != str(song_id) or not path.suffix:
         return None
     return name
 
@@ -56,22 +56,22 @@ def upload_path(upload_dir: str, name: str) -> str:
     to stay inside the upload folder before any file operation uses it.
     Raises ValueError when it does not.
     """
-    base = os.path.realpath(upload_dir)
-    path = os.path.realpath(os.path.join(base, name))
-    if not path.startswith(base + os.sep):
+    base = Path(upload_dir).resolve()
+    path = (base / name).resolve()
+    if path == base or not path.is_relative_to(base):
         msg = f"Audio file name {name!r} leaves the upload folder"
         raise ValueError(msg)
-    return path
+    return str(path)
 
 
-def save_capped(source: BinaryIO, destination: str, max_bytes: int) -> int:
+def save_capped(source: BinaryIO, destination: str | Path, max_bytes: int) -> int:
     """Copy `source` to `destination` in chunks and return the size written.
 
     Raises AudioTooLargeError as soon as the copy passes `max_bytes`; the
     caller removes the partial file.
     """
     written = 0
-    with open(destination, "wb") as target:
+    with Path(destination).open("wb") as target:
         while chunk := source.read(_CHUNK_BYTES):
             written += len(chunk)
             if written > max_bytes:

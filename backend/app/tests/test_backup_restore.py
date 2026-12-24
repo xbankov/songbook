@@ -79,13 +79,31 @@ async def test_backup_paths_must_stay_inside_the_backup_dir(
         assert error.value.status_code == 404
 
 
-async def test_download_returns_a_backup_inside_the_dir(tmp_path, monkeypatch):
+async def test_download_streams_a_backup_inside_the_dir(api, tmp_path):
     (tmp_path / "ok.sql").write_text("dump")
-    monkeypatch.setattr(backup_api.settings, "backup_dir", str(tmp_path))
 
-    response = await backup_api.download_backup("ok.sql")
+    response = await api.get("/api/backup/download/ok.sql")
 
-    assert response.body == b"dump"
+    assert response.status_code == 200
+    assert response.content == b"dump"
+    assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["content-disposition"] == 'attachment; filename="ok.sql"'
+
+
+async def test_list_shows_only_sql_backups_newest_name_first(api, tmp_path):
+    (tmp_path / "songbook_backup_1.sql").write_text("a")
+    (tmp_path / "songbook_backup_2.sql").write_text("bb")
+    (tmp_path / "notes.txt").write_text("not a backup")
+
+    response = await api.get("/api/backup/list")
+
+    assert response.status_code == 200
+    backups = response.json()
+    assert [b["filename"] for b in backups] == [
+        "songbook_backup_2.sql",
+        "songbook_backup_1.sql",
+    ]
+    assert [b["size"] for b in backups] == [2, 1]
 
 
 async def test_restore_keeps_tables_the_dump_contains(tmp_path, monkeypatch):
