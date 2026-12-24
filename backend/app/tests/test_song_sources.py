@@ -1,6 +1,6 @@
 """Song source provenance (#152)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.database import get_db
@@ -47,7 +47,7 @@ def _source(**overrides) -> SongSource:
         song_id=SONG_ID,
         source_type="ultimate-guitar",
         source_url="https://tabs.ultimate-guitar.com/tab/a/b-chords-1",
-        fetched_at=datetime.now(timezone.utc),
+        fetched_at=datetime.now(UTC),
         content_hash="abc",
         parser_version="1",
     )

@@ -12,7 +12,7 @@ TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
 
 def _page_rule(html: str) -> str:
-    match = re.search(r"@page\s*\{(.*?)\n  \}", html, re.S)
+    match = re.search(r"@page\s*\{(.*?)\n  \}", html, re.DOTALL)
     assert match is not None
     return match.group(1)
 
@@ -330,7 +330,7 @@ def _song_start_pages(pdf_file: io.BytesIO, titles: list[str]) -> dict[str, int]
     for number, page in enumerate(PdfReader(pdf_file).pages, start=1):
         text = page.extract_text()
         for title in titles:
-            if title not in starts and re.search(rf"^{title}$", text, re.M):
+            if title not in starts and re.search(rf"^{title}$", text, re.MULTILINE):
                 starts[title] = number
     return starts
 

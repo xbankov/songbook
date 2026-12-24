@@ -23,4 +23,4 @@ __all__ = [
 
 # Registers the flush hook that records changes for sync. It lives here so
 # every process that loads the models (API, worker, scripts) records them.
-import app.services.sync_changes  # noqa: E402, F401  isort: skip
+import app.services.sync_changes  # noqa: F401  isort: skip

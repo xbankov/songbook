@@ -1,7 +1,7 @@
 """Checks of the sync pull that need no database (#71)."""
 
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -21,7 +21,7 @@ from app.services.sync_pull import (
 )
 from fastapi.testclient import TestClient
 
-NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 
 
 def _b64(raw: bytes) -> str:

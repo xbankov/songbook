@@ -31,7 +31,7 @@ def score_xml(title: str, artist: str) -> bytes:
         "<SubTitle><![CDATA[]]></SubTitle>"
         f"<Artist><![CDATA[{artist}]]></Artist>"
         "</Score></GPIF>"
-    ).encode("utf-8")
+    ).encode()
 
 
 def gp7_tab(title: str, artist: str) -> bytes:

@@ -5,7 +5,6 @@ from app.schemas.songbook import SongbookCreate, SongbookEntryOut, SongbookOut
 
 __all__ = [
     "LoginRequest",
-    "Token",
     "SettingsOut",
     "SettingsUpdate",
     "SongCreate",
@@ -15,4 +14,5 @@ __all__ = [
     "SongbookCreate",
     "SongbookEntryOut",
     "SongbookOut",
+    "Token",
 ]

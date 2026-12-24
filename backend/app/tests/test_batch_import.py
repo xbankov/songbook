@@ -2,7 +2,7 @@
 
 import io
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -337,7 +337,7 @@ class _Session:
         self.added.append(obj)
 
     async def flush(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for obj in self.added:
             if obj.id is None:
                 obj.id = uuid4()

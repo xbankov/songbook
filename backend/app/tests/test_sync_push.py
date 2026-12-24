@@ -1,7 +1,7 @@
 """Checks of the sync push that need no database (#71)."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -195,7 +195,7 @@ def test_song_data_refuses_bad_or_server_owned_fields(change):
 
 def test_a_stored_result_reads_back_as_it_was_answered():
     # The push stores results as JSON and reads them back for a replay.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = SongOut(
         id=uuid4(),
         title="Web",
@@ -274,7 +274,7 @@ def test_songbook_data_refuses_a_repeated_entry_id():
 
 
 def test_a_stored_songbook_result_reads_back_as_it_was_answered():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     songbook = SyncSongbook(
         id=uuid4(),
         name="Web",

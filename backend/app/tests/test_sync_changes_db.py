@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -36,7 +36,7 @@ async def session_factory():
 
 
 def _song(**fields) -> Song:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     values = dict(
         id=uuid4(),
         title="Song",
@@ -54,7 +54,7 @@ def _song(**fields) -> Song:
 
 
 def _songbook() -> Songbook:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return Songbook(
         id=uuid4(), name="Book", description="", created_at=now, updated_at=now
     )
@@ -189,7 +189,7 @@ async def test_soft_delete_and_restore_reach_the_feed(session_factory):
         await db.commit()
     book_seq = await _seq(session_factory, "songbook", book.id)
 
-    for deleted_at in (datetime.now(timezone.utc), None):
+    for deleted_at in (datetime.now(UTC), None):
         async with session_factory() as db:
             (await db.get(Song, song.id)).deleted_at = deleted_at
             await db.commit()
@@ -210,7 +210,7 @@ async def test_soft_delete_and_restore_reach_the_feed(session_factory):
 async def test_changes_below_a_deleted_record_keep_it_deleted(session_factory):
     song = _song()
     book = _songbook()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     async with session_factory() as db:
         db.add_all([song, book])
         await db.flush()

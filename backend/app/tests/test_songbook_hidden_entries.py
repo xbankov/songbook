@@ -1,14 +1,14 @@
 """Where a songbook keeps the entries of deleted songs when its list changes."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 
 
 def _entry(name: str, order: int, hidden: bool = False) -> SongbookEntry:
-    deleted_at = datetime.now(timezone.utc) if hidden else None
+    deleted_at = datetime.now(UTC) if hidden else None
     song = Song(title=name, artist="Artist", deleted_at=deleted_at)
     entry = SongbookEntry(id=uuid.uuid4(), sort_order=order, song=song)
     # Only for the assertions; not a mapped column.

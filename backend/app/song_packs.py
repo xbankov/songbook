@@ -113,13 +113,12 @@ async def _import(
     pack: PackDefinition, select: str | None, include_duplicates: bool, out: TextIO
 ) -> None:
     archive = await asyncio.to_thread(download_pack, pack)
-    async with async_session_factory() as db:
-        async with db.begin():
-            entries = await preview_pack(db, archive)
-            chosen = parse_selection(select, len(entries))
-            result = await import_pack(
-                db, pack, entries, chosen, include_duplicates=include_duplicates
-            )
+    async with async_session_factory() as db, db.begin():
+        entries = await preview_pack(db, archive)
+        chosen = parse_selection(select, len(entries))
+        result = await import_pack(
+            db, pack, entries, chosen, include_duplicates=include_duplicates
+        )
     for entry, reason in result.skipped:
         print(f"skipped {entry.index} {entry.filename}: {reason}", file=out)
     print(

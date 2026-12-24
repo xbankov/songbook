@@ -6,7 +6,7 @@ import os
 import uuid
 import zipfile
 import zlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import IO
 
 from app.models.song import SongTab
@@ -199,5 +199,5 @@ def build_tab(
         checksum=tab_checksum(content),
         content=content,
         is_default=is_default,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )

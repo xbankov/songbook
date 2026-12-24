@@ -176,9 +176,9 @@ def is_pisnicky_url(url: str) -> bool:
 def detect_source(url: str) -> str:
     if ultimate_guitar.is_ultimate_guitar_url(url):
         return "ultimate-guitar"
-    elif is_supermusic_url(url):
+    if is_supermusic_url(url):
         return "supermusic"
-    elif is_pisnicky_url(url):
+    if is_pisnicky_url(url):
         return "pisnicky-akordy"
     return "unknown"
 

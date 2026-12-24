@@ -6,7 +6,7 @@ importer reads. No test touches the network.
 
 import html
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -677,7 +677,7 @@ class _Session:
         pass
 
     async def refresh(self, obj):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for name, value in [
             ("id", uuid4()),
             ("version", 1),

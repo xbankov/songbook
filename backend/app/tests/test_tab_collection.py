@@ -2,7 +2,7 @@
 
 import io
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -11,7 +11,7 @@ from app.main import app
 from app.models.song import Song, SongTab, SongVersion
 from app.services import tab_collection
 from app.services.auth import create_access_token
-from app.services.batch_import import BatchImportError, Upload
+from app.services.batch_import import BatchImportError
 from app.services.song_tabs import MAX_TABS_PER_SONG, tab_checksum
 from app.services.tab_collection import (
     DUPLICATE,
@@ -226,7 +226,7 @@ class _Session:
         self.added.append(obj)
 
     async def flush(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for obj in self.added:
             if obj.id is None:
                 obj.id = uuid4()

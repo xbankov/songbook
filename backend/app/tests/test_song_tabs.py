@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import io
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -67,7 +67,7 @@ class _Session:
         self.deleted.append(obj)
 
     async def flush(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for obj in self.added:
             if obj.id is None:
                 obj.id = uuid4()
@@ -88,7 +88,7 @@ def _tab(**overrides) -> SongTab:
         checksum=hashlib.sha256(b"GP5data").hexdigest(),
         content=b"GP5data",
         is_default=False,
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     values.update(overrides)
     return SongTab(**values)
@@ -577,7 +577,7 @@ def test_tab_from_another_song_is_404():
 
 
 def test_delete_song_marks_it_deleted_and_keeps_its_row():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=SONG_ID,
         title="Song",

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -33,7 +33,7 @@ class _Session:
 
 
 def test_reorder_songbook_assigns_consecutive_positions():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     songbook = Songbook(
         id=uuid4(),
         name="Book",
@@ -82,7 +82,7 @@ def test_reorder_songbook_assigns_consecutive_positions():
 
 
 def test_songbook_chordpro_export_contains_entry_song():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     songbook = Songbook(
         id=uuid4(),
         name="Book",

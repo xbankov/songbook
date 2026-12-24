@@ -1,7 +1,7 @@
 """Songbook cover image upload, download and delete."""
 
 import io
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import inspect
 
-OLD_UPDATE = datetime(2026, 1, 1, tzinfo=timezone.utc)
+OLD_UPDATE = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def _image(image_format: str = "PNG", size: tuple[int, int] = (40, 30)) -> bytes:

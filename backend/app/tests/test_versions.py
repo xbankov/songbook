@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.database import get_db
@@ -28,7 +28,7 @@ class _Session:
         self.added.append(obj)
 
     async def flush(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for obj in self.added:
             if isinstance(obj, Song):
                 if obj.id is None:
@@ -48,7 +48,7 @@ class _Session:
 
 
 def test_restore_version_restores_content_as_a_new_version():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=uuid4(),
         title="New title",
@@ -99,7 +99,7 @@ def test_restore_version_restores_content_as_a_new_version():
 
 
 def _song_and_version() -> tuple[Song, SongVersion]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=uuid4(),
         title="Current title",

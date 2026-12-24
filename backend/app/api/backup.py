@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.config import settings
 from app.database import init_db
@@ -30,7 +30,7 @@ async def _run(command: list[str], timeout: int) -> subprocess.CompletedProcess[
 @router.post("/create")
 async def create_backup():
     os.makedirs(settings.backup_dir, exist_ok=True)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     filename = f"songbook_backup_{timestamp}.sql"
     filepath = os.path.join(settings.backup_dir, filename)
 
@@ -77,7 +77,7 @@ async def list_backups():
                     "filename": f,
                     "size": os.path.getsize(path),
                     "created_at": datetime.fromtimestamp(
-                        os.path.getmtime(path), tz=timezone.utc
+                        os.path.getmtime(path), tz=UTC
                     ).isoformat(),
                 }
             )

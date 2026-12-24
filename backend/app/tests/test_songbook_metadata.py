@@ -1,7 +1,7 @@
 """Songbook metadata (#89); the chord chart was removed in #143."""
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
@@ -41,7 +41,7 @@ class _Session:
 
 
 def _songbook(**fields) -> Songbook:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     defaults = dict(
         id=uuid4(),
         name="Book",

@@ -1,6 +1,6 @@
 """YouTube link per song (#25)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -81,7 +81,7 @@ class _Session:
 
 
 def _song(metadata: dict) -> Song:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     song = Song(
         id=uuid4(),
         title="Song",

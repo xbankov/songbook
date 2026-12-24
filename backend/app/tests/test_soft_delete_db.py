@@ -3,7 +3,7 @@
 import asyncio
 import os
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
@@ -73,7 +73,7 @@ def _png() -> bytes:
 
 
 def _delete(session_factory, model, record_id) -> None:
-    _set_deleted(session_factory, model, record_id, datetime.now(timezone.utc))
+    _set_deleted(session_factory, model, record_id, datetime.now(UTC))
 
 
 @pytest.fixture

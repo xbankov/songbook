@@ -48,7 +48,7 @@ ROW = {
     "musicbrainz_recording_id": MBID,
     "popularity": "12",
 }
-EMPTY_ROW = {column: "" for column in COLUMNS} | {"wikidata_id": "Q2", "title": "X"}
+EMPTY_ROW = dict.fromkeys(COLUMNS, "") | {"wikidata_id": "Q2", "title": "X"}
 
 
 def _csv_bytes(rows: list[dict[str, str]], header=COLUMNS) -> bytes:
@@ -414,9 +414,8 @@ async def test_a_refresh_replaces_rows_and_a_failure_keeps_them(tmp_path):
             return dict(rows.all())
 
     async def run(path: Path) -> int:
-        async with session_factory() as db:
-            async with db.begin():
-                return await import_catalog(db, path)
+        async with session_factory() as db, db.begin():
+            return await import_catalog(db, path)
 
     try:
         assert await run(_write(first, [ROW, EMPTY_ROW])) == 2

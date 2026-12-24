@@ -1,7 +1,7 @@
 import logging
 import os
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.config import settings
 from celery import Celery
@@ -32,7 +32,7 @@ celery_app.conf.update(
 @celery_app.task
 def daily_backup():
     os.makedirs(settings.backup_dir, exist_ok=True)
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     filename = f"songbook_auto_{timestamp}.sql"
     filepath = os.path.join(settings.backup_dir, filename)
     try:
@@ -49,7 +49,7 @@ def daily_backup():
         logger.info(f"Auto backup created: {filepath}")
 
         # Cleanup old backups
-        now = datetime.now(timezone.utc).timestamp()
+        now = datetime.now(UTC).timestamp()
         for f in os.listdir(settings.backup_dir):
             fp = os.path.join(settings.backup_dir, f)
             if os.path.isfile(fp) and f.endswith(".sql"):

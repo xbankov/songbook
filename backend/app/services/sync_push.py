@@ -11,7 +11,7 @@ gets its stored result back, marked as replayed, and is not applied twice.
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
@@ -124,7 +124,7 @@ async def _store_result(db: AsyncSession, result: SyncMutationResult) -> None:
     db.add(
         SyncMutation(
             mutation_id=result.mutation_id,
-            received_at=datetime.now(timezone.utc),
+            received_at=datetime.now(UTC),
             result=result.model_dump(mode="json", exclude={"replayed"}),
         )
     )
@@ -376,7 +376,7 @@ async def _delete(
     if record.deleted_at is not None:
         return await _applied(db, mutation)
     overwritten = await _overwritten(db, mutation, record, base_seq)
-    record.deleted_at = datetime.now(timezone.utc)
+    record.deleted_at = datetime.now(UTC)
     await db.flush()
     return await _applied(db, mutation, overwritten=overwritten)
 
@@ -483,7 +483,7 @@ async def _write_songbook(
     songbook.entries = ordered
     # A change to a deleted songbook brings it back.
     songbook.deleted_at = None
-    songbook.updated_at = datetime.now(timezone.utc)
+    songbook.updated_at = datetime.now(UTC)
     db.add(songbook)
     await db.flush()
 

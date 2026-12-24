@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import re
 import zipfile
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Sequence
 
 from app.services.converters import (
     chordpro_body,
