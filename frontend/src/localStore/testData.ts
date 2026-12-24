@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../api/settings'
 import type { SongResponse } from '../api/songs'
 import type { SyncSongbook } from '../api/sync'
 
@@ -39,5 +40,16 @@ export function songbook(id: string, songIds: string[] = []): SyncSongbook {
     })),
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
+  }
+}
+
+export function settings(): GlobalSettings {
+  return {
+    id: 'settings',
+    transpose: 0,
+    double_column: false,
+    font: 'DejaVu Sans Mono',
+    font_size: 9,
+    display_mode: 'above',
   }
 }

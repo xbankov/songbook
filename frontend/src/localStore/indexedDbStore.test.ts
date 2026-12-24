@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { LocalStore } from './localStore'
 import { openIndexedDbStore } from './indexedDbStore'
-import { song, songbook } from './testData'
+import { settings, song, songbook } from './testData'
 
 let factory: IDBFactory
 let store: LocalStore
@@ -108,5 +108,46 @@ describe('IndexedDB local store', () => {
     expect(await store.listSongs()).toEqual([song('kept')])
     expect(await store.listSongbooks()).toEqual([])
     expect(await store.dropUnconfirmed()).toBe(0)
+  })
+
+  it('keeps the settings and the server across reopening', async () => {
+    expect(await store.getSettings()).toBeNull()
+    expect(await store.getServer()).toBeNull()
+
+    await store.reset('https://songs.example.com')
+    await store.saveSettings(settings())
+    store.close()
+    store = await openIndexedDbStore('test-library', factory)
+
+    expect(await store.getSettings()).toEqual(settings())
+    expect(await store.getServer()).toBe('https://songs.example.com')
+  })
+
+  it('removes everything on reset and records the new server', async () => {
+    await store.reset('https://old.example.com')
+    await store.applyChanges(
+      [
+        { type: 'song', id: 'a', op: 'upsert', seq: 1, data: song('a') },
+        { type: 'songbook', id: 'b', op: 'upsert', seq: 2, data: songbook('b', ['a']) },
+      ],
+      'cursor-2',
+    )
+    await store.saveSettings(settings())
+    await store.startResync()
+
+    await store.reset('https://new.example.com')
+
+    expect(await store.listSongs()).toEqual([])
+    expect(await store.listSongbooks()).toEqual([])
+    expect(await store.getCursor()).toBeNull()
+    expect(await store.getSettings()).toBeNull()
+    expect(await store.dropUnconfirmed()).toBe(0)
+    expect(await store.getServer()).toBe('https://new.example.com')
+  })
+
+  it('belongs to no server after a reset to null', async () => {
+    await store.reset('https://songs.example.com')
+    await store.reset(null)
+    expect(await store.getServer()).toBeNull()
   })
 })

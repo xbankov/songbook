@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../api/settings'
 import type { SongResponse } from '../api/songs'
 import type { SyncChange, SyncSongbook } from '../api/sync'
 
@@ -38,6 +39,22 @@ export interface LocalStore {
    * server no longer has them. Returns how many were removed.
    */
   dropUnconfirmed(): Promise<number>
+
+  /** The settings as the server last sent them, or null before they are stored. */
+  getSettings(): Promise<GlobalSettings | null>
+  saveSettings(settings: GlobalSettings): Promise<void>
+
+  /**
+   * The server the copy was downloaded from, or null when it is empty. A copy
+   * from another server must not be shown or synced with this one's cursor.
+   */
+  getServer(): Promise<string | null>
+
+  /**
+   * Remove all records, settings and the cursor, and mark the empty copy as
+   * belonging to `server` (null: to no server, as after signing out).
+   */
+  reset(server: string | null): Promise<void>
 
   close(): void
 }
