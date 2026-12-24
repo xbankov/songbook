@@ -48,9 +48,9 @@ def daily_backup() -> dict[str, str]:
             check=False,
         )
         if result.returncode != 0:
-            logger.error(f"Auto backup failed: {result.stderr}")
+            logger.error("Auto backup failed: %s", result.stderr)
             return {"status": "error", "error": result.stderr}
-        logger.info(f"Auto backup created: {filepath}")
+        logger.info("Auto backup created: %s", filepath)
 
         # Cleanup old backups
         now = datetime.now(UTC).timestamp()
@@ -59,7 +59,7 @@ def daily_backup() -> dict[str, str]:
                 age_days = (now - path.stat().st_mtime) / 86400
                 if age_days > settings.backup_retention_days:
                     path.unlink()
-                    logger.info(f"Removed old backup: {path.name}")
+                    logger.info("Removed old backup: %s", path.name)
     except Exception as e:
         # The task boundary: any failure is logged with its traceback and
         # reported in the task result instead of being lost in the worker.
