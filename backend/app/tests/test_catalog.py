@@ -224,6 +224,15 @@ def test_an_unsafe_dataset_definition_is_rejected(overrides):
         CatalogDataset(**values)
 
 
+def test_the_pinned_dataset_is_a_published_release():
+    dataset = pinned_dataset()
+
+    assert dataset.url.startswith(
+        "https://github.com/xbankov/songbook/releases/download/catalog-"
+    )
+    assert dataset.url.endswith(f"/catalog-{dataset.version}.csv.gz")
+
+
 def test_without_a_pinned_dataset_there_is_nothing_to_import(monkeypatch):
     monkeypatch.setattr(catalog, "PINNED_DATASET", None)
 
