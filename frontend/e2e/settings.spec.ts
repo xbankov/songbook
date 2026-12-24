@@ -55,4 +55,28 @@ test.describe('Spotify link setting', () => {
     await expect(page.locator('.spotify-lookup')).toContainText('The database is not reachable.')
     await expect(lookup).toBeChecked()
   })
+
+  test('keeps unsaved display edits when the box is clicked', async ({ page }) => {
+    await mockApi(page)
+    const sent: unknown[] = []
+    let current = { ...settings }
+    await page.route('**/api/settings', (route) => {
+      if (route.request().method() === 'PUT') {
+        const update = route.request().postDataJSON()
+        sent.push(update)
+        current = { ...current, ...update }
+      }
+      return route.fulfill({ json: current })
+    })
+
+    await page.goto('/settings')
+    const fontSize = page.locator('.display-settings input[type="number"]')
+    await fontSize.fill('14')
+    await page.getByLabel('Find Spotify links for new and imported songs').uncheck()
+    await expect(page.locator('.spotify-lookup .saved-msg')).toBeVisible()
+    await expect(fontSize).toHaveValue('14')
+
+    await page.locator('.display-settings').getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => sent).toEqual([{ find_spotify_links: false }, { font_size: 14 }])
+  })
 })
