@@ -1,8 +1,9 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Annotated
 
-from app.database import get_db
+from app.dependencies import DbSession
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.schemas.songbook import (
@@ -17,7 +18,7 @@ from app.schemas.songbook import (
     SongbookUpdate,
 )
 from app.services.print_presets import PRINT_PRESETS
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -52,9 +53,9 @@ async def _load_entry(
 
 @router.get("", response_model=list[SongbookOut])
 async def list_songbooks(
-    sort: str = Query("updated_at"),
-    order: str = Query("desc"),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    sort: Annotated[str, Query()] = "updated_at",
+    order: Annotated[str, Query()] = "desc",
 ) -> Sequence[Songbook]:
     query = select(Songbook).where(Songbook.deleted_at.is_(None))
     sort_col = getattr(Songbook, sort, Songbook.updated_at)
@@ -67,9 +68,7 @@ async def list_songbooks(
 
 
 @router.post("", response_model=SongbookOut, status_code=status.HTTP_201_CREATED)
-async def create_songbook(
-    body: SongbookCreate, db: AsyncSession = Depends(get_db)
-) -> Songbook:
+async def create_songbook(body: SongbookCreate, db: DbSession) -> Songbook:
     songbook = Songbook(**body.model_dump())
     db.add(songbook)
     await db.flush()
@@ -84,9 +83,7 @@ async def list_print_presets() -> tuple[SongbookPrintPreset, ...]:
 
 
 @router.get("/{songbook_id}", response_model=SongbookDetailOut)
-async def get_songbook(
-    songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> Songbook:
+async def get_songbook(songbook_id: uuid.UUID, db: DbSession) -> Songbook:
     result = await db.execute(
         select(Songbook)
         .where(Songbook.id == songbook_id, Songbook.deleted_at.is_(None))
@@ -102,7 +99,7 @@ async def get_songbook(
 
 @router.put("/{songbook_id}", response_model=SongbookOut)
 async def update_songbook(
-    songbook_id: uuid.UUID, body: SongbookUpdate, db: AsyncSession = Depends(get_db)
+    songbook_id: uuid.UUID, body: SongbookUpdate, db: DbSession
 ) -> Songbook:
     result = await db.execute(
         select(Songbook).where(
@@ -136,9 +133,7 @@ async def update_songbook(
 
 
 @router.delete("/{songbook_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_songbook(
-    songbook_id: uuid.UUID, db: AsyncSession = Depends(get_db)
-) -> None:
+async def delete_songbook(songbook_id: uuid.UUID, db: DbSession) -> None:
     result = await db.execute(
         select(Songbook).where(
             Songbook.id == songbook_id, Songbook.deleted_at.is_(None)
@@ -162,8 +157,8 @@ async def delete_songbook(
 async def add_song_to_songbook(
     songbook_id: uuid.UUID,
     song_id: uuid.UUID,
-    sort_order: int | None = Query(None),
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
+    sort_order: Annotated[int | None, Query()] = None,
 ) -> SongbookEntry:
     songbook_result = await db.execute(
         select(Songbook).where(
@@ -212,7 +207,7 @@ async def add_song_to_songbook(
 async def reorder_songbook(
     songbook_id: uuid.UUID,
     body: SongbookOrderUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> Songbook:
     result = await db.execute(
         select(Songbook)
@@ -244,7 +239,7 @@ async def reorder_songbook(
     "/{songbook_id}/songs/{entry_id}", status_code=status.HTTP_204_NO_CONTENT
 )
 async def remove_song_from_songbook(
-    songbook_id: uuid.UUID, entry_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+    songbook_id: uuid.UUID, entry_id: uuid.UUID, db: DbSession
 ) -> None:
     entry = await _load_entry(db, songbook_id, entry_id)
     songbook = await db.get(Songbook, songbook_id)
@@ -259,7 +254,7 @@ async def update_songbook_entry(
     songbook_id: uuid.UUID,
     entry_id: uuid.UUID,
     body: SongbookEntryUpdate,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> SongbookEntry:
     entry = await _load_entry(db, songbook_id, entry_id)
     data = body.model_dump(exclude_none=True)
