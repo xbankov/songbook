@@ -9,7 +9,7 @@ from app.schemas.songbook import SongbookOut
 from app.services.cover_image import (
     MAX_COVER_IMAGE_BYTES,
     MAX_COVER_IMAGE_LABEL,
-    InvalidCoverImage,
+    InvalidCoverImageError,
     cover_image_media_type,
 )
 from fastapi import (
@@ -76,7 +76,7 @@ async def upload_cover_image(
     try:
         # Decoding is CPU work; keep it off the event loop.
         media_type = await run_in_threadpool(cover_image_media_type, content)
-    except InvalidCoverImage as error:
+    except InvalidCoverImageError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)
         ) from error

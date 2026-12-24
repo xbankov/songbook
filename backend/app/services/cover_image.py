@@ -32,7 +32,7 @@ _TOO_MANY_PIXELS = (
 )
 
 
-class InvalidCoverImage(Exception):
+class InvalidCoverImageError(Exception):
     """The upload cannot be used as a cover; the message is for the user."""
 
 
@@ -46,23 +46,23 @@ def cover_image_media_type(content: bytes) -> str:
 
     The type comes from the bytes, not from the file name. Decoding now means
     a damaged file is refused here instead of missing from the printed cover.
-    Raises InvalidCoverImage when the image cannot be used.
+    Raises InvalidCoverImageError when the image cannot be used.
     """
     try:
         with Image.open(io.BytesIO(content), formats=COVER_IMAGE_FORMATS) as image:
             # Opening reads only the header, so this runs before any pixels
             # are unpacked.
             if image.width * image.height > MAX_COVER_IMAGE_PIXELS:
-                raise InvalidCoverImage(_TOO_MANY_PIXELS)
+                raise InvalidCoverImageError(_TOO_MANY_PIXELS)
             media_type = COVER_IMAGE_MEDIA_TYPES[image.format or ""]
             image.load()
     except Image.DecompressionBombError as error:
-        raise InvalidCoverImage(_TOO_MANY_PIXELS) from error
+        raise InvalidCoverImageError(_TOO_MANY_PIXELS) from error
     except UnidentifiedImageError as error:
         msg = "Choose a JPEG, PNG or WebP image."
-        raise InvalidCoverImage(msg) from error
+        raise InvalidCoverImageError(msg) from error
     except (OSError, SyntaxError, ValueError, struct.error, zlib.error) as error:
         # The errors Pillow's decoders raise for truncated or corrupt data.
         msg = "That image is damaged. Save it again or choose another one."
-        raise InvalidCoverImage(msg) from error
+        raise InvalidCoverImageError(msg) from error
     return media_type

@@ -18,7 +18,7 @@ SERVICE_HOSTS = {
 }
 
 
-class InvalidListeningLink(ValueError):
+class InvalidListeningLinkError(ValueError):
     """The text is not a link the song page can show safely."""
 
 
@@ -27,11 +27,11 @@ def _spotify_track_id(text: str, path: str) -> str:
     if match and SPOTIFY_TRACK_ID.fullmatch(match.group(1)):
         return match.group(1)
     msg = f"Not a Spotify track link: {text}"
-    raise InvalidListeningLink(msg)
+    raise InvalidListeningLinkError(msg)
 
 
 def parse_listening_link(text: str) -> dict[str, str]:
-    """Return ``{"service", "url"}`` for a link, or raise InvalidListeningLink."""
+    """Return ``{"service", "url"}`` for a link, or raise InvalidListeningLinkError."""
     text = text.strip()
     uri = SPOTIFY_URI.fullmatch(text)
     if uri:
@@ -41,21 +41,21 @@ def parse_listening_link(text: str) -> dict[str, str]:
         }
     if not text or any(ch.isspace() or not ch.isprintable() for ch in text):
         msg = f"Not a web link: {text!r}"
-        raise InvalidListeningLink(msg)
+        raise InvalidListeningLinkError(msg)
     url = text if "://" in text else f"https://{text}"
     try:
         parsed = urlparse(url)
         _ = parsed.port  # Raises ValueError for a port that is not a number.
     except ValueError as exc:
         msg = f"Not a web link: {text}"
-        raise InvalidListeningLink(msg) from exc
+        raise InvalidListeningLinkError(msg) from exc
     host = (parsed.hostname or "").lower()
     if parsed.scheme.lower() not in ("http", "https") or "." not in host:
         msg = f"Not a web link: {text}"
-        raise InvalidListeningLink(msg)
+        raise InvalidListeningLinkError(msg)
     if parsed.username is not None or parsed.password is not None:
         msg = f"Links with a user name or password are not allowed: {text}"
-        raise InvalidListeningLink(msg)
+        raise InvalidListeningLinkError(msg)
     # The song page strips "www." too, so both sides agree on the service.
     host = host.removeprefix("www.")
     if host == "open.spotify.com":
@@ -82,5 +82,5 @@ def parse_listening_links(texts: list[str]) -> list[dict[str, str]]:
             links.append(link)
     if len(links) > MAX_LINKS:
         msg = f"A song can have at most {MAX_LINKS} listening links."
-        raise InvalidListeningLink(msg)
+        raise InvalidListeningLinkError(msg)
     return links

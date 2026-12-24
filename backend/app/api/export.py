@@ -16,7 +16,7 @@ from app.services.converters import (
 from app.services.cover_image import cover_image_data_uri
 from app.services.http import content_disposition
 from app.services.pdf import (
-    PdfRenderingUnavailable,
+    PdfRenderingUnavailableError,
     SongbookCover,
     generate_song_pdf,
     generate_songbook_pdf,
@@ -36,7 +36,7 @@ def _render_songbook_pdf(render: Callable[[], io.BytesIO]) -> bytes:
     """Render a songbook PDF, or answer 503 when the server cannot render one."""
     try:
         return render().getvalue()
-    except PdfRenderingUnavailable as exc:
+    except PdfRenderingUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

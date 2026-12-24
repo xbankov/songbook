@@ -10,7 +10,7 @@ from pathlib import PurePath
 from typing import IO
 
 from app.models.song import SongTab
-from app.services.midi_score import InvalidMidiFile, check_midi, midi_to_musicxml
+from app.services.midi_score import InvalidMidiFileError, check_midi, midi_to_musicxml
 from lxml import etree
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
@@ -52,7 +52,7 @@ MAX_XML_HEAD_BYTES = 1024 * 1024
 ZIP_ENCRYPTED_FLAG = 0x1
 
 
-class InvalidScoreFile(ValueError):
+class InvalidScoreFileError(ValueError):
     """The upload has a score extension but its content does not match it."""
 
 
@@ -67,7 +67,7 @@ def tab_checksum(content: bytes) -> str:
 
 
 def check_tab_content(file_format: str, content: bytes) -> None:
-    """Raise InvalidScoreFile when the content does not match its format.
+    """Raise InvalidScoreFileError when the content does not match its format.
 
     Guitar Pro files are binary and are left to the player to read. MIDI
     files are converted once here, so a file that cannot be played later is
@@ -79,33 +79,33 @@ def check_tab_content(file_format: str, content: bytes) -> None:
                 "This file is not a MusicXML score. "
                 "Export the score as MusicXML and try again."
             )
-            raise InvalidScoreFile(msg)
+            raise InvalidScoreFileError(msg)
     elif file_format == COMPRESSED_MUSICXML_FORMAT:
         if not _is_compressed_musicxml(content):
             msg = (
                 "This .mxl file is not a compressed MusicXML score. "
                 "Export the score as MusicXML and try again."
             )
-            raise InvalidScoreFile(msg)
+            raise InvalidScoreFileError(msg)
     elif file_format == MIDI_FORMAT:
         try:
             check_midi(content)
-        except InvalidMidiFile as error:
-            raise InvalidScoreFile(str(error)) from error
+        except InvalidMidiFileError as error:
+            raise InvalidScoreFileError(str(error)) from error
 
 
 def playable_score(tab: SongTab) -> bytes:
     """Return bytes the score player can open: MusicXML for a MIDI file.
 
-    Raises InvalidScoreFile when a stored MIDI file cannot be converted.
+    Raises InvalidScoreFileError when a stored MIDI file cannot be converted.
     """
     if tab.format != MIDI_FORMAT:
         return tab.content
     title = PurePath(tab.filename).stem or tab.filename
     try:
         return midi_to_musicxml(tab.content, title)
-    except InvalidMidiFile as error:
-        raise InvalidScoreFile(str(error)) from error
+    except InvalidMidiFileError as error:
+        raise InvalidScoreFileError(str(error)) from error
 
 
 def _parse_events(source: IO[bytes]) -> etree.iterparse:

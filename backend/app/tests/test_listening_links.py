@@ -10,7 +10,7 @@ from app.models.song import Song
 from app.services.auth import create_access_token
 from app.services.listening_links import (
     MAX_LINKS,
-    InvalidListeningLink,
+    InvalidListeningLinkError,
     parse_listening_link,
     parse_listening_links,
 )
@@ -47,7 +47,7 @@ def test_spotify_track_links_become_canonical(text):
     ],
 )
 def test_spotify_links_that_are_not_tracks_are_rejected(text):
-    with pytest.raises(InvalidListeningLink):
+    with pytest.raises(InvalidListeningLinkError):
         parse_listening_link(text)
 
 
@@ -86,7 +86,7 @@ def test_other_web_pages_are_kept_as_plain_links():
     ],
 )
 def test_unsafe_or_malformed_links_are_rejected(text):
-    with pytest.raises(InvalidListeningLink):
+    with pytest.raises(InvalidListeningLinkError):
         parse_listening_link(text)
 
 
@@ -102,7 +102,7 @@ def test_list_drops_blanks_and_duplicates_in_order():
 
 def test_list_is_limited():
     texts = [f"https://example.org/{n}" for n in range(MAX_LINKS + 1)]
-    with pytest.raises(InvalidListeningLink, match="at most"):
+    with pytest.raises(InvalidListeningLinkError, match="at most"):
         parse_listening_links(texts)
     assert len(parse_listening_links(texts[:MAX_LINKS])) == MAX_LINKS
 

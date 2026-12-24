@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 MAX_CURSOR_LENGTH = 128
 
 
-class CursorReset(Exception):
+class CursorResetError(Exception):
     """The client's cursor is unreadable or from another epoch."""
 
 
@@ -50,21 +50,21 @@ def encode_cursor(cursor: Cursor) -> str:
 
 
 def decode_cursor(value: str) -> Cursor:
-    """Read a cursor written by `encode_cursor`, or raise `CursorReset`."""
+    """Read a cursor written by `encode_cursor`, or raise `CursorResetError`."""
     if len(value) > MAX_CURSOR_LENGTH:
         msg = "The cursor is too long."
-        raise CursorReset(msg)
+        raise CursorResetError(msg)
     try:
         raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
         epoch_hex, seq_text = raw.decode("ascii").split(":")
         epoch = uuid.UUID(hex=epoch_hex)
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
         msg = "The cursor cannot be read."
-        raise CursorReset(msg) from error
+        raise CursorResetError(msg) from error
     # A larger seq cannot be compared in the database.
     if not seq_text.isdigit() or int(seq_text) > MAX_SEQ:
         msg = "The cursor does not hold a valid seq."
-        raise CursorReset(msg)
+        raise CursorResetError(msg)
     return Cursor(epoch=epoch, seq=int(seq_text))
 
 
@@ -87,7 +87,7 @@ def check_cursor(value: str | None, epoch: uuid.UUID) -> int:
     cursor = decode_cursor(value)
     if cursor.epoch != epoch:
         msg = "The library was restored since the cursor was written."
-        raise CursorReset(msg)
+        raise CursorResetError(msg)
     return cursor.seq
 
 

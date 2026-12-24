@@ -13,7 +13,7 @@ from app.models.sync import SyncChange
 from app.services.auth import create_access_token
 from app.services.sync_pull import (
     Cursor,
-    CursorReset,
+    CursorResetError,
     _change_out,
     check_cursor,
     decode_cursor,
@@ -53,13 +53,13 @@ def test_a_cursor_at_the_largest_seq_reads_back():
     ],
 )
 def test_an_unreadable_cursor_asks_for_a_reset(value):
-    with pytest.raises(CursorReset):
+    with pytest.raises(CursorResetError):
         decode_cursor(value)
 
 
 def test_a_cursor_from_another_epoch_asks_for_a_reset():
     cursor = encode_cursor(Cursor(epoch=uuid4(), seq=3))
-    with pytest.raises(CursorReset):
+    with pytest.raises(CursorResetError):
         check_cursor(cursor, uuid4())
 
 
@@ -199,7 +199,7 @@ def test_a_cursor_reset_logs_its_reason_but_sends_a_fixed_detail(monkeypatch, ca
 
     async def reset(db, since, limit):
         msg = "The library was restored since the cursor was written."
-        raise CursorReset(msg)
+        raise CursorResetError(msg)
 
     monkeypatch.setattr("app.api.sync.pull_changes", reset)
     app.dependency_overrides[get_db] = no_db
