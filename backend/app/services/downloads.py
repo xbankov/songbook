@@ -10,7 +10,6 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import logging
-import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -54,7 +53,7 @@ def download_cached(
         logger.info("Using the cached %s at %s", label, target)
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
-    with open(target.with_suffix(".lock"), "w") as lock:
+    with target.with_suffix(".lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as e:
@@ -75,7 +74,7 @@ def download_cached(
             except DownloadError:
                 partial.unlink()
                 raise
-        os.replace(partial, target)
+        partial.replace(target)
     logger.info("Downloaded the %s to %s", label, target)
     return target
 
@@ -97,7 +96,7 @@ def _fetch(
             if mode is None:
                 return
             written = offset if mode == "ab" else 0
-            with open(partial, mode) as file:
+            with partial.open(mode) as file:
                 for chunk in response.iter_content(CHUNK_BYTES):
                     written += len(chunk)
                     if written > max_bytes:
@@ -149,7 +148,7 @@ def _write_mode(
 
 def _check_checksum(partial: Path, label: str, sha256: str) -> None:
     digest = hashlib.sha256()
-    with open(partial, "rb") as file:
+    with partial.open("rb") as file:
         while chunk := file.read(CHUNK_BYTES):
             digest.update(chunk)
     if digest.hexdigest() != sha256:

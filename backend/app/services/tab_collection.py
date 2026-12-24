@@ -9,12 +9,12 @@ so both passes agree without keeping state on the server.
 
 from __future__ import annotations
 
-import os
 import uuid
 import zipfile
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import PurePath
 from typing import BinaryIO
 
 from app.services.batch_import import (
@@ -111,7 +111,7 @@ def collect_uploads(files: Sequence[tuple[str, BinaryIO]]) -> list[Upload]:
 
 
 def _clean_name(name: str) -> str:
-    base = os.path.basename(name.replace("\\", "/").strip()).replace("\x00", "")
+    base = name.replace("\\", "/").strip().rsplit("/", 1)[-1].replace("\x00", "")
     return (base or "tab")[:512]
 
 
@@ -150,7 +150,7 @@ def _entry(index: int, upload: Upload) -> TabEntry:
     if upload.error:
         entry.error = upload.error
         return entry
-    extension = os.path.splitext(upload.name)[1].lower()
+    extension = PurePath(upload.name).suffix.lower()
     if extension not in GUITAR_PRO_EXTENSIONS:
         entry.error = (
             f"Not a Guitar Pro file: use {', '.join(GUITAR_PRO_EXTENSIONS)} or .zip."

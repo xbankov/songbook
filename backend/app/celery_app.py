@@ -1,7 +1,7 @@
 import logging
-import os
 import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 from app.config import settings
 from celery import Celery
@@ -31,14 +31,15 @@ celery_app.conf.update(
 
 @celery_app.task
 def daily_backup() -> dict[str, str]:
-    os.makedirs(settings.backup_dir, exist_ok=True)
+    backup_dir = Path(settings.backup_dir)
+    backup_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     filename = f"songbook_auto_{timestamp}.sql"
-    filepath = os.path.join(settings.backup_dir, filename)
+    filepath = backup_dir / filename
     try:
         url = settings.database_url_sync
         result = subprocess.run(
-            ["pg_dump", url, "--clean", "--if-exists", "-f", filepath],
+            ["pg_dump", url, "--clean", "--if-exists", "-f", str(filepath)],
             capture_output=True,
             text=True,
             timeout=120,
@@ -50,13 +51,12 @@ def daily_backup() -> dict[str, str]:
 
         # Cleanup old backups
         now = datetime.now(UTC).timestamp()
-        for f in os.listdir(settings.backup_dir):
-            fp = os.path.join(settings.backup_dir, f)
-            if os.path.isfile(fp) and f.endswith(".sql"):
-                age_days = (now - os.path.getmtime(fp)) / 86400
+        for path in backup_dir.iterdir():
+            if path.is_file() and path.name.endswith(".sql"):
+                age_days = (now - path.stat().st_mtime) / 86400
                 if age_days > settings.backup_retention_days:
-                    os.remove(fp)
-                    logger.info(f"Removed old backup: {f}")
+                    path.unlink()
+                    logger.info(f"Removed old backup: {path.name}")
         return {"status": "ok", "filename": filename}
     except Exception as e:
         logger.error(f"Auto backup failed: {e}")

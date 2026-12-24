@@ -349,7 +349,7 @@ def test_an_unreachable_server_is_reported(tmp_path):
 
 
 def test_a_running_download_blocks_a_second_one(server, tmp_path):
-    with open(tmp_path / "test-pack.lock", "w") as lock:
+    with (tmp_path / "test-pack.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
 
         with pytest.raises(PackError, match="already being downloaded"):
