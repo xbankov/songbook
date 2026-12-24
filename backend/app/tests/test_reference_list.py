@@ -292,14 +292,15 @@ def test_the_endpoint_reads_pasted_text_over_one_megabyte():
     line = "Oasis - Wonderwall " + "x" * 2000 + "\n"
     text = line * (MAX_INPUT_BYTES * 3 // 4 // len(line))
 
-    response = _post(data={"text": text})
+    # A browser sends FormData as multipart, where Starlette limits each part.
+    response = _post(files={"text": (None, text)})
 
     assert response.status_code == 200
     assert response.json()["format"] == LINES
 
 
 def test_the_endpoint_refuses_pasted_text_over_the_limit():
-    response = _post(data={"text": "x" * (MAX_INPUT_BYTES + 1)})
+    response = _post(files={"text": (None, "x" * (MAX_INPUT_BYTES + 1))})
 
     assert response.status_code == 400
 
