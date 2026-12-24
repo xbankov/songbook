@@ -597,7 +597,7 @@ def fake_clock(monkeypatch):
 
     monkeypatch.setattr(ultimate_guitar.time, "monotonic", lambda: clock["now"])
     monkeypatch.setattr(ultimate_guitar.time, "sleep", sleep)
-    monkeypatch.setattr(ultimate_guitar, "_last_request", 0.0)
+    monkeypatch.setattr(ultimate_guitar, "_spacing", ultimate_guitar._RequestSpacing())
     return clock
 
 

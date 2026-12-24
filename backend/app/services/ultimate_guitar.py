@@ -12,6 +12,8 @@ import re
 import threading
 import time
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from http import HTTPStatus
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -83,12 +85,31 @@ _CHORUS_MARK = re.compile(r"(?i)r\d*:?")
 # What may sit on a chord line besides chords: bars, dashes, repeat marks.
 _CHORD_LINE_EXTRAS = re.compile(r"(?i)[\s|/\\\-.,()*:~]|\bx\d+\b|\b\d+x\b")
 
-_fetch_lock = threading.Lock()
-_last_request = 0.0
-
 
 class UltimateGuitarError(Exception):
     """A UG page could not be fetched or read; the message is for the user."""
+
+
+class _RequestSpacing:
+    """Lets one request run at a time, spaced by MIN_INTERVAL_SECONDS."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last_request = 0.0
+
+    @contextmanager
+    def turn(self) -> Iterator[None]:
+        with self._lock:
+            wait = self._last_request + MIN_INTERVAL_SECONDS - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                yield
+            finally:
+                self._last_request = time.monotonic()
+
+
+_spacing = _RequestSpacing()
 
 
 def is_ultimate_guitar_url(url: str) -> bool:
@@ -98,11 +119,7 @@ def is_ultimate_guitar_url(url: str) -> bool:
 
 def fetch(url: str) -> str:
     """GET a UG page politely: serialised, spaced out, identifying, with a timeout."""
-    global _last_request
-    with _fetch_lock:
-        wait = _last_request + MIN_INTERVAL_SECONDS - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
+    with _spacing.turn():
         try:
             response = requests.get(
                 url, timeout=TIMEOUT_SECONDS, headers={"User-Agent": USER_AGENT}
@@ -111,8 +128,6 @@ def fetch(url: str) -> str:
             logger.exception("Ultimate Guitar request failed: %s", url)
             msg = "Could not reach Ultimate Guitar."
             raise UltimateGuitarError(msg) from e
-        finally:
-            _last_request = time.monotonic()
     if response.status_code != HTTPStatus.OK:
         logger.error("Ultimate Guitar returned %s for %s", response.status_code, url)
         msg = f"Ultimate Guitar answered with HTTP {response.status_code}."
