@@ -5,9 +5,9 @@ at a page with its chords (a URL). The list comes as pasted lines, a CSV/TSV
 export (Exportify works), a URL list or a browser bookmarks export.
 
 Nothing here reads or writes the database: the caller passes in what the
-library holds. A line that cannot be read becomes a row with an error, so
-one bad line never hides the rest of the list. The input is hostile: its
-size and row count are limited and every URL is checked.
+library and the song catalog hold. A line that cannot be read becomes a row
+with an error, so one bad line never hides the rest of the list. The input
+is hostile: its size and row count are limited and every URL is checked.
 """
 
 from __future__ import annotations
@@ -17,14 +17,16 @@ import re
 from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from app.services.catalog import catalog_key
+from app.services.catalog import UNKNOWN_ARTIST, catalog_key
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Iterable, Sequence
+
+    from app.models.catalog import CatalogSong
 
 MAX_INPUT_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 1000
@@ -40,6 +42,13 @@ CLOCK_BASE = 60
 LINES = "lines"
 TABLE = "table"
 BOOKMARKS = "bookmarks"
+
+# Row status after dedupe and catalog matching.
+MATCHED = "matched"  # found in the song catalog
+NEEDS_SOURCE = "needs_source"  # not in the catalog and without a URL
+LINKED = "linked"  # carries its own URL, so it is not matched
+DUPLICATE = "duplicate"
+INVALID = "invalid"
 
 # Column names as they appear in hand-made sheets and in Exportify exports,
 # compared after case folding and trimming.
@@ -95,6 +104,9 @@ class ReferenceRow:
     # the earlier row in the same list.
     library_song_id: uuid.UUID | None = None
     duplicate_of: int | None = None
+    status: str = ""
+    # Set on a matched row: the catalog song, as the preview shows it.
+    catalog: dict[str, Any] | None = None
 
     def preview(self) -> dict:
         return asdict(self)
@@ -170,6 +182,68 @@ def mark_duplicate_references(
             row.duplicate, row.duplicate_of = True, first
         for key in keys:
             earlier.setdefault(key, row.index)
+
+
+def catalog_title_keys(rows: Iterable[ReferenceRow]) -> set[str]:
+    """Title keys of the rows that `match_catalog_references` looks up."""
+    keys = {
+        catalog_key(row.title or "")
+        for row in rows
+        if not (row.error or row.duplicate or row.url)
+    }
+    return keys - {""}
+
+
+def match_catalog_references(
+    rows: Sequence[ReferenceRow], catalog_songs: Iterable[CatalogSong]
+) -> None:
+    """Match rows to the song catalog and give every row its status.
+
+    Run after `mark_duplicate_references`. ``catalog_songs`` holds the
+    catalog songs with the rows' title keys, best known first. With an
+    artist, only songs by that performer count, so a song of the same name
+    by someone else is never taken for it. Without an artist, the title must
+    lead to a single catalog song. Rows with an error, a duplicate or a URL
+    are not matched.
+    """
+    by_title: dict[str, list[CatalogSong]] = {}
+    for song in catalog_songs:
+        by_title.setdefault(song.title_key, []).append(song)
+    for row in rows:
+        if row.error:
+            row.status = INVALID
+        elif row.duplicate:
+            row.status = DUPLICATE
+        elif row.url:
+            row.status = LINKED
+        elif song := _best_match(row, by_title):
+            row.status, row.catalog = MATCHED, _catalog_preview(song)
+        else:
+            row.status = NEEDS_SOURCE
+
+
+def _best_match(
+    row: ReferenceRow, by_title: dict[str, list[CatalogSong]]
+) -> CatalogSong | None:
+    title_key = catalog_key(row.title or "")
+    if not title_key:
+        return None
+    candidates = by_title.get(title_key, [])
+    artist_key = catalog_key(row.artist or "")
+    if artist_key in ("", catalog_key(UNKNOWN_ARTIST)):
+        return candidates[0] if len(candidates) == 1 else None
+    return next((song for song in candidates if artist_key in song.artist_keys), None)
+
+
+def _catalog_preview(song: CatalogSong) -> dict[str, Any]:
+    return {
+        "wikidata_id": song.wikidata_id,
+        "title": song.title,
+        "artist": song.artist,
+        "release_year": song.release_year,
+        "spotify_track_id": song.spotify_track_id,
+        "youtube_video_id": song.youtube_video_id,
+    }
 
 
 def _row_keys(row: ReferenceRow) -> list[_Key]:
