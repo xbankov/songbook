@@ -21,7 +21,11 @@ function isCursorReset(error: unknown): boolean {
   return error instanceof ApiError && error.status === 410 && error.code === CURSOR_RESET
 }
 
-async function pullAll(store: LocalStore, pull: PullPage): Promise<SyncResult> {
+/**
+ * Pull every page after the stored cursor into `store`. Callers hold the
+ * library lock (see `withLibraryLock`); `syncLibrary` does that for them.
+ */
+export async function pullLibrary(store: LocalStore, pull: PullPage): Promise<SyncResult> {
   let cursor = await store.getCursor()
   let changes = 0
   // The server asks for a fresh start only after a restore, so a second
@@ -51,17 +55,25 @@ async function pullAll(store: LocalStore, pull: PullPage): Promise<SyncResult> {
 }
 
 /**
+ * Run `task` while no other tab or task changes the local library copy.
+ * Browsers without the Web Locks API (all current ones have it) run it at
+ * once. The lock is not re-entrant: `task` must not ask for it again.
+ */
+export function withLibraryLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManagerLike } | undefined)?.locks
+  if (!locks) return task()
+  return locks.request(LOCK_NAME, task)
+}
+
+/**
  * Bring the local library copy up to date with the server: the whole
  * library on the first run, only what changed after that.
  *
  * Runs wait for each other, also across tabs, because two runs writing
  * pages from the same cursor could leave an older copy of a record last.
- * Browsers without the Web Locks API (all current ones have it) run at once.
  * Errors propagate: the local copy stays as it was after the last
  * stored page, and the next run goes on from there.
  */
 export function syncLibrary(store: LocalStore, pull: PullPage = pullChanges): Promise<SyncResult> {
-  const locks = (globalThis.navigator as { locks?: LockManagerLike } | undefined)?.locks
-  if (!locks) return pullAll(store, pull)
-  return locks.request(LOCK_NAME, () => pullAll(store, pull))
+  return withLibraryLock(() => pullLibrary(store, pull))
 }

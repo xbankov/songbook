@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import * as settingsApi from '../api/settings'
+import { librarySync } from '../localStore/librarySync'
 
 interface SettingsState {
   settings: settingsApi.GlobalSettings | null
@@ -33,6 +34,7 @@ export const useSettingsStore = defineStore('settings', {
           // Ignore a response that started before a settings update.
           if (requestId === this._fetchId) {
             this.settings = settings
+            void librarySync.saveSettings(settings)
           }
         } finally {
           this.loading = false
@@ -48,6 +50,7 @@ export const useSettingsStore = defineStore('settings', {
       this._fetchId += 1
       try {
         this.settings = await settingsApi.updateSettings(data)
+        void librarySync.saveSettings(this.settings)
         return this.settings
       } catch (error) {
         // A failed write must not leave the store empty or stale. Restore the
