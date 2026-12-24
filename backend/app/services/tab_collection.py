@@ -88,8 +88,8 @@ def collect_uploads(files: Sequence[tuple[str, BinaryIO]]) -> list[Upload]:
     """
     uploads: list[Upload] = []
     unpacked = 0
-    for name, stream in files:
-        name = _clean_name(name)
+    for raw_name, stream in files:
+        name = _clean_name(raw_name)
         if name.lower().endswith(".zip"):
             members = _unpack(name, stream)
         else:

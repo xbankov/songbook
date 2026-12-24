@@ -556,8 +556,10 @@ def test_search_endpoint_uses_the_shared_fetch(monkeypatch):
     assert response.status_code == 200
     assert len(response.json()["results"]) == 3
     assert requested == [
-        "https://www.ultimate-guitar.com/search.php"
-        "?search_type=title&value=amazing%20grace"
+        (
+            "https://www.ultimate-guitar.com/search.php"
+            "?search_type=title&value=amazing%20grace"
+        )
     ]
 
 

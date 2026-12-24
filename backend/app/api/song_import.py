@@ -265,7 +265,7 @@ async def _read_list_file(file: UploadFile) -> str:
     if len(data) > MAX_INPUT_BYTES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"The list is too large (max {MAX_INPUT_BYTES // (1024 * 1024)} MB).",
+            detail=f"The list is too large (max {MAX_INPUT_BYTES // 1024**2} MB).",
         )
     try:
         return decode_text(data)

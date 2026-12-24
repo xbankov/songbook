@@ -216,7 +216,8 @@ def _mxl(files: dict[str, bytes]) -> bytes:
 CONTAINER = (
     b'<?xml version="1.0" encoding="UTF-8"?>'
     b"<container><rootfiles>"
-    b'<rootfile full-path="score.musicxml" media-type="application/vnd.recordare.musicxml+xml"/>'
+    b'<rootfile full-path="score.musicxml" '
+    b'media-type="application/vnd.recordare.musicxml+xml"/>'
     b"</rootfiles></container>"
 )
 

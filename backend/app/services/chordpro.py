@@ -2,7 +2,7 @@
 
 
 def chordpro_to_text(body: str) -> str:
-    """Normalize ChordPro text (strip extra whitespace, ensure consistent line endings)."""
+    """Strip whitespace at line ends and use the same line ending everywhere."""
     lines = body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     return "\n".join(line.rstrip() for line in lines)
 

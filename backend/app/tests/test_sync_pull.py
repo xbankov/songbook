@@ -213,7 +213,8 @@ def test_a_cursor_reset_logs_its_reason_but_sends_a_fixed_detail(monkeypatch, ca
 
     assert response.status_code == 410
     assert response.json() == {
-        "detail": "Cursor is no longer valid. Drop the cursor and sync again from the start.",
+        "detail": "Cursor is no longer valid. "
+        "Drop the cursor and sync again from the start.",
         "code": "cursor_reset",
     }
     assert "The library was restored" in caplog.text

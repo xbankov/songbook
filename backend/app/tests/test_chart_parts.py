@@ -17,7 +17,7 @@ def labels(parts: list[ChartPart]) -> list[str]:
 class TestBigBandSet:
     # File names as a typical set ships them, in the shuffled order a zip
     # listing or a file picker gives.
-    NAMES = [
+    NAMES = (
         "Night Train - Drums.pdf",
         "Night Train - Trumpet 2.pdf",
         "Night Train - Alto Sax 1.pdf",
@@ -36,7 +36,7 @@ class TestBigBandSet:
         "Night Train - Backing Vocals.pdf",
         "Night Train - Strings.pdf",
         "Night Train - Synth.pdf",
-    ]
+    )
 
     def test_parts_come_back_in_score_order(self):
         assert labels(identify_parts(self.NAMES)) == [
