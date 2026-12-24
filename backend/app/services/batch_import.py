@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
 from app.services.converters import (
     chordpro_body,
@@ -25,6 +25,9 @@ from app.services.converters import (
 )
 from app.services.music_theory import Chord, SongModel
 from app.services.ultimate_guitar import parse_content
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
 
 ALLOWED_EXTENSIONS = (".cho", ".crd", ".chordpro", ".pro", ".txt")
 
