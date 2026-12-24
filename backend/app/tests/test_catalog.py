@@ -124,7 +124,8 @@ def test_unicode_titles_are_kept(tmp_path):
         ({"release_year": "19x0"}, "release_year '19x0' is not a whole number"),
         ({"release_year": "-5"}, "is not a whole number"),
         ({"release_year": "2200"}, "release_year 2200 is not between 1 and 2100"),
-        ({"release_year": "１９７０"}, "is not a whole number"),
+        # "1970" in full-width digits.
+        ({"release_year": "\uff11\uff19\uff17\uff10"}, "is not a whole number"),
         ({"genres": "|".join(f"g{n}" for n in range(21))}, "more than 20 genres"),
         ({"genres": "x" * 101}, "a genre is longer than 100"),
         ({"spotify_track_id": "short"}, "spotify_track_id 'short' is not valid"),

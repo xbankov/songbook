@@ -421,12 +421,14 @@ def test_soft_delete_migration_keeps_records_and_downgrades(clean_db):
             ("songs", songs["deleted"]),
             ("songbooks", books["deleted_book"]),
         ):
-            dates = connection.execute(text(f"SELECT deleted_at FROM {table}"))
+            read = f"SELECT deleted_at FROM {table}"  # noqa: S608  fixed names
+            dates = connection.execute(text(read))
             assert set(dates.scalars()) == {None}
-            connection.execute(
-                text(f"UPDATE {table} SET deleted_at = now() WHERE id = :id"),
-                {"id": entity_id},
+            delete = (
+                f"UPDATE {table} SET deleted_at = now() "  # noqa: S608  fixed names
+                "WHERE id = :id"
             )
+            connection.execute(text(delete), {"id": entity_id})
             connection.execute(
                 text("UPDATE sync_changes SET deleted = true WHERE entity_id = :id"),
                 {"id": entity_id},
@@ -434,10 +436,10 @@ def test_soft_delete_migration_keeps_records_and_downgrades(clean_db):
         return connection.execute(text("SELECT max(seq) FROM sync_changes")).scalar()
 
     def read_records(connection):
-        rows = {
-            table: connection.execute(text(f"SELECT * FROM {table}")).mappings().all()
-            for table in ("songs", "songbooks")
-        }
+        rows = {}
+        for table in ("songs", "songbooks"):
+            query = f"SELECT * FROM {table}"  # noqa: S608  fixed names
+            rows[table] = connection.execute(text(query)).mappings().all()
         changes = connection.execute(
             text("SELECT entity_id, seq, deleted FROM sync_changes ORDER BY seq")
         ).all()
@@ -555,7 +557,8 @@ def test_sync_mutations_migration_adds_an_empty_table_and_downgrades(clean_db):
         )
 
     def count(connection, table: str) -> int:
-        return connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+        query = f"SELECT count(*) FROM {table}"  # noqa: S608  fixed names
+        return connection.execute(text(query)).scalar_one()
 
     _run(insert_song)
     command.upgrade(config, "0012")

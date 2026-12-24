@@ -40,7 +40,4 @@ async def login(body: LoginRequest, request: Request) -> Token:
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials"
         )
     login_limiter.reset(client)
-    return Token(
-        access_token=create_access_token(),
-        token_type="bearer",
-    )
+    return Token(access_token=create_access_token())
