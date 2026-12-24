@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../api/settings'
 import type { SongResponse } from '../api/songs'
 import type { SyncChange, SyncSongbook } from '../api/sync'
 import type { LocalStore } from './localStore'
@@ -13,6 +14,8 @@ const META = 'meta'
 // still removes them once a later one finishes.
 const UNCONFIRMED = 'unconfirmed'
 const CURSOR_KEY = 'cursor'
+const SETTINGS_KEY = 'settings'
+const SERVER_KEY = 'server'
 const ALL_STORES = [SONGS, SONGBOOKS, META, UNCONFIRMED]
 
 type RecordType = SyncChange['type']
@@ -173,6 +176,27 @@ class IndexedDbStore implements LocalStore {
       }
       unconfirmed.clear()
       return keys.length
+    })
+  }
+
+  getSettings(): Promise<GlobalSettings | null> {
+    return this.get(META, SETTINGS_KEY)
+  }
+
+  saveSettings(settings: GlobalSettings): Promise<void> {
+    return writeTransaction(this.db, [META], async (transaction) => {
+      transaction.objectStore(META).put(settings, SETTINGS_KEY)
+    })
+  }
+
+  getServer(): Promise<string | null> {
+    return this.get(META, SERVER_KEY)
+  }
+
+  reset(server: string | null): Promise<void> {
+    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
+      ALL_STORES.forEach((name) => transaction.objectStore(name).clear())
+      if (server !== null) transaction.objectStore(META).put(server, SERVER_KEY)
     })
   }
 
