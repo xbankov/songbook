@@ -69,14 +69,19 @@ anything.
 
 ### When it cannot continue
 
-| Situation                                                | What the loop does                                     | What you do                                      |
-| -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
-| Issue unclear or needs a decision                        | Comments the question, labels `agent:blocked`          | Answer on the issue, then comment `/agent retry` |
-| Issue must wait for other open issues                    | Adds "blocked by" links to them and comments           | Nothing; it is picked again once they close      |
-| PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds         | Labels `agent:stuck`                                   | Take over, or comment `/agent retry`             |
-| Usage limit reached                                      | Sleeps until the reset, then resumes the same session  | Nothing                                          |
-| Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`)            | Comment `/agent retry` on the issue              |
-| Something it would post or push looks like a secret      | Posts a notice instead, does not push, logs `security` | Check the session log in `state/logs/`           |
+| Situation                                                | What the loop does                                     | What you do                                 |
+| -------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------- |
+| Issue unclear or needs a decision                        | Comments the question, labels `agent:blocked`          | Answer on the issue, then remove the label  |
+| Issue must wait for other open issues                    | Adds "blocked by" links to them and comments           | Nothing; it is picked again once they close |
+| PR not fixed after `AGENT_MAX_FIX_ROUNDS` rounds         | Labels `agent:stuck`                                   | Take over, or comment `/agent retry`        |
+| Usage limit reached                                      | Sleeps until the reset, then resumes the same session  | Nothing                                     |
+| Session fails twice, or validation fails, on a new issue | Skips the issue (local `state/skip-issues`)            | Comment `/agent retry` on the issue         |
+| Something it would post or push looks like a secret      | Posts a notice instead, does not push, logs `security` | Check the session log in `state/logs/`      |
+
+A session that ends blocked or fails can leave commits on a local branch. The
+loop renames that branch to `agent-old/<branch>-<time>`, so it does not mark
+the issue as in progress, and names it in the comment. The next session can
+reuse the work.
 
 ### Commands in comments
 
