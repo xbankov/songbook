@@ -203,4 +203,26 @@ describe('librarySync', () => {
     expect(await store.getCursor()).toBeNull()
     expect(library.state.error).toBeNull()
   })
+
+  it('drops an earlier error once the copy is removed', async () => {
+    const library = sync(vi.fn<PullPage>().mockRejectedValue(new Error('Server unavailable')))
+    await library.refresh()
+    expect(library.state.error).toContain('Server unavailable')
+
+    await library.clear()
+
+    expect(library.state.error).toBeNull()
+  })
+
+  it('keeps reporting a copy that could not be removed', async () => {
+    const library = sync(vi.fn<PullPage>(), {
+      openStore: () => Promise.reject(new Error('Storage blocked')),
+    })
+
+    await library.clear()
+
+    expect(library.state.error).toBe(
+      'Removing the offline copy of your library failed: Storage blocked',
+    )
+  })
 })
