@@ -8,6 +8,16 @@ import { LIBRARY_PAGE_SIZE, pageWindow, useLibraryQuery } from './useLibraryQuer
 vi.mock('../api/songs', () => ({
   listSongs: vi.fn(),
 }))
+// These tests are about the requests sent online; reading the device copy is
+// covered by the song store tests.
+vi.mock('../localStore/librarySync', () => ({
+  librarySync: {
+    read: async <T>(fromServer: () => Promise<T>) => ({
+      value: await fromServer(),
+      fromDevice: false,
+    }),
+  },
+}))
 
 function respond(total: number) {
   vi.mocked(songsApi.listSongs).mockResolvedValue({
