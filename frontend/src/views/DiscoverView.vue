@@ -48,7 +48,11 @@ async function loadSongs() {
     const result = await listTopCatalogSongs(genre.value || undefined)
     if (requestId === songsRequestId) songs.value = result
   } catch (e: unknown) {
-    if (requestId === songsRequestId) error.value = message(e, 'Could not load the catalog songs')
+    if (requestId === songsRequestId) {
+      // The old list belongs to another genre, so it must not stay on screen.
+      songs.value = []
+      error.value = message(e, 'Could not load the catalog songs')
+    }
   } finally {
     if (requestId === songsRequestId) loading.value = false
   }
