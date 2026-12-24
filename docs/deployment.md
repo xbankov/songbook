@@ -237,13 +237,12 @@ docker compose -f docker-compose.yml -f docker-compose.tls.yml \
   malformed stops the import with a message; the previous catalog stays.
 - An interrupted download resumes on the next run.
 - It never runs at startup. To skip the catalog, do not run the command.
-- Until a release pins a catalog file, the command says there is nothing to
-  import.
 
 Disk use:
 
 - Hard limits: the download is at most 1 GB, and so is the CSV inside it.
-- The December 2026 Wikidata export had 53,034 songs in a 2.4 MB download.
+- The pinned export (`2026-12-24`) has 53,135 songs in a 2.4 MB download.
+  Imported, the table takes about 27 MB; an import takes about 15 seconds.
 - The download is kept in the uploads volume as
   `/uploads/catalog/catalog-<version>.csv.gz`, so a re-run does not fetch it
   again. Delete older versions there to free space; the import downloads
@@ -256,10 +255,15 @@ whose data is free to use under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Credit is not
 required; we thank the Wikidata contributors.
 
-Maintainers build a new catalog file with
-`python -m app.catalog export catalog.csv.gz`, attach it to a GitHub release,
-and pin its URL, size and SHA-256 in `PINNED_DATASET`
-(`backend/app/services/catalog.py`).
+Maintainers publish a new catalog file like this:
+
+1. Build it with `python -m app.catalog export catalog-<version>.csv.gz`.
+2. Attach it to a new GitHub release tagged `catalog-<version>`, and mark the
+   release as a **pre-release**. The Android app's update check reads
+   GitHub's latest release, so a catalog release must never become the
+   latest one.
+3. Pin its version, URL, size in bytes and SHA-256 in `PINNED_DATASET`
+   (`backend/app/services/catalog.py`).
 
 ## Troubleshooting
 
