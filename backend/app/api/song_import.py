@@ -21,6 +21,7 @@ from app.services.converters import chordpro_body, parse_bulk_chordpro
 from app.services.reference_list import (
     MAX_INPUT_BYTES,
     ReferenceListError,
+    mark_duplicate_references,
     parse_reference_list,
 )
 from app.services.scraper import SongImportError, detect_source, import_from_url
@@ -231,12 +232,14 @@ async def import_files(
 async def preview_reference_list(
     file: UploadFile | None = File(None),
     text: str | None = Form(None),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Rows read from a pasted or uploaded list of song references.
 
     Accepts "Artist - Title" lines, a URL list, a CSV/TSV table or a browser
     bookmarks export. Each row carries its own error, so the user can fix
-    the bad lines; nothing is saved.
+    the bad lines, and is marked when the library or an earlier row already
+    has its song; nothing is saved.
     """
     if (file is None) == (text is None):
         raise HTTPException(
@@ -253,6 +256,17 @@ async def preview_reference_list(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
         ) from e
+    live = Song.deleted_at.is_(None)
+    songs = await db.execute(
+        select(Song.id, Song.title, Song.artist).where(live).order_by(Song.created_at)
+    )
+    sources = await db.execute(
+        select(SongSource.song_id, SongSource.source_url)
+        .join(Song, SongSource.song_id == Song.id)
+        .where(live, SongSource.source_url.is_not(None))
+        .order_by(Song.created_at)
+    )
+    mark_duplicate_references(result.rows, songs.all(), sources.all())
     return {
         "format": result.format,
         "rows": [row.preview() for row in result.rows],
