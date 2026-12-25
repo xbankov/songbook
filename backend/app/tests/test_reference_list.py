@@ -3,6 +3,8 @@
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.services import reference_list
@@ -16,7 +18,6 @@ from app.services.reference_list import (
     mark_duplicate_references,
     parse_reference_list,
 )
-from fastapi.testclient import TestClient
 
 BOOKMARKS_HTML = """<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">

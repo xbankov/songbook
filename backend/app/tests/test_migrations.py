@@ -16,6 +16,9 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from sqlalchemy import inspect, pool, text
+from sqlalchemy.ext.asyncio import create_async_engine
+
 from app.database import Base
 from app.migrate import (
     BASELINE_COLUMNS,
@@ -25,8 +28,6 @@ from app.migrate import (
     check_baseline,
     upgrade_database,
 )
-from sqlalchemy import inspect, pool, text
-from sqlalchemy.ext.asyncio import create_async_engine
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 needs_postgres = pytest.mark.skipif(

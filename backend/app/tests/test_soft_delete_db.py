@@ -9,6 +9,12 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.api import export as export_api
 from app.database import get_db
 from app.main import app
@@ -20,11 +26,6 @@ from app.models.tag import Tag
 from app.services.auth import create_access_token
 from app.services.song_packs import preview_pack
 from app.tests.guitar_pro_files import binary_tab
-from fastapi.testclient import TestClient
-from PIL import Image
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(

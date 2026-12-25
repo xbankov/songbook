@@ -18,6 +18,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import select
+
 from app.config import settings
 from app.models.song import Song, SongSource, SongVersion
 from app.services.batch_import import (
@@ -28,13 +31,12 @@ from app.services.batch_import import (
 from app.services.downloads import DownloadError, RemoteFile, download_cached
 from app.services.spotify_links import find_links_for_new_songs
 from app.services.tags import resolve_tags
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import select
 
 if TYPE_CHECKING:
     import requests
-    from app.models.tag import Tag
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.models.tag import Tag
 
 logger = logging.getLogger(__name__)
 

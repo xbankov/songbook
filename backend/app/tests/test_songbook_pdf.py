@@ -5,13 +5,14 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from jinja2 import Environment, FileSystemLoader
+from PIL import Image
+from pypdf import PdfReader
+
 from app.schemas.songbook import SongbookPrintSettings
 from app.services import pdf
 from app.services.cover_image import cover_image_data_uri
 from app.services.music_theory import SongModel
-from jinja2 import Environment, FileSystemLoader
-from PIL import Image
-from pypdf import PdfReader
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 

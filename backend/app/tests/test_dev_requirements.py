@@ -84,7 +84,7 @@ def test_pre_commit_uses_the_pinned_tool_versions():
 def test_pre_commit_uses_the_pinned_prettier_version():
     package = json.loads(FRONTEND_PACKAGE.read_text())
     pinned = package["devDependencies"]["prettier"]
-    assert re.fullmatch(
-        r"\d+\.\d+\.\d+", pinned
-    ), f"frontend/package.json must pin an exact Prettier version, not {pinned}"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pinned), (
+        f"frontend/package.json must pin an exact Prettier version, not {pinned}"
+    )
     assert local_hook("prettier")["additional_dependencies"] == [f"prettier@{pinned}"]

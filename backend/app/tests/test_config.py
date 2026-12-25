@@ -1,6 +1,7 @@
 import pytest
-from app.config import Settings
 from pydantic import ValidationError
+
+from app.config import Settings
 
 
 def test_development_allows_defaults():

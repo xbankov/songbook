@@ -37,7 +37,8 @@ ignore = [
 "app/services/sync_push.py" = ["EM101"]
 
 [tool.ruff.lint.isort]
-# Match the isort config in the root pyproject.toml, which runs from the repo
-# root and so sorts "app" with the third-party packages. Black and isort stay
-# the formatters; this keeps I001 from fighting them.
-known-third-party = ["app"]
+known-first-party = ["app"]
+
+[tool.ruff.format]
+# The defaults keep the style the code already had. The line length
+# is set once in [tool.ruff] for both the formatter and the linter.

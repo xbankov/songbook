@@ -1,9 +1,10 @@
 import logging
 
+from fastapi import APIRouter, HTTPException, Request, status
+
 from app.schemas.auth import LoginRequest, Token
 from app.services.auth import create_access_token, verify_credentials
 from app.services.login_limiter import LoginRateLimiter
-from fastapi import APIRouter, HTTPException, Request, status
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +29,7 @@ async def login(body: LoginRequest, request: Request) -> Token:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=(
-                "Too many failed sign-in attempts. "
-                f"Try again in {retry_after} seconds."
+                f"Too many failed sign-in attempts. Try again in {retry_after} seconds."
             ),
             headers={"Retry-After": str(retry_after)},
         )

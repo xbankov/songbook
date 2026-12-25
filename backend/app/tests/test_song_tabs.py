@@ -8,6 +8,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartParser
+
 from app.api.tabs import upload_tab
 from app.database import get_db
 from app.main import MAX_TAB_BYTES, app, upload_is_too_large
@@ -15,10 +20,6 @@ from app.models.song import Song, SongTab
 from app.services import midi_score, song_tabs
 from app.services.auth import create_access_token
 from app.tests.midi_files import two_track_midi
-from fastapi import HTTPException
-from fastapi.testclient import TestClient
-from starlette.datastructures import UploadFile
-from starlette.formparsers import MultiPartParser
 
 SONG_ID = uuid4()
 

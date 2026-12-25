@@ -3,9 +3,10 @@
 import io
 
 import pytest
-from app.services.booklet import booklet_page_order, impose_booklet
 from fpdf import FPDF
 from pypdf import PdfReader
+
+from app.services.booklet import booklet_page_order, impose_booklet
 
 # A4 landscape in PDF points.
 A4_LANDSCAPE = (841.89, 595.28)

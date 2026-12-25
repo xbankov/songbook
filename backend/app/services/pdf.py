@@ -4,13 +4,14 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from fpdf import FPDF
+from jinja2 import Environment, FileSystemLoader
+
 from app.models.settings import Settings
 from app.schemas.songbook import SongbookPrintSettings
 from app.services.booklet import impose_booklet
 from app.services.converters import song_details
 from app.services.music_theory import Line, Section, SongModel
-from fpdf import FPDF
-from jinja2 import Environment, FileSystemLoader
 
 TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 

@@ -5,6 +5,10 @@ import uuid
 from pathlib import Path
 from typing import Annotated, Any
 
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
+
 from app.config import settings as app_settings
 from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.catalog import CatalogSong
@@ -35,9 +39,6 @@ from app.services.spotify_links import (
     has_spotify_link,
 )
 from app.services.youtube import canonical_youtube_url
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
-from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 logger = logging.getLogger(__name__)

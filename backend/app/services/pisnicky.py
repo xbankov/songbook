@@ -8,9 +8,10 @@ transpose logic keeps working.
 
 import re
 
+from bs4 import BeautifulSoup
+
 from app.services.import_errors import SongImportError
 from app.services.music_theory import Chord, SongModel
-from bs4 import BeautifulSoup
 
 BLOCKED = (
     "pisnicky-akordy.cz blocks automatic import: its song pages need a browser "

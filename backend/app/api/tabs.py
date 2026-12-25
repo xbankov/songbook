@@ -4,6 +4,19 @@ import uuid
 from collections.abc import Sequence
 from typing import Annotated
 
+from fastapi import (
+    APIRouter,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
+
 from app.dependencies import DbSession
 from app.models.song import Song, SongTab
 from app.schemas.song import SongTabDefaultUpdate, SongTabOut
@@ -21,18 +34,6 @@ from app.services.song_tabs import (
     tab_checksum,
     tab_format,
 )
-from fastapi import (
-    APIRouter,
-    File,
-    HTTPException,
-    Response,
-    UploadFile,
-    status,
-)
-from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
 
 MUSICXML_MEDIA_TYPE = "application/vnd.recordare.musicxml+xml"
 MAX_FILE_NAME_LENGTH = 512  # the length of the file name column

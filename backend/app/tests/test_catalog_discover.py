@@ -9,6 +9,11 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import requests
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.api import catalog as catalog_api
 from app.database import get_db
 from app.main import app as main_app
@@ -18,10 +23,6 @@ from app.models.song import Song, SongVersion
 from app.services.catalog import import_catalog, library_matches, song_from_catalog
 from app.tests.test_auth import auth_header
 from app.tests.test_catalog import DATABASE_URL, EMPTY_ROW, _write, needs_postgres
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 SPOTIFY_ID = "4uLU6hMCjMI75M1A2tKUQC"
 YOUTUBE_ID = "CDdvReNKKuk"

@@ -13,11 +13,12 @@ import asyncio
 import logging
 import uuid
 
-from app.config import settings
-from app.models.sync import SyncState
 from sqlalchemy import func, pool
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.config import settings
+from app.models.sync import SyncState
 
 logger = logging.getLogger(__name__)
 

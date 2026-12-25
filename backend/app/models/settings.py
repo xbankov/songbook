@@ -1,8 +1,9 @@
 import uuid
 
-from app.database import Base
 from sqlalchemy import Boolean, Column, Integer, String, text
 from sqlalchemy.dialects.postgresql import UUID
+
+from app.database import Base
 
 
 class Settings(Base):

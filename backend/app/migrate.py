@@ -18,10 +18,11 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from app.config import settings
 from sqlalchemy import inspect, pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 

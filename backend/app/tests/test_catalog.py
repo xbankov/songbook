@@ -16,6 +16,11 @@ from pathlib import Path
 
 import pytest
 import requests
+from pydantic import ValidationError
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app import catalog as cli
 from app.migrate import upgrade_database
 from app.models.catalog import CatalogSong
@@ -30,10 +35,6 @@ from app.services.catalog import (
     read_rows,
 )
 from app.tests.test_song_packs import PackServer
-from pydantic import ValidationError
-from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 MBID = "5b11f4ce-a62d-471e-81fc-a69a8278c7da"
 ROW = {

@@ -4,11 +4,12 @@ import uuid
 from collections.abc import Sequence
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+
 from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.song import Song, SongVersion
 from app.schemas.song import SongOut, SongVersionOut
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 

@@ -12,6 +12,8 @@ from uuid import uuid4
 
 import pytest
 import requests
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song, SongSource
@@ -26,7 +28,6 @@ from app.services.ultimate_guitar import (
     parse_search_html,
     parse_tab_html,
 )
-from fastapi.testclient import TestClient
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -253,8 +254,7 @@ def test_notes_block_ends_at_the_next_section():
     content = "[Verse]\nla\n* note\nD = E\n[Chorus]\nla"
 
     assert _body(content) == (
-        "{start_of_verse}\nla\n{end_of_verse}\n\n"
-        "{start_of_chorus}\nla\n{end_of_chorus}"
+        "{start_of_verse}\nla\n{end_of_verse}\n\n{start_of_chorus}\nla\n{end_of_chorus}"
     )
 
 
@@ -618,9 +618,9 @@ def test_fetch_identifies_itself_with_a_timeout_and_spaces_requests(
     ultimate_guitar.fetch("https://www.ultimate-guitar.com/b")
 
     assert [call[1] for call in calls] == [(5, 20), (5, 20)]
-    assert all(
-        call[2]["User-Agent"].startswith("Songbook/") for call in calls
-    ), "identifying User-Agent"
+    assert all(call[2]["User-Agent"].startswith("Songbook/") for call in calls), (
+        "identifying User-Agent"
+    )
     assert fake_clock["slept"] == [ultimate_guitar.MIN_INTERVAL_SECONDS]
 
 

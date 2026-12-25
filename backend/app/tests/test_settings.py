@@ -2,11 +2,12 @@
 
 import uuid
 
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.settings import Settings
 from app.tests.test_auth import auth_header
-from fastapi.testclient import TestClient
 
 
 class _Result:

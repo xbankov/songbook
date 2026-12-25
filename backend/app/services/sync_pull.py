@@ -11,6 +11,10 @@ import logging
 import uuid
 from dataclasses import dataclass
 
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import noload, selectinload
+
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange, SyncState
@@ -23,9 +27,6 @@ from app.schemas.sync import (
     SyncUpsert,
 )
 from app.services.sync_changes import SYNC_LOCK_ID
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import noload, selectinload
 
 logger = logging.getLogger(__name__)
 

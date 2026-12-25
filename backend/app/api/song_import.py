@@ -5,6 +5,20 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
+from fastapi import (
+    APIRouter,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
+from fastapi.responses import Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
 from app.dependencies import DbSession
 from app.models.song import Song, SongSource, SongTab, SongVersion
 from app.schemas.song import SongOut
@@ -38,19 +52,6 @@ from app.services.tab_collection import (
     plan,
     read_entries,
 )
-from fastapi import (
-    APIRouter,
-    File,
-    Form,
-    HTTPException,
-    Query,
-    UploadFile,
-    status,
-)
-from fastapi.responses import Response
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 

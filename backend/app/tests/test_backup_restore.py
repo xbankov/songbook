@@ -7,11 +7,12 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import OperationalError
+
 from app.api import backup as backup_api
 from app.dependencies import require_auth
 from app.main import app as main_app
-from fastapi import HTTPException
-from sqlalchemy.exc import OperationalError
 
 
 @pytest.mark.parametrize(

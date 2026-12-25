@@ -26,6 +26,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import requests
+
 from app.services.catalog import (
     COLUMNS,
     MAX_DATASET_BYTES,

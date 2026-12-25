@@ -12,6 +12,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from sqlalchemy import any_, select
+from sqlalchemy.exc import SQLAlchemyError
+
 from app.models.catalog import CatalogSong
 from app.models.settings import Settings
 from app.services.catalog import UNKNOWN_ARTIST, catalog_key
@@ -20,14 +23,13 @@ from app.services.listening_links import (
     InvalidListeningLinkError,
     parse_listening_link,
 )
-from sqlalchemy import any_, select
-from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from app.models.song import Song
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.models.song import Song
 
 logger = logging.getLogger(__name__)
 

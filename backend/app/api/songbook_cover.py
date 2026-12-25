@@ -4,15 +4,6 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from app.dependencies import DbSession
-from app.models.songbook import Songbook
-from app.schemas.songbook import SongbookOut
-from app.services.cover_image import (
-    MAX_COVER_IMAGE_BYTES,
-    MAX_COVER_IMAGE_LABEL,
-    InvalidCoverImageError,
-    cover_image_media_type,
-)
 from fastapi import (
     APIRouter,
     File,
@@ -25,6 +16,16 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
+
+from app.dependencies import DbSession
+from app.models.songbook import Songbook
+from app.schemas.songbook import SongbookOut
+from app.services.cover_image import (
+    MAX_COVER_IMAGE_BYTES,
+    MAX_COVER_IMAGE_LABEL,
+    InvalidCoverImageError,
+    cover_image_media_type,
+)
 
 router = APIRouter(prefix="/api/songbooks/{songbook_id}/cover-image", tags=["covers"])
 

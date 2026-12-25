@@ -5,6 +5,9 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
 from app.database import get_db
 from app.main import app
 from app.schemas.song import SongOut
@@ -18,8 +21,6 @@ from app.schemas.sync import (
 )
 from app.services.auth import create_access_token
 from app.services.sync_pull import CursorResetError
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
 
 SONG = {"title": "Song", "artist": "Artist", "body": "[G]la"}
 SONGBOOK = {"name": "Book"}

@@ -4,9 +4,10 @@ import asyncio
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
+
 from app.dependencies import load_song, load_song_for_update
 from app.models.song import Song
-from fastapi import HTTPException
 
 
 class _Result:

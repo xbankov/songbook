@@ -13,6 +13,11 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only, raiseload, selectinload
+
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.models.sync import SyncChange, SyncMutation
@@ -30,10 +35,6 @@ from app.schemas.sync import (
 )
 from app.services.sync_pull import check_cursor, current_epoch
 from app.services.tags import resolve_tags
-from pydantic import BaseModel, ValidationError
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only, raiseload, selectinload
 
 # Arbitrary constant key for pg_advisory_xact_lock ("syncpush" in ASCII hex).
 PUSH_LOCK_ID = 0x73796E6370757368
@@ -441,8 +442,7 @@ async def _check_entry_ids(
     if taken is not None:
         raise RejectedError(
             "id_conflict",
-            f"Entry {taken} belongs to another songbook. "
-            "Add it again with a new id.",
+            f"Entry {taken} belongs to another songbook. Add it again with a new id.",
         )
 
 

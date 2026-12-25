@@ -1,6 +1,10 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
+from fastapi import Depends, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+
 from app.api import (
     artists,
     auth,
@@ -33,9 +37,6 @@ from app.services.tab_collection import (
     MAX_COLLECTION_UPLOAD_BYTES,
     MAX_COLLECTION_UPLOAD_LABEL,
 )
-from fastapi import Depends, FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
 
 
 @asynccontextmanager

@@ -13,12 +13,13 @@ change songs and songbooks through ORM objects.
 
 import uuid
 
-from app.models.song import Song, SongVersion
-from app.models.songbook import Songbook, SongbookEntry
-from app.models.sync import SyncChange, sync_changes_seq
 from sqlalchemy import Connection, event, func, inspect, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, UOWTransaction
+
+from app.models.song import Song, SongVersion
+from app.models.songbook import Songbook, SongbookEntry
+from app.models.sync import SyncChange, sync_changes_seq
 
 # Arbitrary constant key for pg_advisory_xact_lock ("syncfeed" in ASCII hex).
 SYNC_LOCK_ID = 0x73796E6366656564

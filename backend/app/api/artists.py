@@ -1,11 +1,12 @@
 from collections.abc import Sequence
 from typing import Annotated, Any
 
+from fastapi import APIRouter, Query
+from sqlalchemy import func, select
+
 from app.dependencies import DbSession
 from app.models.song import Song
 from app.schemas.song import SongOut
-from fastapi import APIRouter, Query
-from sqlalchemy import func, select
 
 router = APIRouter(prefix="/api/artists", tags=["artists"])
 

@@ -5,14 +5,15 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
 from app.api import export as export_api
 from app.database import get_db
 from app.main import app
 from app.schemas.songbook import SongbookOut, SongbookPrintSettings
 from app.services.auth import create_access_token
 from app.tests.test_songbook_metadata import _put, _Result, _Session, _songbook
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
 
 
 def test_update_songbook_stores_only_the_set_print_settings():

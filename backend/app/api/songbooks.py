@@ -3,6 +3,11 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated
 
+from fastapi import APIRouter, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
 from app.dependencies import DbSession
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
@@ -18,10 +23,6 @@ from app.schemas.songbook import (
     SongbookUpdate,
 )
 from app.services.print_presets import PRINT_PRESETS
-from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 TWO_COLUMNS = 2
 

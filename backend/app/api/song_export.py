@@ -2,6 +2,10 @@
 
 from typing import Annotated
 
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse, Response
+from sqlalchemy import select
+
 from app.dependencies import DbSession, load_song
 from app.models.song import Song
 from app.schemas.song import SongIdsRequest
@@ -16,9 +20,6 @@ from app.services.converters import (
 )
 from app.services.http import content_disposition
 from app.services.settings import get_or_create_settings as get_global_settings
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import PlainTextResponse, Response
-from sqlalchemy import select
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 

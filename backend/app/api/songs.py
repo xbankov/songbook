@@ -6,6 +6,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
+from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import Response
+from sqlalchemy import exists, func, select
+from sqlalchemy.sql.elements import ColumnElement
+
 from app.dependencies import DbSession, load_song, load_song_for_update
 from app.models.song import Song, SongSource
 from app.models.tag import Tag, song_tags
@@ -19,10 +24,6 @@ from app.services.converters import (
 from app.services.music_theory import SongModel, analyze_key
 from app.services.spotify_links import find_links_for_new_songs
 from app.services.tags import resolve_tags
-from fastapi import APIRouter, Depends, Query, status
-from fastapi.responses import Response
-from sqlalchemy import exists, func, select
-from sqlalchemy.sql.elements import ColumnElement
 
 router = APIRouter(prefix="/api/songs", tags=["songs"])
 

@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import pytest
 import requests
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song
@@ -19,7 +21,6 @@ from app.services.pisnicky import (
     parse_song_text,
 )
 from app.services.scraper import SongImportError, import_from_url
-from fastapi.testclient import TestClient
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SONG_HTML = (FIXTURES / "pisnicky_song.html").read_text()
