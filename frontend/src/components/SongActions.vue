@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { downloadFile, openFile } from '../api/client'
 import type { SongResponse } from '../api/songs'
 import { useSongStore } from '../stores/songs'
+import { confirmDeleteSong } from '../utils/confirmDeleteSong'
 import AppNotice from './AppNotice.vue'
+import DeleteButton from './DeleteButton.vue'
 
 const props = defineProps<{
   song: SongResponse
@@ -24,10 +26,10 @@ const pdfError = ref('')
 const exportError = ref('')
 
 async function removeSong() {
-  if (confirm('Delete this song? All versions will be lost.')) {
-    await store.deleteSong(props.song.id)
-    router.push('/songs')
-  }
+  const { id } = props.song
+  if (!(await confirmDeleteSong(props.song, store.deleteSong))) return
+  // The user may have left the page while the song was being deleted.
+  if (route.params.id === id) await router.push('/songs')
 }
 
 async function printSong() {
@@ -73,14 +75,15 @@ async function downloadChordPro() {
     <button @click="$emit('toggle-history')" class="btn-secondary">
       {{ historyOpen ? 'Hide History' : 'History' }}
     </button>
-    <button @click="removeSong" class="btn-danger">Delete</button>
     <router-link to="/songs" class="btn-secondary">Back</router-link>
+    <DeleteButton class="delete-song" :label="`Delete ${song.title}`" @click="removeSong" />
   </div>
 </template>
 
 <style scoped>
 .detail-actions {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
   flex-wrap: wrap;
@@ -98,17 +101,8 @@ async function downloadChordPro() {
 .btn-secondary:hover {
   border-color: var(--accent);
 }
-.btn-danger {
-  padding: 0.4rem 0.8rem;
-  background: transparent;
-  border: 1px solid #e74c3c;
-  color: #e74c3c;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-.btn-danger:hover {
-  background: #e74c3c;
-  color: #fff;
+/* Away from the everyday actions, so it is not hit by accident. */
+.delete-song {
+  margin-left: auto;
 }
 </style>

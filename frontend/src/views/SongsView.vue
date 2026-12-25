@@ -10,6 +10,8 @@ import SearchImportPanel from '../components/SearchImportPanel.vue'
 import SongCard from '../components/SongCard.vue'
 import { LIBRARY_PAGE_SIZE, useLibraryQuery } from '../composables/useLibraryQuery'
 import { useSongSelection } from '../composables/useSongSelection'
+import type { SongResponse } from '../api/songs'
+import { confirmDeleteSong } from '../utils/confirmDeleteSong'
 
 const router = useRouter()
 const store = useSongStore()
@@ -48,16 +50,11 @@ async function importSong(url: string) {
   }
 }
 
-async function removeSong(id: string) {
-  if (!confirm('Delete this song?')) return
-  try {
-    await store.deleteSong(id)
-    deselect(id)
-    showNotice('success', 'Song deleted')
-    await fetchPage()
-  } catch (e: unknown) {
-    showNotice('error', e instanceof Error ? e.message : 'Delete failed')
-  }
+async function removeSong(song: SongResponse) {
+  if (!(await confirmDeleteSong(song, store.deleteSong))) return
+  deselect(song.id)
+  showNotice('success', 'Song deleted')
+  await fetchPage()
 }
 
 async function onImported(message: string) {
@@ -137,7 +134,7 @@ async function onImported(message: string) {
         :song="song"
         :selected="selected.has(song.id)"
         @toggle-select="toggle(song.id)"
-        @remove="removeSong(song.id)"
+        @remove="removeSong(song)"
       />
     </div>
 

@@ -62,8 +62,8 @@ test.describe('songbook cover image', () => {
     const section = await openCoverSection(page)
     await expect(section.getByRole('img', { name: 'Cover image' })).toBeVisible()
 
-    page.once('dialog', (dialog) => dialog.accept())
     await section.getByRole('button', { name: 'Remove image' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
 
     await expect(section.getByText('Add image')).toBeVisible()
     await expect(section.getByRole('img')).toHaveCount(0)

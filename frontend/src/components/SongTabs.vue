@@ -2,6 +2,8 @@
 import { ref, watch } from 'vue'
 
 import AppNotice from './AppNotice.vue'
+import DeleteButton from './DeleteButton.vue'
+import { confirmAction } from '../composables/useConfirmDialog'
 import {
   deleteSongTab,
   downloadSongTab,
@@ -29,7 +31,6 @@ const loading = ref(false)
 const uploading = ref(false)
 const error = ref('')
 const notice = ref('')
-const deletingId = ref<string | null>(null)
 const settingDefaultId = ref<string | null>(null)
 let loadRequest = 0
 let defaultRequest = 0
@@ -136,19 +137,19 @@ async function makeDefault(tab: SongTab) {
 }
 
 async function remove(tab: SongTab) {
-  if (!confirm(`Delete ${tab.filename}?`)) return
-  deletingId.value = tab.id
+  const { songId } = props
   error.value = ''
   notice.value = ''
-  try {
-    await deleteSongTab(props.songId, tab.id)
-    if (!(await loadTabs())) return
-    notice.value = `Deleted ${tab.filename}`
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Could not delete the tab'
-  } finally {
-    deletingId.value = null
-  }
+  const deleted = await confirmAction({
+    title: `Delete “${tab.filename}”?`,
+    message: 'This removes the file from the song. This cannot be undone.',
+    confirmLabel: 'Delete',
+    danger: true,
+    action: () => deleteSongTab(songId, tab.id),
+  })
+  // Another song may have loaded while the file was being deleted.
+  if (!deleted || props.songId !== songId || !(await loadTabs())) return
+  notice.value = `Deleted ${tab.filename}`
 }
 
 async function download(tab: SongTab) {
@@ -216,14 +217,7 @@ async function download(tab: SongTab) {
             {{ settingDefaultId === tab.id ? 'Saving…' : 'Set default' }}
           </button>
           <button class="btn-secondary" type="button" @click="download(tab)">Download</button>
-          <button
-            class="btn-danger"
-            type="button"
-            :disabled="deletingId === tab.id"
-            @click="remove(tab)"
-          >
-            {{ deletingId === tab.id ? 'Deleting…' : 'Delete' }}
-          </button>
+          <DeleteButton :label="`Delete ${tab.filename}`" @click="remove(tab)" />
         </div>
       </li>
     </ul>
@@ -316,12 +310,12 @@ async function download(tab: SongTab) {
 .tab-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
   justify-content: flex-end;
 }
 .btn-primary,
-.btn-secondary,
-.btn-danger {
+.btn-secondary {
   border-radius: 4px;
   cursor: pointer;
   font-family: inherit;
@@ -340,19 +334,12 @@ async function download(tab: SongTab) {
   background: var(--surface);
   color: var(--text);
 }
-.btn-danger {
-  border: 1px solid var(--danger);
-  background: transparent;
-  color: var(--danger);
-}
 .btn-primary:hover,
-.btn-secondary:hover,
-.btn-danger:hover {
+.btn-secondary:hover {
   filter: brightness(1.08);
 }
 .btn-primary:disabled,
-.btn-secondary:disabled,
-.btn-danger:disabled {
+.btn-secondary:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }

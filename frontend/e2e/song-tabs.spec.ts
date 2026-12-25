@@ -263,12 +263,12 @@ test.describe('Song scores and tabs', () => {
       page.locator('.tab-row').filter({ hasText: 'riff.gp5' }).locator('.tab-default'),
     ).toHaveCount(0)
 
-    page.on('dialog', (dialog) => dialog.accept())
     await page
       .locator('.tab-row')
       .filter({ hasText: 'riff.gp5' })
-      .getByRole('button', { name: 'Delete' })
+      .getByRole('button', { name: 'Delete riff.gp5' })
       .click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 
     await expect(page.locator('.tab-row')).toHaveCount(1)
     await expect(page.locator('.tab-row')).toContainText('solo.gp5')

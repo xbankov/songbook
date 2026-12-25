@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { apiDelete, apiUpload } from '../api/client'
+import { useConfirmDialog } from './useConfirmDialog'
 import { useSongAudio } from './useSongAudio'
 
 vi.mock('../api/client', () => ({
@@ -25,7 +26,7 @@ class FakeRecorder {
 
 const stopTrack = vi.fn()
 const getUserMedia = vi.fn()
-const confirmMock = vi.fn(() => true)
+const dialog = useConfirmDialog()
 
 async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -35,13 +36,12 @@ beforeEach(() => {
   getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: stopTrack }] })
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
   vi.stubGlobal('MediaRecorder', FakeRecorder)
-  vi.stubGlobal('confirm', confirmMock)
 })
 
 afterEach(() => {
+  dialog.cancel()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
-  confirmMock.mockImplementation(() => true)
 })
 
 describe('useSongAudio', () => {
@@ -95,11 +95,15 @@ describe('useSongAudio', () => {
     const audio = useSongAudio(() => songId.value)
     audio.reset(true)
 
-    confirmMock.mockReturnValueOnce(false)
-    await audio.remove()
+    const cancelled = audio.remove()
+    dialog.cancel()
+    await cancelled
     expect(apiDelete).not.toHaveBeenCalled()
+    expect(audio.hasAudio.value).toBe(true)
 
-    await audio.remove()
+    const confirmed = audio.remove()
+    await dialog.accept()
+    await confirmed
     expect(apiDelete).toHaveBeenCalledWith('/api/songs/a/audio')
     expect(audio.hasAudio.value).toBe(false)
   })
@@ -109,8 +113,27 @@ describe('useSongAudio', () => {
     const audio = useSongAudio(() => 'a')
     audio.reset(true)
 
-    await audio.remove()
+    const removing = audio.remove()
+    await dialog.accept()
+    expect(dialog.error.value).toBe('Server down')
+    dialog.cancel()
+    await removing
     expect(audio.hasAudio.value).toBe(true)
-    expect(audio.error.value).toBe('Server down')
+  })
+
+  it('keeps the player of a song opened while the delete was running', async () => {
+    let finish: (value: unknown) => void = () => {}
+    vi.mocked(apiDelete).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const songId = ref('a')
+    const audio = useSongAudio(() => songId.value)
+    audio.reset(true)
+
+    const removing = audio.remove()
+    const accepting = dialog.accept()
+    songId.value = 'b'
+    finish(undefined)
+    await accepting
+    await removing
+    expect(audio.hasAudio.value).toBe(true)
   })
 })

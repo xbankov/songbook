@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { apiBase } from '../api/server'
+import DeleteButton from './DeleteButton.vue'
 
 const props = defineProps<{
   songId: string
@@ -26,7 +27,7 @@ defineEmits<{
     <button v-if="recording" @click="$emit('stop')" class="btn-danger">Stop Recording</button>
     <template v-if="hasAudio">
       <audio :src="audioSrc" controls class="audio-player" preload="none"></audio>
-      <button @click="$emit('delete')" class="btn-danger-sm" title="Delete audio">×</button>
+      <DeleteButton label="Delete audio recording" @click="$emit('delete')" />
     </template>
     <!-- Other media controls share the row, e.g. adding a video. -->
     <slot />
@@ -75,12 +76,5 @@ defineEmits<{
 .btn-danger:hover {
   background: #e74c3c;
   color: #fff;
-}
-.btn-danger-sm {
-  background: none;
-  border: none;
-  color: var(--danger);
-  font-size: 1.2rem;
-  cursor: pointer;
 }
 </style>
