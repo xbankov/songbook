@@ -1,9 +1,6 @@
 import uuid
 from datetime import UTC, datetime
 
-from app.config import settings
-from app.database import Base
-from app.models.tag import song_tags
 from sqlalchemy import (
     Boolean,
     Column,
@@ -19,6 +16,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
+
+from app.config import settings
+from app.database import Base
+from app.models.tag import song_tags
 
 
 class Song(Base):

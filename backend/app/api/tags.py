@@ -1,9 +1,10 @@
+from fastapi import APIRouter
+from sqlalchemy import func, select
+
 from app.dependencies import DbSession
 from app.models.song import Song
 from app.models.tag import Tag, song_tags
 from app.schemas.song import TagCountOut
-from fastapi import APIRouter
-from sqlalchemy import func, select
 
 router = APIRouter(prefix="/api/tags", tags=["tags"])
 

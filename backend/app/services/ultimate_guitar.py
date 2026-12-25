@@ -19,8 +19,9 @@ from typing import Any
 from urllib.parse import quote, urlparse
 
 import requests
-from app.services.music_theory import Chord, Line, Section, SongModel
 from bs4 import BeautifulSoup
+
+from app.services.music_theory import Chord, Line, Section, SongModel
 
 logger = logging.getLogger(__name__)
 

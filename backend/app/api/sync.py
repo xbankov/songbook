@@ -3,6 +3,9 @@
 import logging
 from typing import Annotated
 
+from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import JSONResponse
+
 from app.dependencies import DbSession
 from app.schemas.sync import (
     MAX_PUSH_MUTATIONS,
@@ -13,8 +16,6 @@ from app.schemas.sync import (
 )
 from app.services.sync_pull import CursorResetError, pull_changes
 from app.services.sync_push import push_changes
-from fastapi import APIRouter, HTTPException, Query, status
-from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 

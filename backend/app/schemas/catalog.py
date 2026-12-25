@@ -1,8 +1,9 @@
 import uuid
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.schemas.song import SongOut
 from app.services.catalog import WIKIDATA_ID
-from pydantic import BaseModel, ConfigDict, Field
 
 
 class CatalogSongOut(BaseModel):

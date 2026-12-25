@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song, SongTab, SongVersion
@@ -25,7 +27,6 @@ from app.services.tab_collection import (
     read_entries,
 )
 from app.tests.guitar_pro_files import binary_tab, gp7_tab, gpx_tab
-from fastapi.testclient import TestClient
 
 RIFF = binary_tab("Riff", "Band")
 BALLAD = gp7_tab("Ballad", "Band")

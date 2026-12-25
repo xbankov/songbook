@@ -6,6 +6,7 @@ import time
 import zipfile
 
 import pytest
+
 from app.services import guitar_pro
 from app.services.guitar_pro import GuitarProError, GuitarProInfo, read_info
 from app.tests.guitar_pro_files import (

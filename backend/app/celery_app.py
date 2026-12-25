@@ -3,8 +3,9 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.config import settings
 from celery import Celery
+
+from app.config import settings
 
 logger = logging.getLogger(__name__)
 

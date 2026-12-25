@@ -1,10 +1,11 @@
 import logging
 from typing import Annotated, Any
 
-from app.services import ultimate_guitar
-from app.services.scraper import SongImportError, import_from_url
 from fastapi import APIRouter, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
+
+from app.services import ultimate_guitar
+from app.services.scraper import SongImportError, import_from_url
 
 logger = logging.getLogger(__name__)
 

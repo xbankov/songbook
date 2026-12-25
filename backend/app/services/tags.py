@@ -1,7 +1,8 @@
-from app.models.tag import Tag
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.tag import Tag
 
 
 def clean_tag_names(names: list[str] | None) -> list[str]:

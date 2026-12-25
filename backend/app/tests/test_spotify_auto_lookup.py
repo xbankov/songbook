@@ -7,6 +7,12 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.database import get_db
 from app.main import app
 from app.migrate import upgrade_database
@@ -20,11 +26,6 @@ from app.services.spotify_links import find_links_enabled, find_links_for_new_so
 from app.tests.test_auth import auth_header
 from app.tests.test_catalog import DATABASE_URL, EMPTY_ROW, _write, needs_postgres
 from app.tests.test_spotify_links import OTHER, SPOTIFY, TRACK, _track
-from fastapi.testclient import TestClient
-from sqlalchemy import delete
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 pytestmark = pytest.mark.spotify_lookup
 

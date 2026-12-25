@@ -7,6 +7,8 @@ into the fields and strips them from the body.
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song, SongVersion
@@ -20,7 +22,6 @@ from app.services.converters import (
     transpose_chordpro_body,
 )
 from app.services.music_theory import SongModel
-from fastapi.testclient import TestClient
 
 CLEAN_BODY = "{start_of_verse}\n[G]Hello [C]world\n{end_of_verse}"
 
@@ -355,14 +356,7 @@ def test_transpose_chordpro_body_keeps_comments():
 
 
 def test_split_keeps_a_mid_song_key_change():
-    body = (
-        "{title: Song}\n"
-        "{key: G}\n"
-        "[G]First verse\n"
-        "\n"
-        "{key: A}\n"
-        "[A]Last verse"
-    )
+    body = "{title: Song}\n{key: G}\n[G]First verse\n\n{key: A}\n[A]Last verse"
 
     clean, values = split_chordpro_metadata(body)
 

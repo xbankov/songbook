@@ -9,9 +9,10 @@ from datetime import UTC, datetime
 from pathlib import PurePath
 from typing import IO
 
+from lxml import etree
+
 from app.models.song import SongTab
 from app.services.midi_score import InvalidMidiFileError, check_midi, midi_to_musicxml
-from lxml import etree
 
 MAX_TAB_BYTES = 10 * 1024 * 1024
 MAX_TAB_LABEL = "10 MB"

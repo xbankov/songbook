@@ -1,8 +1,9 @@
 from typing import Annotated, Any
 
+from fastapi import APIRouter, HTTPException, Query, status
+
 from app.services.chord_shapes import chord_shape
 from app.services.music_theory import Chord
-from fastapi import APIRouter, HTTPException, Query, status
 
 router = APIRouter(prefix="/api/chords", tags=["chords"])
 

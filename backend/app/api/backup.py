@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from app.config import settings
-from app.database import init_db
-from app.sync_epoch import rotate_epoch
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import SQLAlchemyError
+
+from app.config import settings
+from app.database import init_db
+from app.sync_epoch import rotate_epoch
 
 logger = logging.getLogger(__name__)
 

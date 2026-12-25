@@ -1,10 +1,11 @@
 import asyncio
 from collections.abc import AsyncIterator
 
-from app.config import settings
-from app.migrate import upgrade_database
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+
+from app.config import settings
+from app.migrate import upgrade_database
 
 engine = create_async_engine(settings.database_url, echo=False)
 async_session_factory = async_sessionmaker(

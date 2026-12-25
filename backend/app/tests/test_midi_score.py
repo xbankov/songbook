@@ -4,10 +4,11 @@ import contextlib
 
 import mido
 import pytest
+from lxml import etree
+
 from app.services import midi_score
 from app.services.midi_score import InvalidMidiFileError, midi_to_musicxml
 from app.tests.midi_files import TICKS_PER_BEAT, midi_bytes, note, two_track_midi
-from lxml import etree
 
 
 def _convert(content: bytes) -> etree._Element:

@@ -5,6 +5,10 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from PIL import Image, ImageFile
+from sqlalchemy import inspect
+
 from app.api import songbook_cover
 from app.database import get_db
 from app.main import app
@@ -12,9 +16,6 @@ from app.models.songbook import Songbook
 from app.services import cover_image
 from app.services.auth import create_access_token
 from app.services.cover_image import InvalidCoverImageError, cover_image_media_type
-from fastapi.testclient import TestClient
-from PIL import Image, ImageFile
-from sqlalchemy import inspect
 
 OLD_UPDATE = datetime(2026, 1, 1, tzinfo=UTC)
 

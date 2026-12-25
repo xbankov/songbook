@@ -1,8 +1,9 @@
+from fastapi import APIRouter
+
 from app.dependencies import DbSession
 from app.models.settings import Settings
 from app.schemas.settings import SettingsOut, SettingsUpdate
 from app.services.settings import get_or_create_settings
-from fastapi import APIRouter
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 

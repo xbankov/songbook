@@ -5,6 +5,12 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, text
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.database import get_db
 from app.main import app as main_app
 from app.migrate import upgrade_database
@@ -23,11 +29,6 @@ from app.tests.test_catalog import (
     _write,
     needs_postgres,
 )
-from fastapi.testclient import TestClient
-from sqlalchemy import delete, text
-from sqlalchemy.dialects import postgresql
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 
 @pytest.mark.parametrize(

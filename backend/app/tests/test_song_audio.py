@@ -4,6 +4,9 @@ import io
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from starlette.formparsers import MultiPartParser
+
 from app.config import settings
 from app.database import get_db
 from app.main import app
@@ -16,8 +19,6 @@ from app.services.song_audio import (
     stored_audio_name,
     upload_path,
 )
-from fastapi.testclient import TestClient
-from starlette.formparsers import MultiPartParser
 
 SONG_ID = uuid4()
 

@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song, SongVersion
@@ -19,7 +21,6 @@ from app.services.batch_import import (
     mark_duplicates,
     parse_selection,
 )
-from fastapi.testclient import TestClient
 
 CHORDPRO = (
     "{title: Wagon Wheel}\n"

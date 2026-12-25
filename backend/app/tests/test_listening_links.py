@@ -4,6 +4,8 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song
@@ -14,7 +16,6 @@ from app.services.listening_links import (
     parse_listening_link,
     parse_listening_links,
 )
-from fastapi.testclient import TestClient
 
 TRACK = "4uLU6hMCjMI75M1A2tKUQC"
 SPOTIFY = f"https://open.spotify.com/track/{TRACK}"

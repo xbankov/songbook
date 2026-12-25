@@ -2,10 +2,11 @@ import logging
 from urllib.parse import urljoin, urlparse
 
 import requests
+from bs4 import BeautifulSoup
+
 from app.services import pisnicky, ultimate_guitar
 from app.services.import_errors import SongImportError
 from app.services.music_theory import SongModel
-from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 

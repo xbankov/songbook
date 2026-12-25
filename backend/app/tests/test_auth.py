@@ -6,6 +6,10 @@ import json
 import time
 
 import pytest
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.testclient import TestClient
+
 from app.api import auth as auth_api
 from app.config import settings
 from app.database import get_db
@@ -14,9 +18,6 @@ from app.main import app as main_app
 from app.services import auth as auth_service
 from app.services.auth import create_access_token, verify_credentials
 from app.services.login_limiter import LoginRateLimiter
-from fastapi import HTTPException
-from fastapi.security import HTTPAuthorizationCredentials
-from fastapi.testclient import TestClient
 
 PROTECTED_GET_PATHS = [
     "/api/songs",

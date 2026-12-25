@@ -8,6 +8,8 @@ from uuid import uuid4
 
 import pytest
 import requests
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song
@@ -19,7 +21,6 @@ from app.services.scraper import (
     import_from_url,
     parse_supermusic_html,
 )
-from fastapi.testclient import TestClient
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Saved 2026-11-17 from https://www.supermusic.cz/piesen.php?id=1: the page

@@ -1,4 +1,3 @@
-from app.database import Base
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -10,6 +9,8 @@ from sqlalchemy import (
     String,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+from app.database import Base
 
 # Every change to a synced record takes the next value, so clients can ask
 # for everything after the last value they have seen.

@@ -2,12 +2,13 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from app.config import settings
-from app.database import Base
-from app.models import *  # noqa: F403 - ensure all models are loaded
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
+
+from app.config import settings
+from app.database import Base
+from app.models import *  # noqa: F403 - ensure all models are loaded
 
 config = context.config
 if config.config_file_name is not None:

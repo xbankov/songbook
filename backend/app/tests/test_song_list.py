@@ -1,11 +1,12 @@
 """Checks for the sort and order parameters of GET /api/songs."""
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
+
 from app.database import get_db
 from app.main import app
 from app.services.auth import create_access_token
-from fastapi.testclient import TestClient
-from sqlalchemy.dialects import postgresql
 
 
 class _Result:

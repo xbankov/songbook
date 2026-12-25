@@ -6,6 +6,8 @@ from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from app.api import export as export_api
 from app.api.export import songbook_metadata
 from app.database import get_db
@@ -16,7 +18,6 @@ from app.services import pdf
 from app.services.auth import create_access_token
 from app.services.music_theory import SongModel
 from app.services.pdf import SongbookCover, generate_songbook_pdf
-from fastapi.testclient import TestClient
 
 
 class _Result:

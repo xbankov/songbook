@@ -1,11 +1,12 @@
 """Server chord shapes for the song-view popover (#142)."""
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.main import app
 from app.services.auth import create_access_token
 from app.services.chord_shapes import chord_shape
 from app.services.music_theory import Chord
-from fastapi.testclient import TestClient
 
 
 @pytest.mark.parametrize(

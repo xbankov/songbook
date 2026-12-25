@@ -6,6 +6,10 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.api.songbooks import add_song_to_songbook, delete_songbook
 from app.api.songs import update_song
 from app.migrate import upgrade_database
@@ -15,9 +19,6 @@ from app.models.sync import SyncChange, SyncState
 from app.models.tag import Tag
 from app.schemas.song import SongUpdate
 from app.sync_epoch import rotate_epoch
-from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(

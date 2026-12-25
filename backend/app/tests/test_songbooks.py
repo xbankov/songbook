@@ -2,12 +2,13 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song
 from app.models.songbook import Songbook, SongbookEntry
 from app.services.auth import create_access_token
-from fastapi.testclient import TestClient
 
 
 class _Result:

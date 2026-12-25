@@ -6,6 +6,11 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
 from app.database import get_db
 from app.main import app
 from app.migrate import upgrade_database
@@ -13,10 +18,6 @@ from app.models.song import Song
 from app.services.auth import create_access_token
 from app.services.sync_changes import SYNC_LOCK_ID
 from app.sync_epoch import rotate_epoch
-from fastapi.testclient import TestClient
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(

@@ -2,8 +2,9 @@ import datetime as dt
 from typing import Literal
 from uuid import UUID
 
-from app.schemas.song import SongOut
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.song import SongOut
 
 
 class SongbookMetadata(BaseModel):

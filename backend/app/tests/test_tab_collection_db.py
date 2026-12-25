@@ -7,15 +7,16 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
-from app.api.song_import import import_guitar_pro
-from app.migrate import upgrade_database
-from app.models.song import Song, SongTab, SongVersion
-from app.tests.guitar_pro_files import binary_tab, gp7_tab
 from fastapi import Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from starlette.datastructures import UploadFile
+
+from app.api.song_import import import_guitar_pro
+from app.migrate import upgrade_database
+from app.models.song import Song, SongTab, SongVersion
+from app.tests.guitar_pro_files import binary_tab, gp7_tab
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 needs_postgres = pytest.mark.skipif(

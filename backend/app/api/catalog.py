@@ -2,6 +2,8 @@
 
 from typing import Annotated
 
+from fastapi import APIRouter, HTTPException, Path, Query, status
+
 from app.dependencies import DbSession
 from app.models.catalog import CatalogSong
 from app.models.song import Song
@@ -17,7 +19,6 @@ from app.services.catalog import (
     song_from_catalog,
     top_catalog_songs,
 )
-from fastapi import APIRouter, HTTPException, Path, Query, status
 
 router = APIRouter(prefix="/api/catalog", tags=["catalog"])
 

@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app.database import get_db
 from app.main import app
 from app.models.song import Song
@@ -19,7 +21,6 @@ from app.services.sync_pull import (
     decode_cursor,
     encode_cursor,
 )
-from fastapi.testclient import TestClient
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 

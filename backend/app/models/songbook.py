@@ -2,7 +2,6 @@ import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from app.database import Base
 from sqlalchemy import (
     Column,
     Date,
@@ -15,6 +14,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import deferred, relationship
+
+from app.database import Base
 
 
 class Songbook(Base):

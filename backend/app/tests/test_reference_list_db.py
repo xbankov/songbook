@@ -6,12 +6,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from app.api.song_import import preview_reference_list
-from app.migrate import upgrade_database
-from app.models.song import Song, SongSource
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+
+from app.api.song_import import preview_reference_list
+from app.migrate import upgrade_database
+from app.models.song import Song, SongSource
 
 DATABASE_URL = os.environ.get("MIGRATION_TEST_DATABASE_URL")
 needs_postgres = pytest.mark.skipif(

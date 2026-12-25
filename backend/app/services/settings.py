@@ -1,10 +1,11 @@
 import asyncio
 import uuid
 
-from app.models.settings import Settings
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.settings import Settings
 
 # Fixed id so two concurrent first requests cannot create two settings rows.
 SETTINGS_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")

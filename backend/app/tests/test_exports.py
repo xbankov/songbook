@@ -4,6 +4,8 @@ from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+
 from app.api import export as export_api
 from app.database import get_db
 from app.main import app
@@ -12,7 +14,6 @@ from app.models.songbook import Songbook, SongbookEntry
 from app.services.auth import create_access_token
 from app.services.converters import song_model_from_row
 from app.services.pdf import generate_song_pdf
-from fastapi.testclient import TestClient
 
 
 class _ListResult:

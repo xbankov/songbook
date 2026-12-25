@@ -1,4 +1,5 @@
 import pytest
+
 from app.services.chart_parts import (
     ChartPart,
     Clef,

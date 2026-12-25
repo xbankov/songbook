@@ -4,12 +4,6 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from app.schemas.song import SongOut
-from app.schemas.songbook import (
-    SongbookMetadata,
-    SongbookOut,
-    SongbookPrintSettings,
-)
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -18,6 +12,13 @@ from pydantic import (
     StringConstraints,
     field_validator,
     model_validator,
+)
+
+from app.schemas.song import SongOut
+from app.schemas.songbook import (
+    SongbookMetadata,
+    SongbookOut,
+    SongbookPrintSettings,
 )
 
 # The largest value of the BigInteger seq column.

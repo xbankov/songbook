@@ -15,6 +15,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import requests
+
 from app.config import settings
 
 if TYPE_CHECKING:

@@ -1,6 +1,7 @@
-from app.database import Base
 from sqlalchemy import Column, Index, Integer, SmallInteger, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
+
+from app.database import Base
 
 
 class CatalogSong(Base):

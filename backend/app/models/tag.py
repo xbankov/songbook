@@ -1,9 +1,10 @@
 import uuid
 
-from app.database import Base
 from sqlalchemy import Column, ForeignKey, String, Table
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
+
+from app.database import Base
 
 song_tags = Table(
     "song_tags",
