@@ -9,6 +9,7 @@ import {
   type SongVersion,
 } from '../api/songs'
 import { useSongStore } from '../stores/songs'
+import { confirmAction } from './useConfirmDialog'
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
@@ -93,7 +94,12 @@ export function useVersionHistory(
   }
 
   async function fork(version: SongVersion) {
-    if (!confirm(`Fork version ${version.version} into a new song?`)) return
+    const confirmed = await confirmAction({
+      title: `Fork version ${version.version} into a new song?`,
+      message: 'This song stays as it is.',
+      confirmLabel: 'Fork',
+    })
+    if (!confirmed) return
     error.value = ''
     notice.value = ''
     try {
@@ -104,7 +110,12 @@ export function useVersionHistory(
   }
 
   async function restore(version: SongVersion) {
-    if (!confirm(`Restore version ${version.version}? This creates a new version.`)) return
+    const confirmed = await confirmAction({
+      title: `Restore version ${version.version}?`,
+      message: 'This creates a new version, so the current one is kept in the history.',
+      confirmLabel: 'Restore',
+    })
+    if (!confirmed) return
     const id = songId()
     restoring.value = version.version
     error.value = ''

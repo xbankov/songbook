@@ -84,10 +84,10 @@ test.describe('ChordPro draft from a Guitar Pro file', () => {
     await mockApi(page)
     await page.goto('/songs/new')
     await page.locator('.edit-form input[type="text"]').nth(0).fill('My own title')
-    page.once('dialog', (dialog) => dialog.dismiss())
     await page
       .getByLabel('Start from a Guitar Pro file')
       .setInputFiles('e2e/fixtures/lyrics-chords-study.gp')
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
 
     await expect(page.locator('.edit-form input[type="text"]').nth(0)).toHaveValue('My own title')
     await expect(page.locator('.editor-textarea')).toHaveValue('')
@@ -103,16 +103,11 @@ test.describe('ChordPro draft from a Guitar Pro file', () => {
           ? page.locator('.edit-form input[type="text"]').nth(1)
           : page.getByPlaceholder('e.g. G, Am')
       await input.fill('Typed')
-      let asked = false
-      page.once('dialog', (dialog) => {
-        asked = true
-        return dialog.dismiss()
-      })
       await page
         .getByLabel('Start from a Guitar Pro file')
         .setInputFiles('e2e/fixtures/lyrics-chords-study.gp')
 
-      await expect.poll(() => asked).toBe(true)
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
       await expect(input).toHaveValue('Typed')
       await expect(page.locator('.notice.info')).toHaveCount(0)
     })

@@ -8,6 +8,7 @@ import type { GlobalSettingsUpdate } from '../api/settings'
 import AppNotice from '../components/AppNotice.vue'
 import { apiBase, getServerUrl, isNativeApp } from '../api/server'
 import { useAppUpdate } from '../composables/useAppUpdate'
+import { confirmAction } from '../composables/useConfirmDialog'
 
 // Baked in at build time from the release tag; "dev" marks a local build.
 const appVersion = import.meta.env.VITE_APP_VERSION || 'dev'
@@ -220,7 +221,13 @@ async function downloadBackup(filename: string) {
 }
 
 async function restoreBackup(filename: string) {
-  if (!confirm(`Restore from ${filename}? This will overwrite all data.`)) return
+  const confirmed = await confirmAction({
+    title: 'Restore this backup?',
+    message: `All current data will be overwritten with ${filename}. This cannot be undone.`,
+    confirmLabel: 'Restore',
+    danger: true,
+  })
+  if (!confirmed) return
   restoring.value = true
   message.value = ''
   try {

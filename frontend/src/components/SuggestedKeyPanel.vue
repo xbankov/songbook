@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { SongAnalysis } from '../api/songs'
 import { useSongStore } from '../stores/songs'
+import { confirmAction } from '../composables/useConfirmDialog'
 import AppNotice from './AppNotice.vue'
 
 const props = defineProps<{
@@ -77,7 +78,12 @@ async function applySuggestedKey() {
   const key = suggestedKey.value
   const songId = props.songId
   if (!key) return
-  if (!confirm(`Use ${key} as the song key? This creates a new version.`)) return
+  const confirmed = await confirmAction({
+    title: `Use ${key} as the song key?`,
+    message: 'This creates a new version of the song.',
+    confirmLabel: `Use ${key}`,
+  })
+  if (!confirmed) return
   applyingKey.value = true
   keyError.value = ''
   try {

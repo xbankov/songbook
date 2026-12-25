@@ -695,12 +695,12 @@ test.describe('Songbook UI', () => {
     await page.getByRole('button', { name: 'History' }).click()
     await expect(page.locator('.history-row')).toContainText('v1')
 
-    page.once('dialog', (dialog) => dialog.accept())
     const restoreRequest = page.waitForRequest(
       (req) =>
         req.url().includes(`/api/songs/${song.id}/versions/1/restore`) && req.method() === 'POST',
     )
     await page.locator('.history-row').getByRole('button', { name: 'Restore' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Restore' }).click()
     await restoreRequest
 
     await expect(page.locator('.song-title')).toHaveText('Old Title')
@@ -724,8 +724,8 @@ test.describe('Songbook UI', () => {
       (req) =>
         req.url().includes(`/api/songs/${song.id}/versions/1/fork`) && req.method() === 'POST',
     )
-    page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: 'Fork' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Fork' }).click()
     await forkRequest
     await expect(page).toHaveURL(/44444444-4444-4444-4444-444444444444/)
   })
@@ -1450,11 +1450,13 @@ test.describe('Songbook UI', () => {
     const saveRequest = page.waitForRequest(
       (req) => req.url().endsWith(`/api/songs/${song.id}`) && req.method() === 'PUT',
     )
-    page.once('dialog', async (dialog) => {
-      expect(dialog.message()).toContain('Use A as the song key?')
-      await dialog.accept()
-    })
     await panel.getByRole('button', { name: 'Use as song key' }).click()
+    const confirmation = page.getByRole('dialog', { name: 'Use A as the song key?' })
+    await confirmation.getByRole('button', { name: 'Cancel' }).click()
+    await expect(confirmation).toHaveCount(0)
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Use as song key' }).click()
+    await confirmation.getByRole('button', { name: 'Use A' }).click()
     expect((await saveRequest).postDataJSON()).toEqual({ key: 'A' })
 
     await expect(panel).toHaveCount(0)

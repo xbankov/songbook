@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import * as songsApi from '../api/songs'
 import { useSongStore } from '../stores/songs'
+import { confirmAction } from './useConfirmDialog'
 import { useVersionHistory } from './useVersionHistory'
+
+vi.mock('./useConfirmDialog', () => ({ confirmAction: vi.fn() }))
 
 vi.mock('../api/songs', () => ({
   listVersions: vi.fn(),
@@ -27,7 +30,6 @@ function version(n: number): songsApi.SongVersion {
   return { id: `v${n}`, version: n, author: 'me', created_at: '' } as songsApi.SongVersion
 }
 
-const confirmMock = vi.fn(() => true)
 const writeText = vi.fn(async (_text: string) => {})
 
 function setup(id = 'a') {
@@ -41,7 +43,7 @@ function setup(id = 'a') {
 beforeEach(() => {
   setActivePinia(createPinia())
   useSongStore().current = song('a', 2)
-  vi.stubGlobal('confirm', confirmMock)
+  vi.mocked(confirmAction).mockResolvedValue(true)
   vi.stubGlobal('window', { location: { origin: 'https://songs.test' } })
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   vi.mocked(songsApi.listVersions).mockResolvedValue([version(2), version(1)])
@@ -50,7 +52,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.resetAllMocks()
-  confirmMock.mockImplementation(() => true)
 })
 
 describe('useVersionHistory', () => {
@@ -111,7 +112,7 @@ describe('useVersionHistory', () => {
     vi.mocked(songsApi.forkVersion).mockResolvedValue(forked)
     const { history, openForked } = setup()
 
-    confirmMock.mockReturnValueOnce(false)
+    vi.mocked(confirmAction).mockResolvedValueOnce(false)
     await history.fork(version(1))
     expect(songsApi.forkVersion).not.toHaveBeenCalled()
 
@@ -138,6 +139,7 @@ describe('useVersionHistory', () => {
     const { history, songId, onRestored } = setup()
 
     const pending = history.restore(version(1))
+    await vi.waitFor(() => expect(songsApi.restoreVersion).toHaveBeenCalled())
     songId.value = 'b'
     finish(song('a', 3))
     await pending
