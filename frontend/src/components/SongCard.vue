@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import type { SongResponse } from '../api/songs'
+import DeleteButton from './DeleteButton.vue'
 
 const props = defineProps<{ song: SongResponse; selected: boolean }>()
 
@@ -38,7 +39,7 @@ const shownTags = computed(() =>
         title="Select song"
       />
       <span class="badge">v{{ song.version }}</span>
-      <button @click.stop="$emit('remove')" class="btn-danger-sm" title="Delete">×</button>
+      <DeleteButton :label="`Delete ${song.title}`" @click.stop="$emit('remove')" />
     </div>
   </div>
 </template>
@@ -95,13 +96,5 @@ const shownTags = computed(() =>
   background: var(--hover);
   border-radius: 3px;
   color: var(--text-muted);
-}
-.btn-danger-sm {
-  background: none;
-  border: none;
-  color: #e74c3c;
-  font-size: 1.2rem;
-  cursor: pointer;
-  padding: 0 0.25rem;
 }
 </style>

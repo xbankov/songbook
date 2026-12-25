@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { apiDelete, apiUpload } from '../api/client'
+import { confirmAction } from './useConfirmDialog'
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
@@ -59,14 +60,17 @@ export function useSongAudio(songId: () => string) {
   }
 
   async function remove() {
-    if (!confirm('Delete audio recording?')) return
+    const id = songId()
     error.value = ''
-    try {
-      await apiDelete(`/api/songs/${songId()}/audio`)
-      hasAudio.value = false
-    } catch (e: unknown) {
-      error.value = errorMessage(e, 'Could not delete recording')
-    }
+    const deleted = await confirmAction({
+      title: 'Delete the audio recording?',
+      message: 'This cannot be undone. The song itself stays.',
+      confirmLabel: 'Delete',
+      danger: true,
+      action: () => apiDelete(`/api/songs/${id}/audio`),
+    })
+    // Another song may have loaded while the recording was being deleted.
+    if (deleted && songId() === id) hasAudio.value = false
   }
 
   return { hasAudio, recording, error, reset, start, stop, remove }

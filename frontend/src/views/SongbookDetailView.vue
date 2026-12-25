@@ -5,6 +5,8 @@ import { useSongbookStore } from '../stores/songbooks'
 import { useSongStore } from '../stores/songs'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
+import DeleteButton from '../components/DeleteButton.vue'
+import { confirmAction } from '../composables/useConfirmDialog'
 import SongbookCoverImage from '../components/SongbookCoverImage.vue'
 import SongbookPrintPanel from '../components/SongbookPrintPanel.vue'
 import { downloadFile, openFile } from '../api/client'
@@ -122,14 +124,18 @@ async function saveEdit() {
 }
 
 async function deleteBook() {
-  if (!confirm(`Delete "${songbook.value?.name}"? This does not delete the songs.`)) return
+  if (!songbook.value) return
+  const { id, name } = songbook.value
   error.value = ''
-  try {
-    await store.deleteSongbook(route.params.id as string)
-    router.push('/songbooks')
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Could not delete songbook'
-  }
+  const deleted = await confirmAction({
+    title: `Delete “${name}”?`,
+    message: 'The songs in it stay in your library. This cannot be undone.',
+    confirmLabel: 'Delete',
+    danger: true,
+    action: () => store.deleteSongbook(id),
+  })
+  // The user may have left the page while the songbook was being deleted.
+  if (deleted && route.params.id === id) await router.push('/songbooks')
 }
 
 async function moveEntry(entry: SongbookEntryResponse, direction: number) {
@@ -257,8 +263,8 @@ async function downloadChordPro() {
         </button>
         <button @click="downloadChordPro" class="btn-secondary">ChordPro</button>
         <button @click="startEdit" class="btn-secondary">Edit</button>
-        <button @click="deleteBook" class="btn-danger">Delete</button>
         <router-link to="/songbooks" class="btn-secondary">Back</router-link>
+        <DeleteButton :label="`Delete ${songbook.name}`" @click="deleteBook" />
       </div>
     </div>
 
@@ -427,6 +433,7 @@ async function downloadChordPro() {
 }
 .actions {
   display: flex;
+  align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
@@ -435,19 +442,6 @@ async function downloadChordPro() {
   gap: 0.5rem;
   margin-bottom: 1rem;
   flex-wrap: wrap;
-}
-.btn-danger {
-  padding: 0.4rem 0.8rem;
-  background: transparent;
-  border: 1px solid #e74c3c;
-  color: #e74c3c;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-.btn-danger:hover {
-  background: #e74c3c;
-  color: #fff;
 }
 .btn-secondary {
   padding: 0.4rem 0.8rem;

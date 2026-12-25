@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSongStore } from '../stores/songs'
+import { confirmAction } from '../composables/useConfirmDialog'
 import { usePerformanceMode } from '../composables/usePerformanceMode'
 import { useSongAudio } from '../composables/useSongAudio'
 import { useSongDetail } from '../composables/useSongDetail'
@@ -126,17 +127,34 @@ function onListeningLinksUpdated(updated: SongResponse) {
   if (route.params.id === updated.id) store.current = updated
 }
 
+async function storeYoutube(songId: string, url: string | null) {
+  const updated = await setYoutubeLink(songId, url)
+  // Ignore a late response after navigating to another song.
+  if (route.params.id !== songId) return
+  store.current = updated
+  editingYoutube.value = false
+  videoPlaying.value = false
+}
+
+async function removeYoutube() {
+  youtubeError.value = ''
+  const songId = route.params.id as string
+  const removed = await confirmAction({
+    title: 'Remove the video from this song?',
+    message: 'Only the link is removed. The video stays on YouTube.',
+    confirmLabel: 'Remove',
+    danger: true,
+    action: () => storeYoutube(songId, null),
+  })
+  if (removed && route.params.id === songId) await focusVideoControl()
+}
+
 async function saveYoutube(url: string | null) {
   youtubeError.value = ''
   const songId = route.params.id as string
   try {
-    const updated = await setYoutubeLink(songId, url)
-    // Ignore a late response after navigating to another song.
-    if (route.params.id !== songId) return
-    store.current = updated
-    editingYoutube.value = false
-    videoPlaying.value = false
-    await focusVideoControl()
+    await storeYoutube(songId, url)
+    if (route.params.id === songId) await focusVideoControl()
   } catch (e: unknown) {
     if (route.params.id !== songId) return
     youtubeError.value = e instanceof Error ? e.message : 'Could not save the YouTube link'
@@ -269,7 +287,7 @@ async function saveYoutube(url: string | null) {
           :video-id="youtubeId"
           :song-title="song.title"
           @change="startYoutubeEdit"
-          @remove="saveYoutube(null)"
+          @remove="removeYoutube"
         />
       </div>
 

@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { getCoverImage } from '../api/songbooks'
 import { useSongbookStore } from '../stores/songbooks'
+import { confirmAction } from '../composables/useConfirmDialog'
 import AppNotice from './AppNotice.vue'
 
 const props = defineProps<{
@@ -74,18 +75,23 @@ async function onFileChange(event: Event) {
 }
 
 async function remove() {
-  if (!confirm('Remove the cover image?')) return
   error.value = ''
-  busy.value = true
-  try {
-    await store.deleteCoverImage(props.songbookId)
-    storedImageOutdated = true
-    showImage(null)
-  } catch (e: unknown) {
-    error.value = message(e, 'Could not remove the cover image')
-  } finally {
-    busy.value = false
-  }
+  await confirmAction({
+    title: 'Remove the cover image?',
+    message: 'The songbook will be printed without it. The image is deleted.',
+    confirmLabel: 'Remove',
+    danger: true,
+    action: async () => {
+      busy.value = true
+      try {
+        await store.deleteCoverImage(props.songbookId)
+        storedImageOutdated = true
+        showImage(null)
+      } finally {
+        busy.value = false
+      }
+    },
+  })
 }
 
 onMounted(() => {

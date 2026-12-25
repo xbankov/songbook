@@ -908,6 +908,7 @@ test.describe('Songbook UI', () => {
 
     await page.getByRole('button', { name: 'Video options' }).click()
     await page.getByRole('menuitem', { name: 'Remove video' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
     await expect(page.getByRole('button', { name: 'Add video' })).toBeFocused()
     await expect(page.locator('.youtube-card')).toHaveCount(0)
     expect(saved).toEqual(['https://youtu.be/dQw4w9WgXcQ', null])
@@ -931,7 +932,9 @@ test.describe('Songbook UI', () => {
     await page.goto(`/songs/${song.id}`)
     await page.getByRole('button', { name: 'Video options' }).click()
     await page.getByRole('menuitem', { name: 'Remove video' }).click()
-    await expect(page.getByText('Database unavailable')).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByRole('dialog').getByText('Database unavailable')).toBeVisible()
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
     await expect(page.locator('.youtube-card')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Video options' })).toBeFocused()
   })
