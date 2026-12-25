@@ -42,6 +42,11 @@ async function create() {
       <button @click="showNew = !showNew" class="btn-secondary">New Songbook</button>
     </div>
 
+    <AppNotice
+      v-if="store.songbooksFromDevice"
+      class="device-copy-notice"
+      message="You are offline. These are the songbooks saved on this device, so recent changes may be missing."
+    />
     <AppNotice v-if="error" type="error" :message="error" />
 
     <div v-if="showNew" class="new-form">
@@ -51,7 +56,8 @@ async function create() {
     </div>
 
     <div v-if="store.loading" class="loading">Loading...</div>
-    <div v-else-if="store.songbooks.length === 0" class="empty">No songbooks yet.</div>
+    <!-- After a failed load the list is empty, but that does not mean there are no songbooks. -->
+    <div v-else-if="!error && store.songbooks.length === 0" class="empty">No songbooks yet.</div>
 
     <div v-else class="songbook-list">
       <div
