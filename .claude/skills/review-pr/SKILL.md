@@ -45,7 +45,7 @@ change as it is.
 7. **Project rules** (AGENTS.md): single-user first, type hints, roadmap
    updated when needed, PR format.
 
-Do not report style that black, isort or the build already enforce, or
+Do not report style that ruff or the build already enforce, or
 preferences without a concrete cost.
 
 ## Severity and verdict
