@@ -235,8 +235,14 @@ async function downloadChordPro() {
   <AppNotice v-if="error" type="error" :message="error" />
 
   <div v-if="store.loading" class="loading">Loading...</div>
-  <div v-else-if="!songbook" class="error">Songbook not found</div>
-  <template v-else>
+  <!-- A failed load already shows its own message above. -->
+  <div v-else-if="!songbook && !error" class="error">Songbook not found</div>
+  <template v-else-if="songbook">
+    <AppNotice
+      v-if="store.currentFromDevice"
+      class="device-copy-notice"
+      message="You are offline. This is the copy saved on this device, so recent changes may be missing."
+    />
     <div class="header">
       <div>
         <h1>{{ songbook.name }}</h1>

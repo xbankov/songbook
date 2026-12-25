@@ -158,4 +158,57 @@ test.describe('Offline library copy', () => {
     )
     await expect(page.locator('.song-card')).toHaveCount(0)
   })
+
+  test('opens the downloaded songbooks while offline', async ({ page, context }) => {
+    await mockApi(page)
+    await page.goto('/songbooks')
+    await expect
+      .poll(async () => (await readLocal(page, 'songbooks')) as string[] | null)
+      .toEqual([songbook.id])
+    // Open the songbook page once online, so its code is loaded before going offline.
+    await page.locator('.songbook-card', { hasText: songbook.name }).click()
+    await expect(page.locator('h1')).toHaveText(songbook.name)
+    await expect(page.locator('.device-copy-notice')).toHaveCount(0)
+    await page.goBack()
+    await expect(page.locator('.device-copy-notice')).toHaveCount(0)
+
+    await context.setOffline(true)
+    await page.locator('.songbook-card', { hasText: songbook.name }).click()
+
+    await expect(page.locator('h1')).toHaveText(songbook.name)
+    await expect(page.locator('.device-copy-notice')).toContainText('You are offline')
+    await expect(page.locator('.entry-title')).toHaveText([song.title, song2.title])
+    await page.locator('.entry-main', { hasText: song2.title }).click()
+    await expect(page.locator('.entry-detail')).toContainText('Hello')
+
+    await page.getByRole('link', { name: 'Back' }).click()
+    await expect(page.locator('.songbook-card')).toHaveText([songbook.name + songbook.description])
+    await expect(page.locator('.device-copy-notice')).toContainText(
+      'These are the songbooks saved on this device',
+    )
+  })
+
+  test('says the songbooks are not on the device when nothing was downloaded', async ({
+    page,
+    context,
+  }) => {
+    await mockApi(page)
+    await page.route('**/api/sync/changes**', (route) =>
+      route.fulfill({ status: 503, json: { detail: 'Sync is unavailable' } }),
+    )
+    await page.goto('/songbooks')
+    await expect(page.locator('.library-sync-notice')).toBeVisible()
+    // Open the songbook page once online, so its code is loaded before going offline.
+    await page.locator('.songbook-card', { hasText: songbook.name }).click()
+    await expect(page.locator('h1')).toHaveText(songbook.name)
+
+    await context.setOffline(true)
+    await page.getByRole('link', { name: 'Back' }).click()
+
+    await expect(page.locator('.songbooks-page .notice.error')).toHaveText(
+      'Your songbooks are not saved on this device yet. Connect to the internet to load them.',
+    )
+    await expect(page.locator('.songbook-card')).toHaveCount(0)
+    await expect(page.locator('.empty')).toHaveCount(0)
+  })
 })
