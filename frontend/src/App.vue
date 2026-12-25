@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NavBar from './components/NavBar.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
 import AppNotice from './components/AppNotice.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
 import { useTheme } from './composables/useTheme'
@@ -53,6 +54,7 @@ onBeforeUnmount(() => window.removeEventListener('online', refreshWhenOnline))
     />
     <router-view />
   </main>
+  <ConfirmDialog />
 </template>
 
 <style scoped>
