@@ -5,6 +5,7 @@ import { useSongStore } from '../stores/songs'
 import ChordProEditor from '../components/ChordProEditor.vue'
 import SongDisplay from '../components/SongDisplay.vue'
 import AppNotice from '../components/AppNotice.vue'
+import { confirmAction } from '../composables/useConfirmDialog'
 
 const route = useRoute()
 const router = useRouter()
@@ -150,11 +151,13 @@ async function loadTabDraft(file: File) {
     error.value = 'That file is too large. The limit is 10 MB.'
     return
   }
-  if (
-    (title.value || artist.value || key.value || body.value) &&
-    !window.confirm('Replace the title, artist, key and song text with the draft from this file?')
-  ) {
-    return
+  if (title.value || artist.value || key.value || body.value) {
+    const confirmed = await confirmAction({
+      title: 'Replace the song with this draft?',
+      message: `The title, artist, key and song text will come from ${file.name}.`,
+      confirmLabel: 'Replace',
+    })
+    if (!confirmed) return
   }
 
   error.value = ''
