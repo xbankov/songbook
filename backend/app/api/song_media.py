@@ -191,8 +191,8 @@ def _attach_video(song: Song, video: CatalogSong, confidence: Confidence) -> Non
 
 @router.post("/{song_id}/youtube/suggest")
 async def suggest_youtube_video(
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> YoutubeSuggestionsOut:
     """Look up the song's YouTube video in the local catalog.
 
@@ -218,8 +218,8 @@ async def suggest_youtube_video(
 @router.put("/{song_id}/youtube/choice", response_model=SongOut)
 async def choose_youtube_video(
     body: YoutubeVideoChoice,
-    song: Song = Depends(load_song_for_update),
-    db: AsyncSession = Depends(get_db),
+    song: Annotated[Song, Depends(load_song_for_update)],
+    db: DbSession,
 ) -> Song:
     """Attach the catalog video the user picked from a lookup's candidates."""
     video = await db.get(CatalogSong, body.wikidata_id)
