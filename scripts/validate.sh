@@ -20,7 +20,7 @@ steps=()
 if [[ "${1:-}" == "--changed" ]]; then
   base="$(git merge-base origin/main HEAD)"
   changed="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)"
-  if grep -qE '^(backend/|tests/|pyproject\.toml$|\.github/workflows/system\.yaml$)' <<<"$changed"; then
+  if grep -qE '^(backend/|tests/|\.github/workflows/system\.yaml$)' <<<"$changed"; then
     steps+=(backend)
   fi
   if grep -qE '^(frontend/|\.github/workflows/system\.yaml$)' <<<"$changed"; then
@@ -70,8 +70,7 @@ lint_dockerfiles() {
 for step in "${steps[@]}"; do
   case "$step" in
     backend)
-      run isort --check-only backend/app
-      run black --check backend/app
+      run ruff format --check backend
       run ruff check backend
       run pytest -q backend/app/tests
       ;;

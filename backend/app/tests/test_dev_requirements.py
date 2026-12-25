@@ -1,6 +1,6 @@
 """The formatters and linters in pre-commit must match the versions CI installs.
 
-Different black, isort, ruff or Prettier versions can judge the same code
+Different ruff or Prettier versions can judge the same code
 differently, so a commit that passes the local hooks could still fail CI.
 """
 
@@ -17,8 +17,6 @@ FRONTEND_PACKAGE = REPO_ROOT / "frontend" / "package.json"
 
 # pre-commit repository URL -> package name in requirements-dev.txt
 SHARED_TOOLS = {
-    "https://github.com/psf/black": "black",
-    "https://github.com/pycqa/isort": "isort",
     "https://github.com/astral-sh/ruff-pre-commit": "ruff",
 }
 

@@ -1,19 +1,11 @@
 repos:
-  - repo: https://github.com/psf/black
-    rev: 26.12.0
-    hooks:
-      - id: black
-
-  - repo: https://github.com/pycqa/isort
-    rev: 9.0.2
-    hooks:
-      - id: isort
-
   # Settings in backend/pyproject.toml, which cover these two folders.
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
     hooks:
       - id: ruff-check
+        files: ^backend/(app|migrations)/
+      - id: ruff-format
         files: ^backend/(app|migrations)/
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
