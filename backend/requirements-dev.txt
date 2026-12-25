@@ -1,5 +1,5 @@
 # Test and lint tools. Production images install requirements.txt only.
-# black, isort and ruff must match the revs in .pre-commit-config.yaml;
+# ruff must match its rev in .pre-commit-config.yaml;
 # app/tests/test_dev_requirements.py checks this.
 -r requirements.txt
 
@@ -12,6 +12,4 @@ httpx==0.29.0
 pyyaml==6.0.5
 
 # Formatting and linting
-black==26.12.0
-isort==9.0.2
 ruff==0.17.7

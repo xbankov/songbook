@@ -93,9 +93,9 @@ updates:
         applies-to: security-updates
         patterns: ['*']
 
-  # Hook revs in .pre-commit-config.yaml. black and isort are also pinned in
+  # Hook revs in .pre-commit-config.yaml. ruff is also pinned in
   # backend/requirements-dev.txt, and a test fails when the two disagree, so
-  # their pip and pre-commit updates have to land together.
+  # its pip and pre-commit updates have to land together.
   - package-ecosystem: pre-commit
     directory: /
     commit-message:

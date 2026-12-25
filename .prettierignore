@@ -1,5 +1,5 @@
 # Prettier formats the frontend and the repo's YAML, JSON and Markdown.
-# Python belongs to black and isort. The paths below are data, generated
+# Python belongs to ruff. The paths below are data, generated
 # output, or templates that Prettier would break.
 
 # Dependencies, build output and test reports
