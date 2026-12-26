@@ -258,6 +258,12 @@ The client removes every mutation that has a result from its outbox. After a
 push, it pulls from its stored cursor to get the server's copy of the records
 it pushed and anything else that changed.
 
+The server may add to a song the push created: when the local catalog is
+sure of the song's Spotify track, it adds the link to `metadata` after the
+results are made, unless the Spotify lookup setting is off. The `seq` in the
+result is then that of the song as the client sent it, and the pull after
+the push brings the song with the link.
+
 ### Conflicts: last write wins
 
 A mutation is stale when the record's current `seq` is greater than its

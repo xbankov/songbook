@@ -10,11 +10,15 @@ import pytest
 from app.database import get_db
 from app.main import app
 from app.migrate import upgrade_database
+from app.models.catalog import CatalogSong
 from app.models.song import Song, SongVersion
 from app.services.auth import create_access_token
+from app.services.catalog import import_catalog
 from app.sync_epoch import rotate_epoch
+from app.tests.test_catalog import EMPTY_ROW, _write
+from app.tests.test_spotify_links import SPOTIFY, TRACK
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -788,3 +792,69 @@ def test_a_new_entry_does_not_deadlock_with_an_edit_of_its_song(
     assert client.get(f"/api/songs/{song_id}").json()["title"] == "Edited"
     [entry] = client.get(f"/api/songbooks/{book_id}").json()["entries"]
     assert entry["song_id"] == song_id
+
+
+@pytest.fixture
+def catalog(session_factory, tmp_path):
+    """A catalog that knows one Spotify track of "Dancing Queen" by ABBA."""
+    queen = EMPTY_ROW | {"title": "Dancing Queen", "artist": "ABBA"}
+    rows = [queen | {"wikidata_id": "Q1", "spotify_track_id": TRACK}]
+
+    async def fill():
+        async with session_factory() as db, db.begin():
+            await import_catalog(db, _write(tmp_path, rows))
+
+    async def empty():
+        async with session_factory() as db, db.begin():
+            await db.execute(delete(CatalogSong))
+
+    asyncio.run(fill())
+    try:
+        yield
+    finally:
+        asyncio.run(empty())
+
+
+def _queen() -> dict:
+    return _song("Dancing Queen", artist="ABBA")
+
+
+@pytest.mark.spotify_lookup
+def test_a_pushed_create_gets_its_spotify_link_on_the_next_pull(client, catalog):
+    cursor = _cursor(client)
+    song_id = str(uuid4())
+
+    [result] = _push(client, cursor, _mutation("create", song_id, data=_queen()))
+
+    assert result["status"] == "applied"
+    pulled = _changes_after(client, cursor)[song_id]
+    # The result is the song as the client sent it; the link is a later change.
+    assert pulled["seq"] > result["seq"]
+    [link] = pulled["data"]["metadata"]["listening_links"]
+    assert link["url"] == SPOTIFY
+    assert link["found"]["confidence"] == "high"
+    assert pulled["data"]["version"] == 1
+
+
+@pytest.mark.spotify_lookup
+def test_a_pushed_update_or_a_deleted_create_is_not_looked_up(
+    client, session_factory, catalog
+):
+    cursor = _cursor(client)
+    song_id, seq = _create(client, cursor, "Waterloo")
+    deleted_id = str(uuid4())
+
+    _push(
+        client,
+        cursor,
+        _mutation("update", song_id, seq, data=_queen()),
+        _mutation("create", deleted_id, data=_queen()),
+        _mutation("delete", deleted_id, 0),
+    )
+
+    async def stored(song_id: str) -> dict:
+        async with session_factory() as db:
+            return (await db.get(Song, UUID(song_id))).metadata_
+
+    assert "listening_links" not in asyncio.run(stored(song_id))
+    assert "listening_links" not in asyncio.run(stored(deleted_id))

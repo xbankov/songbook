@@ -28,6 +28,7 @@ from app.schemas.sync import (
     SyncSongbookData,
     SyncSongData,
 )
+from app.services.spotify_links import find_links_for_new_songs
 from app.services.sync_pull import check_cursor, current_epoch
 from app.services.tags import resolve_tags
 from pydantic import BaseModel, ValidationError
@@ -88,6 +89,7 @@ async def push_changes(db: AsyncSession, push: SyncPushIn) -> SyncPushOut:
     )
     stored = await _stored_results(db, [m.mutation_id for m in push.mutations])
     results = []
+    created: list[uuid.UUID] = []
     for mutation in push.mutations:
         result = stored.get(mutation.mutation_id)
         if result is None:
@@ -95,9 +97,36 @@ async def push_changes(db: AsyncSession, push: SyncPushIn) -> SyncPushOut:
             # A repeat within the same push is a replay too.
             stored[mutation.mutation_id] = result
             results.append(result)
+            if _created_song(mutation, result):
+                created.append(mutation.id)
         else:
             results.append(result.model_copy(update={"replayed": True}))
+    await _find_spotify_links(db, records, created)
     return SyncPushOut(results=results)
+
+
+def _created_song(mutation: SyncMutationIn, result: SyncMutationResult) -> bool:
+    return (
+        mutation.type == "song"
+        and mutation.op == "create"
+        and result.status == "applied"
+    )
+
+
+async def _find_spotify_links(
+    db: AsyncSession, records: _Records, created: list[uuid.UUID]
+) -> None:
+    """Look up the Spotify links of the songs this push created.
+
+    It runs after every result is final, so each result's seq is that of the
+    song as the client sent it. A link found here is written later in the
+    transaction with a higher seq, and the client's next pull brings it. A
+    song the same push deleted again is left alone.
+    """
+    songs = [records.songs[song_id] for song_id in created]
+    await find_links_for_new_songs(
+        db, [song for song in songs if song.deleted_at is None]
+    )
 
 
 def _ids(push: SyncPushIn, entity_type: str) -> list[uuid.UUID]:
