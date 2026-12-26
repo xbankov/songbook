@@ -107,7 +107,9 @@ export interface BatchImportResult {
 
 function batchForm(files: File[]): FormData {
   const form = new FormData()
-  files.forEach((file) => form.append('files', file))
+  files.forEach((file) => {
+    form.append('files', file)
+  })
   return form
 }
 

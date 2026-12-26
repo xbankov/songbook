@@ -37,7 +37,7 @@ export const apiRuntimeCaching: RuntimeCaching[] = [
     },
   },
   {
-    urlPattern: ({ url }) => /^\/api\/export\//.test(url.pathname),
+    urlPattern: ({ url }) => url.pathname.startsWith('/api/export/'),
     handler: 'NetworkFirst',
     options: {
       cacheName: 'songbook-api-export',

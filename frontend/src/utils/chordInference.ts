@@ -92,8 +92,9 @@ export function matchChord(
       }
     }
   }
-  // At least one candidate exists, because the loops always run.
-  const winner = best!
+  // Cannot happen, because the loops always run.
+  if (!best) throw new Error('No chord candidate was scored')
+  const winner = best
   return {
     name: winner.name,
     uncertain: !winner.complete || winner.fit < MIN_FIT || winner.score - runnerUp < MIN_MARGIN,

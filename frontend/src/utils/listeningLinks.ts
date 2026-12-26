@@ -15,7 +15,7 @@ export interface ListeningLink {
 }
 
 const SPOTIFY_TRACK_PATH = /^\/track\/([A-Za-z0-9]{22})$/
-const SERVICES: Record<string, { service: ListeningService; name: string }> = {
+const SERVICES: Partial<Record<string, { service: ListeningService; name: string }>> = {
   'music.apple.com': { service: 'apple_music', name: 'Apple Music' },
   'music.youtube.com': { service: 'youtube_music', name: 'YouTube Music' },
 }
@@ -32,7 +32,7 @@ export function toListeningLink(raw: string): ListeningLink | null {
   if (parsed.username || parsed.password) return null
   const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
   if (host === 'open.spotify.com') {
-    const match = parsed.pathname.match(SPOTIFY_TRACK_PATH)
+    const match = SPOTIFY_TRACK_PATH.exec(parsed.pathname)
     if (!match) return null
     return {
       service: 'spotify',

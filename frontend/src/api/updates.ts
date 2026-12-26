@@ -139,8 +139,8 @@ function readCache(): CachedCheck | null {
   const raw = localStorage.getItem(CACHE_KEY)
   if (!raw) return null
   try {
-    const cached = JSON.parse(raw) as CachedCheck
-    return typeof cached?.checkedAt === 'number' ? cached : null
+    const cached = JSON.parse(raw) as Partial<CachedCheck> | null
+    return typeof cached?.checkedAt === 'number' ? (cached as CachedCheck) : null
   } catch (e: unknown) {
     console.warn('Ignoring an unreadable update check cache', e)
     return null

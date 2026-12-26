@@ -89,7 +89,7 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to, _from) => {
+router.beforeEach((to) => {
   // The Android app cannot do anything until it knows which server to use.
   if (isNativeApp() && !getServerUrl()) {
     return to.name === 'Server' ? undefined : { name: 'Server' }

@@ -123,7 +123,7 @@ export function addSongToSongbook(
   return apiPost(`/api/songbooks/${songbookId}/songs?song_id=${songId}`)
 }
 
-export type SongbookEntryUpdate = {
+export interface SongbookEntryUpdate {
   sort_order?: number
   transpose?: number
   double_column?: number

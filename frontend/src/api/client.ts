@@ -35,18 +35,22 @@ export class ApiError extends Error {
 
 async function responseError(response: Response): Promise<ApiError> {
   // Error pages from a proxy are not JSON; the status text still says what failed.
-  const body = await response.json().catch(() => ({ detail: response.statusText }))
+  const body = (await response.json().catch(() => ({ detail: response.statusText }))) as {
+    detail?: unknown
+    code?: unknown
+  } | null
   const detail = typeof body?.detail === 'string' && body.detail ? body.detail : null
   const code = typeof body?.code === 'string' ? body.code : null
-  return new ApiError(detail || `Request failed: ${response.status}`, response.status, code)
+  return new ApiError(detail ?? `Request failed: ${response.status}`, response.status, code)
 }
 
 function getToken(): string | null {
   try {
     const raw = localStorage.getItem('auth')
     if (raw) {
-      const parsed = JSON.parse(raw)
-      return parsed?.accessToken || null
+      const token = (JSON.parse(raw) as { accessToken?: string | null } | null)?.accessToken
+      // An empty token means signed out, like none at all.
+      return token || null
     }
   } catch {}
   return null
@@ -68,7 +72,7 @@ export async function apiDownload(path: string, init: RequestInit = {}): Promise
     ...(init.headers as Record<string, string> | undefined),
   }
   if (requestToken) {
-    headers['Authorization'] = `Bearer ${requestToken}`
+    headers.Authorization = `Bearer ${requestToken}`
   }
   const response = await fetch(buildUrl(path), { ...init, headers })
   if (!response.ok) {
@@ -84,7 +88,7 @@ export async function apiUpload<T>(path: string, body: FormData): Promise<T> {
   const requestToken = getToken()
   const headers: Record<string, string> = {}
   if (requestToken) {
-    headers['Authorization'] = `Bearer ${requestToken}`
+    headers.Authorization = `Bearer ${requestToken}`
   }
   const response = await fetch(buildUrl(path), {
     method: 'POST',
@@ -117,7 +121,9 @@ export function saveBlob(blob: Blob, filename: string): void {
   link.href = url
   link.download = filename
   link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  setTimeout(() => {
+    URL.revokeObjectURL(url)
+  }, 60_000)
 }
 
 /** Download a protected file and open it in a new tab (e.g. a PDF). */
@@ -132,7 +138,9 @@ export async function openFile(path: string, init: RequestInit = {}): Promise<vo
     const url = URL.createObjectURL(blob)
     tab.location.href = url
     // Keep the URL alive long enough for the new tab to load it.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    setTimeout(() => {
+      URL.revokeObjectURL(url)
+    }, 60_000)
   } catch (e) {
     tab.close()
     throw e
@@ -148,7 +156,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     ...headers,
   }
   if (requestToken) {
-    fetchHeaders['Authorization'] = `Bearer ${requestToken}`
+    fetchHeaders.Authorization = `Bearer ${requestToken}`
   }
 
   const response = await fetch(buildUrl(path, params), {
@@ -176,14 +184,19 @@ export function apiGet<T>(
   return apiRequest<T>(path, { params })
 }
 
+export interface ResponseWithHeaders<T> {
+  data: T
+  headers: Headers
+}
+
 export async function apiGetWithHeaders<T>(
   path: string,
   params?: Record<string, string | number | undefined>,
-): Promise<{ data: T; headers: Headers }> {
+): Promise<ResponseWithHeaders<T>> {
   const requestToken = getToken()
   const headers: Record<string, string> = {}
   if (requestToken) {
-    headers['Authorization'] = `Bearer ${requestToken}`
+    headers.Authorization = `Bearer ${requestToken}`
   }
   const response = await fetch(buildUrl(path, params), { headers })
   if (!response.ok) {
