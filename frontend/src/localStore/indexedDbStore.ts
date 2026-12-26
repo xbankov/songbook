@@ -30,17 +30,31 @@ function unconfirmedKey(type: RecordType, id: string): string {
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      resolve(request.result)
+    }
+    request.onerror = () => {
+      reject(request.error ?? new Error('The local library request failed.'))
+    }
   })
+}
+
+/** Every record is stored under a string key, although IndexedDB allows other types. */
+function stringKeys(store: IDBObjectStore): Promise<string[]> {
+  return requestResult(store.getAllKeys() as IDBRequest<string[]>)
 }
 
 function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve()
-    transaction.onerror = () => reject(transaction.error)
-    transaction.onabort = () =>
+    transaction.oncomplete = () => {
+      resolve()
+    }
+    transaction.onerror = () => {
+      reject(transaction.error ?? new Error('The local library update failed.'))
+    }
+    transaction.onabort = () => {
       reject(transaction.error ?? new Error('The local library update was cancelled.'))
+    }
   })
 }
 
@@ -52,7 +66,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 async function writeTransaction<T>(
   db: IDBDatabase,
   stores: string[],
-  write: (transaction: IDBTransaction) => Promise<T>,
+  write: (transaction: IDBTransaction) => T | Promise<T>,
 ): Promise<T> {
   const transaction = db.transaction(stores, 'readwrite')
   const done = transactionDone(transaction)
@@ -86,18 +100,25 @@ function upgrade(db: IDBDatabase): void {
 function openDatabase(name: string, factory: IDBFactory): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(name, DATABASE_VERSION)
-    request.onupgradeneeded = () => upgrade(request.result)
+    request.onupgradeneeded = () => {
+      upgrade(request.result)
+    }
     // Another tab still has an older version open. The open goes on once
     // that tab closes it, so this only waits; the log says why.
-    request.onblocked = () =>
+    request.onblocked = () => {
       console.warn('The local library is waiting for another Songbook tab to close it.')
+    }
     request.onsuccess = () => {
       const db = request.result
       // Let a newer version of the app in another tab upgrade the database.
-      db.onversionchange = () => db.close()
+      db.onversionchange = () => {
+        db.close()
+      }
       resolve(db)
     }
-    request.onerror = () => reject(request.error)
+    request.onerror = () => {
+      reject(request.error ?? new Error('The local library request failed.'))
+    }
   })
 }
 
@@ -136,7 +157,7 @@ class IndexedDbStore implements LocalStore {
   }
 
   applyChanges(changes: SyncChange[], cursor: string): Promise<void> {
-    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
+    return writeTransaction(this.db, ALL_STORES, (transaction) => {
       const unconfirmed = transaction.objectStore(UNCONFIRMED)
       for (const change of changes) {
         const records = transaction.objectStore(storeOf(change.type))
@@ -155,11 +176,11 @@ class IndexedDbStore implements LocalStore {
     return writeTransaction(this.db, ALL_STORES, async (transaction) => {
       const unconfirmed = transaction.objectStore(UNCONFIRMED)
       const [songIds, songbookIds] = await Promise.all([
-        requestResult(transaction.objectStore(SONGS).getAllKeys()),
-        requestResult(transaction.objectStore(SONGBOOKS).getAllKeys()),
+        stringKeys(transaction.objectStore(SONGS)),
+        stringKeys(transaction.objectStore(SONGBOOKS)),
       ])
-      songIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('song', String(id))))
-      songbookIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('songbook', String(id))))
+      songIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('song', id)))
+      songbookIds.forEach((id) => unconfirmed.put(true, unconfirmedKey('songbook', id)))
       transaction.objectStore(META).delete(CURSOR_KEY)
     })
   }
@@ -167,12 +188,11 @@ class IndexedDbStore implements LocalStore {
   dropUnconfirmed(): Promise<number> {
     return writeTransaction(this.db, ALL_STORES, async (transaction) => {
       const unconfirmed = transaction.objectStore(UNCONFIRMED)
-      const keys = await requestResult(unconfirmed.getAllKeys())
+      const keys = await stringKeys(unconfirmed)
       for (const key of keys) {
-        const text = String(key)
-        const split = text.indexOf(':')
-        const type = text.slice(0, split) as RecordType
-        transaction.objectStore(storeOf(type)).delete(text.slice(split + 1))
+        const split = key.indexOf(':')
+        const type = key.slice(0, split) as RecordType
+        transaction.objectStore(storeOf(type)).delete(key.slice(split + 1))
       }
       unconfirmed.clear()
       return keys.length
@@ -184,7 +204,7 @@ class IndexedDbStore implements LocalStore {
   }
 
   saveSettings(settings: GlobalSettings): Promise<void> {
-    return writeTransaction(this.db, [META], async (transaction) => {
+    return writeTransaction(this.db, [META], (transaction) => {
       transaction.objectStore(META).put(settings, SETTINGS_KEY)
     })
   }
@@ -194,8 +214,8 @@ class IndexedDbStore implements LocalStore {
   }
 
   reset(server: string | null): Promise<void> {
-    return writeTransaction(this.db, ALL_STORES, async (transaction) => {
-      ALL_STORES.forEach((name) => transaction.objectStore(name).clear())
+    return writeTransaction(this.db, ALL_STORES, (transaction) => {
+      for (const name of ALL_STORES) transaction.objectStore(name).clear()
       if (server !== null) transaction.objectStore(META).put(server, SERVER_KEY)
     })
   }

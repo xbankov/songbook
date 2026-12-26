@@ -190,10 +190,8 @@ export function buildGuitarProDraft(score: Score): GuitarProDraft {
   }
 
   score.masterBars.forEach((masterBar, index) => {
-    const sectionName = cleanText(
-      masterBar.section?.text || masterBar.section?.marker || '',
-      /[{}]/g,
-    )
+    const marker = masterBar.section
+    const sectionName = cleanText(marker?.text || marker?.marker || '', /[{}]/g)
     if (sectionName) {
       closeSection()
       pendingSection = sectionName
@@ -378,8 +376,8 @@ function barEvents(lyrics: { time: number; lyric: string }[], chords: TimedChord
 }
 
 function endsMidWord(line: BarEvent[][]): boolean {
-  const lyrics = line.flat().filter((event) => event.lyric !== undefined)
-  return lyrics.length > 0 && isWordStart(lyrics[lyrics.length - 1].lyric!)
+  const lyrics = line.flat().flatMap(({ lyric }) => (lyric === undefined ? [] : [lyric]))
+  return lyrics.length > 0 && isWordStart(lyrics[lyrics.length - 1])
 }
 
 // Guitar Pro marks a syllable that continues into the next one with a
@@ -394,8 +392,10 @@ function renderLine(events: BarEvent[]): string {
     if (event.chord !== undefined) {
       text += `[${event.chord}]`
       // A chord with no syllable before the next chord stands on its own.
-      const next = events[index + 1]
-      if (event.lyric === undefined && (!next || next.chord !== undefined)) text += ' '
+      const isLast = index === events.length - 1
+      if (event.lyric === undefined && (isLast || events[index + 1].chord !== undefined)) {
+        text += ' '
+      }
     }
     if (event.lyric !== undefined) {
       text += isWordStart(event.lyric) ? event.lyric.slice(0, -1) : `${event.lyric} `
@@ -410,20 +410,29 @@ function sectionLabel(name: string): 'chorus' | 'bridge' | 'verse' {
   return 'verse'
 }
 
+// alphaTab stores key signatures per staff; a song has one key, so the first
+// staff speaks for all.
+function openingKey(score: Score): { sharps: number; minor: boolean } | null {
+  if (!score.masterBars.length) return null
+  const bar = score.tracks[0].staves[0].bars[0]
+  return {
+    sharps: bar.keySignature,
+    minor: bar.keySignatureType === alphaTab.model.KeySignatureType.Minor,
+  }
+}
+
 function keyContext(score: Score): KeyContext {
-  const first = score.masterBars[0]
-  const sharps = first?.keySignature ?? 0
+  const { sharps, minor } = openingKey(score) ?? { sharps: 0, minor: false }
   // Each sharp moves the major key up a fifth (7 semitones); each flat, down.
   const major = (((sharps * 7) % 12) + 12) % 12
-  const minor = first?.keySignatureType === alphaTab.model.KeySignatureType.Minor
   return { tonic: minor ? (major + 9) % 12 : major, minor, preferFlats: sharps < 0 }
 }
 
 function keyName(score: Score): string | null {
-  const first = score.masterBars[0]
-  if (!first) return null
-  const index = first.keySignature + 7
-  if (first.keySignatureType === alphaTab.model.KeySignatureType.Minor) {
+  const key = openingKey(score)
+  if (!key) return null
+  const index = key.sharps + 7
+  if (key.minor) {
     return MINOR_KEYS[index] ? `${MINOR_KEYS[index]}m` : null
   }
   return MAJOR_KEYS[index] ?? null

@@ -36,8 +36,12 @@ watch(
 function refreshWhenOnline() {
   if (auth.isAuthenticated) void librarySync.refresh()
 }
-onMounted(() => window.addEventListener('online', refreshWhenOnline))
-onBeforeUnmount(() => window.removeEventListener('online', refreshWhenOnline))
+onMounted(() => {
+  window.addEventListener('online', refreshWhenOnline)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('online', refreshWhenOnline)
+})
 </script>
 
 <template>

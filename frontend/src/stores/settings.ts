@@ -69,8 +69,8 @@ export const useSettingsStore = defineStore('settings', {
         // A failed write must not leave the store empty or stale. Restore the
         // last known value, then reconcile with a fresh fetch.
         if (previous) this.settings = previous
-        if (pendingFetch) await pendingFetch.catch(() => {})
-        await this.fetchSettings().catch(() => {})
+        if (pendingFetch) await pendingFetch.catch(() => undefined)
+        await this.fetchSettings().catch(() => undefined)
         throw error
       }
     },

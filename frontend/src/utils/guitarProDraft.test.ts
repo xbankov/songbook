@@ -299,7 +299,7 @@ ${BASS_TRACK}
 \\track "Acoustic Bass"
 \\staff {tabs}
 \\tuning g2 d2 a1 e1
-:1 ${BASS_ROOTS['Am']} |
+:1 ${BASS_ROOTS.Am} |
 \\track "Acoustic Lead"
 :4 0.1 1.2 0.1 3.2 |
 \\track "Guitar"
@@ -319,7 +319,7 @@ ${BASS_TRACK}
 \\track "Bass"
 \\staff {tabs}
 \\tuning g2 d2 a1 e1
-:1 ${BASS_ROOTS['Em']} | ${BASS_ROOTS['D']} |
+:1 ${BASS_ROOTS.Em} | ${BASS_ROOTS.D} |
 `),
     )
 

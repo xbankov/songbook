@@ -1,10 +1,10 @@
 import type { SongbookPrintSettings } from '../api/songbooks'
 
 /**
- * The print settings form. Every field is a string because form controls
- * hold strings; an empty string means "use the default".
+ * The print settings form. An empty string means "use the default". Form
+ * controls hold strings, but Vue's v-model gives a number for number inputs.
  */
-export type PrintSettingsForm = Record<keyof Required<SongbookPrintSettings>, string>
+export type PrintSettingsForm = Record<keyof Required<SongbookPrintSettings>, string | number>
 
 export const PRINT_SETTING_KEYS = [
   'paper_size',
@@ -43,17 +43,14 @@ const BOOLEAN_KEYS = new Set([
 export function toPrintSettingsForm(settings: SongbookPrintSettings): PrintSettingsForm {
   const form = {} as PrintSettingsForm
   for (const key of PRINT_SETTING_KEYS) {
-    const value = settings[key]
-    form[key] = value === undefined || value === null ? '' : String(value)
+    form[key] = String(settings[key] ?? '')
   }
   return form
 }
 
 /** Whether two forms hold the same settings, ignoring number/string types and spaces. */
 export function samePrintSettingsForm(a: PrintSettingsForm, b: PrintSettingsForm): boolean {
-  // Vue's v-model gives a number for number inputs, despite the type.
-  const value = (form: PrintSettingsForm, key: keyof PrintSettingsForm) =>
-    String(form[key] ?? '').trim()
+  const value = (form: PrintSettingsForm, key: keyof PrintSettingsForm) => String(form[key]).trim()
   return PRINT_SETTING_KEYS.every((key) => value(a, key) === value(b, key))
 }
 
@@ -65,8 +62,7 @@ export function samePrintSettingsForm(a: PrintSettingsForm, b: PrintSettingsForm
 export function fromPrintSettingsForm(form: PrintSettingsForm): SongbookPrintSettings {
   const settings: Record<string, string | number | boolean> = {}
   for (const key of PRINT_SETTING_KEYS) {
-    // Vue's v-model gives a number for number inputs, despite the type.
-    const value = String(form[key] ?? '').trim()
+    const value = String(form[key]).trim()
     if (!value) continue
     const numberField = NUMBER_FIELDS[key]
     if (numberField) {
@@ -88,5 +84,5 @@ export function fromPrintSettingsForm(form: PrintSettingsForm): SongbookPrintSet
   ) {
     throw new Error('Booklet printing needs A5 paper in portrait orientation')
   }
-  return settings as SongbookPrintSettings
+  return settings
 }

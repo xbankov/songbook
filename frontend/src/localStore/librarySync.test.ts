@@ -168,7 +168,9 @@ describe('librarySync', () => {
   it('does not download again when cleared while a run waits to start', async () => {
     let release: () => void = () => undefined
     const opened = new Promise<LocalStore>((resolve) => {
-      release = () => resolve(store)
+      release = () => {
+        resolve(store)
+      }
     })
     const pull = vi.fn<PullPage>().mockResolvedValue(page('a'))
     const library = sync(pull, { openStore: () => opened })
@@ -192,7 +194,9 @@ describe('librarySync', () => {
     const library = sync(pull)
 
     const refreshed = library.refresh()
-    await vi.waitFor(() => expect(pull).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => {
+      expect(pull).toHaveBeenCalledTimes(1)
+    })
     const cleared = library.clear()
     answer({ ...page('a'), has_more: true })
 

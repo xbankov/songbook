@@ -39,6 +39,13 @@ function noise(size: number, seed = 1): Float32Array {
   return buffer
 }
 
+function found<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error('Expected a value')
+  return value
+}
+
+const GUITAR_STRINGS = found(TUNER_PRESETS.find((preset) => preset.id === 'guitar')).notes
+
 describe('analysisWindowSize', () => {
   it('holds two periods of the lowest note, as a power of two', () => {
     for (const rate of [22050, 44100, 48000]) {
@@ -58,19 +65,16 @@ describe('detectPitch', () => {
   it.each([44100, 48000])('finds A4 within one cent at %i Hz', (rate) => {
     const pitch = detectPitch(sine(440, rate), rate)
     expect(pitch).not.toBeNull()
-    expect(Math.abs(cents(pitch!.frequency, 440))).toBeLessThan(1)
-    expect(pitch!.clarity).toBeGreaterThan(0.9)
+    expect(Math.abs(cents(found(pitch).frequency, 440))).toBeLessThan(1)
+    expect(found(pitch).clarity).toBeGreaterThan(0.9)
   })
 
-  it.each(TUNER_PRESETS.find((preset) => preset.id === 'guitar')!.notes)(
-    'finds guitar string %s within one cent',
-    (note) => {
-      const target = noteToFrequency(note)
-      const pitch = detectPitch(sine(target, 48000), 48000)
-      expect(pitch).not.toBeNull()
-      expect(Math.abs(cents(pitch!.frequency, target))).toBeLessThan(1)
-    },
-  )
+  it.each(GUITAR_STRINGS)('finds guitar string %s within one cent', (note) => {
+    const target = noteToFrequency(note)
+    const pitch = detectPitch(sine(target, 48000), 48000)
+    expect(pitch).not.toBeNull()
+    expect(Math.abs(cents(found(pitch).frequency, target))).toBeLessThan(1)
+  })
 
   it('finds the fundamental under a strong second harmonic', () => {
     const rate = 44100
@@ -79,7 +83,7 @@ describe('detectPitch', () => {
     const mixed = fundamental.map((value, index) => value + harmonic[index])
     const pitch = detectPitch(mixed, rate)
     expect(pitch).not.toBeNull()
-    expect(Math.abs(cents(pitch!.frequency, 110))).toBeLessThan(1)
+    expect(Math.abs(cents(found(pitch).frequency, 110))).toBeLessThan(1)
   })
 
   it('ignores silence and very quiet input', () => {
@@ -168,7 +172,7 @@ describe('noteToFrequency', () => {
 })
 
 describe('nearestString', () => {
-  const guitar = TUNER_PRESETS.find((preset) => preset.id === 'guitar')!.notes
+  const guitar = GUITAR_STRINGS
 
   it('picks the closest string', () => {
     expect(nearestString(84, guitar)).toBe('E2')

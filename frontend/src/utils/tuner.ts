@@ -26,7 +26,7 @@ const MIN_CLARITY = 0.5
 const MAX_STRING_OFFSET = 100
 const TARGET_SAMPLE_RATE = 24000
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-const PITCH_CLASS: Record<string, number> = {
+const PITCH_CLASS: Partial<Record<string, number>> = {
   C: 0,
   'C#': 1,
   Db: 1,
@@ -70,10 +70,7 @@ export function analysisWindowSize(sampleRate: number): number {
  * The signal is averaged down to roughly 24 kHz first: that keeps the quadratic
  * search cheap and still leaves enough periods for a low guitar string.
  */
-export function detectPitch(
-  buffer: Float32Array<ArrayBufferLike>,
-  sampleRate: number,
-): Pitch | null {
+export function detectPitch(buffer: Float32Array, sampleRate: number): Pitch | null {
   if (!buffer.length || !sampleRate) return null
 
   const decimation = Math.max(1, Math.round(sampleRate / TARGET_SAMPLE_RATE))
@@ -165,7 +162,7 @@ export function frequencyToNote(frequency: number, a4 = DEFAULT_A4): DetectedNot
 }
 
 export function noteToFrequency(note: string, a4 = DEFAULT_A4): number {
-  const match = note.match(/^([A-G][#b]?)(-?\d+)$/)
+  const match = /^([A-G][#b]?)(-?\d+)$/.exec(note)
   if (!match) return 0
   const pitchClass = PITCH_CLASS[match[1]]
   if (pitchClass === undefined) return 0
