@@ -77,6 +77,7 @@ for step in "${steps[@]}"; do
       ;;
     frontend)
       run npm run format:check --prefix frontend
+      run npm run lint --prefix frontend
       run npm run test:unit --prefix frontend
       run npm run build --prefix frontend
       ;;

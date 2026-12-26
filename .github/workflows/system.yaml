@@ -179,6 +179,9 @@ jobs:
       - name: Check formatting with Prettier
         run: npm run format:check --prefix frontend
 
+      - name: Lint with ESLint
+        run: npm run lint --prefix frontend
+
       - name: Unit tests
         run: npm run test:unit --prefix frontend
 
