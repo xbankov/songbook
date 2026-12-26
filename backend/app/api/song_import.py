@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.dependencies import DbSession
+from app.models.catalog import CatalogSong
 from app.models.song import Song, SongSource, SongTab, SongVersion
 from app.schemas.song import SongOut
 from app.services.batch_import import (
@@ -35,7 +36,9 @@ from app.services.converters import chordpro_body, parse_bulk_chordpro
 from app.services.reference_list import (
     MAX_INPUT_BYTES,
     ReferenceListError,
+    catalog_title_keys,
     mark_duplicate_references,
+    match_catalog_references,
     parse_reference_list,
 )
 from app.services.scraper import SongImportError, detect_source, import_from_url
@@ -246,7 +249,8 @@ async def preview_reference_list(
     Accepts "Artist - Title" lines, a URL list, a CSV/TSV table or a browser
     bookmarks export. Each row carries its own error, so the user can fix
     the bad lines, and is marked when the library or an earlier row already
-    has its song; nothing is saved.
+    has its song. The other rows are matched to the song catalog by title
+    and artist, unless they carry a URL. Nothing is saved.
     """
     if (file is None) == (text is None):
         raise HTTPException(
@@ -274,6 +278,19 @@ async def preview_reference_list(
         .order_by(Song.created_at)
     )
     mark_duplicate_references(result.rows, songs.all(), sources.all())
+    catalog_songs: list[CatalogSong] = []
+    if title_keys := catalog_title_keys(result.rows):
+        catalog_songs = list(
+            await db.scalars(
+                select(CatalogSong)
+                .where(CatalogSong.title_key.in_(title_keys))
+                .order_by(
+                    CatalogSong.popularity.desc().nulls_last(),
+                    CatalogSong.wikidata_id,
+                )
+            )
+        )
+    match_catalog_references(result.rows, catalog_songs)
     return {
         "format": result.format,
         "rows": [row.preview() for row in result.rows],

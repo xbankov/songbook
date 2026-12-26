@@ -7,15 +7,24 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.main import app
+from app.models.catalog import CatalogSong
 from app.services import reference_list
 from app.services.auth import create_access_token
+from app.services.catalog import lookup_keys
 from app.services.reference_list import (
     BOOKMARKS,
+    DUPLICATE,
+    INVALID,
     LINES,
+    LINKED,
+    MATCHED,
     MAX_INPUT_BYTES,
+    NEEDS_SOURCE,
     TABLE,
     ReferenceListError,
+    catalog_title_keys,
     mark_duplicate_references,
+    match_catalog_references,
     parse_reference_list,
 )
 
@@ -260,14 +269,25 @@ class _Result:
 
 
 class _Library:
-    """A session that answers the song query and then the source query."""
+    """A session that answers the song and source queries, then the catalog."""
 
-    def __init__(self, songs: list[tuple] | None = None, sources=None):
+    def __init__(
+        self,
+        songs: list[tuple] | None = None,
+        sources=None,
+        catalog: list[CatalogSong] | None = None,
+    ):
         self.answers = [songs or [], sources or []]
+        self.catalog = catalog or []
+        self.catalog_queries: list = []
         self.added: list = []
 
     async def execute(self, *args, **kwargs):
         return _Result(self.answers.pop(0))
+
+    async def scalars(self, query, *args, **kwargs):
+        self.catalog_queries.append(query)
+        return iter(self.catalog)
 
     def add(self, obj):
         self.added.append(obj)
@@ -541,3 +561,147 @@ def test_the_endpoint_marks_duplicates_and_saves_nothing():
     assert [row["library_song_id"] for row in rows] == [str(song_id)] * 2 + [None] * 2
     assert [row["duplicate_of"] for row in rows] == [None, None, None, 2]
     assert library.added == []
+
+
+def _catalog_song(
+    wikidata_id: str, title: str, artist: str | None, **values
+) -> CatalogSong:
+    return CatalogSong(
+        wikidata_id=wikidata_id,
+        title=title,
+        artist=artist,
+        genres=[],
+        **values,
+        **lookup_keys(title, artist),
+    )
+
+
+def _matched(text: str, catalog: list[CatalogSong], library=()) -> list:
+    rows = _rows(text)
+    mark_duplicate_references(rows, library, [])
+    match_catalog_references(rows, catalog)
+    return rows
+
+
+def test_rows_are_matched_to_the_catalog_by_title_and_artist():
+    catalog = [
+        _catalog_song(
+            "Q1",
+            "Wonderwall",
+            "Oasis",
+            release_year=1995,
+            spotify_track_id="5qqabIl2vWzo9ApSC317sa",
+            youtube_video_id="bx1Bh8ZvH84",
+        )
+    ]
+
+    rows = _matched("OASIS - wonderwall!\nBlur - Song 2", catalog)
+
+    assert [row.status for row in rows] == [MATCHED, NEEDS_SOURCE]
+    assert rows[0].catalog == {
+        "wikidata_id": "Q1",
+        "title": "Wonderwall",
+        "artist": "Oasis",
+        "release_year": 1995,
+        "spotify_track_id": "5qqabIl2vWzo9ApSC317sa",
+        "youtube_video_id": "bx1Bh8ZvH84",
+    }
+    assert rows[1].catalog is None
+
+
+def test_a_song_of_the_same_title_by_someone_else_is_not_a_match():
+    catalog = [_catalog_song("Q1", "Hallelujah", "Leonard Cohen")]
+
+    rows = _matched("Jeff Buckley - Hallelujah", catalog)
+
+    assert rows[0].status == NEEDS_SOURCE
+
+
+def test_one_performer_of_a_shared_catalog_song_matches():
+    catalog = [_catalog_song("Q1", "Diamonds", "Judy Collins; Joan Baez")]
+
+    rows = _matched("Joan Baez - Diamonds", catalog)
+
+    assert rows[0].status == MATCHED
+
+
+def test_the_first_catalog_song_wins_when_several_match():
+    catalog = [
+        _catalog_song("Q2", "Yesterday", "The Beatles", popularity=90),
+        _catalog_song("Q1", "Yesterday", "The Beatles", popularity=10),
+    ]
+
+    rows = _matched("The Beatles - Yesterday", catalog)
+
+    assert rows[0].catalog["wikidata_id"] == "Q2"
+
+
+def test_a_row_without_an_artist_needs_a_single_catalog_title():
+    one = [_catalog_song("Q1", "Wonderwall", "Oasis")]
+    two = [*one, _catalog_song("Q2", "Wonderwall", "Ryan Adams")]
+    for table in ("title,artist\nWonderwall,\n", "title,artist\nWonderwall,Unknown\n"):
+        assert _matched(table, one)[0].status == MATCHED
+        assert _matched(table, two)[0].status == NEEDS_SOURCE
+
+
+def test_rows_with_a_url_an_error_or_a_duplicate_are_not_matched():
+    catalog = [_catalog_song("Q1", "Wonderwall", "Oasis")]
+    table = (
+        "title,artist,url,isrc\n"
+        "Wonderwall,Oasis,https://tabs.example.com/wonderwall,\n"
+        "Wonderwall,Oasis,,bad\n"
+        "Song 2,Blur,,\n"
+    )
+
+    rows = _matched(table, catalog, library=[(uuid4(), "Song 2", "Blur")])
+
+    assert [row.status for row in rows] == [LINKED, INVALID, DUPLICATE]
+    assert [row.catalog for row in rows] == [None] * 3
+    assert catalog_title_keys(rows) == set()
+
+
+def test_only_rows_to_match_are_looked_up_in_the_catalog():
+    rows = _rows("Oasis - Wonderwall\nhttps://tabs.example.com/x\n!!! - ???\nbad")
+
+    assert catalog_title_keys(rows) == {"wonderwall"}
+
+
+def test_a_title_without_a_key_does_not_match_a_keyless_catalog_title():
+    catalog = [_catalog_song("Q1", "???", "Band")]
+
+    rows = _matched("Band - ???", catalog)
+
+    assert rows[0].status == NEEDS_SOURCE
+
+
+def test_every_row_needs_a_source_without_a_catalog():
+    rows = _matched("Oasis - Wonderwall\nBlur - Song 2", [])
+
+    assert [row.status for row in rows] == [NEEDS_SOURCE] * 2
+
+
+def test_the_endpoint_reports_catalog_matches_and_statuses():
+    library = _Library(
+        catalog=[_catalog_song("Q1", "Wonderwall", "Oasis", popularity=5)]
+    )
+
+    response = _post(
+        library,
+        data={"text": "Oasis - Wonderwall\nBlur - Song 2\nhttps://x.example/\nbad"},
+    )
+
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert [row["status"] for row in rows] == [MATCHED, NEEDS_SOURCE, LINKED, INVALID]
+    assert rows[0]["catalog"]["wikidata_id"] == "Q1"
+    assert len(library.catalog_queries) == 1
+    assert library.added == []
+
+
+def test_the_endpoint_skips_the_catalog_when_no_row_needs_it():
+    library = _Library()
+
+    response = _post(library, data={"text": "https://x.example/\nbad"})
+
+    assert response.status_code == 200
+    assert library.catalog_queries == []
