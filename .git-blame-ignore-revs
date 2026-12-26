@@ -3,6 +3,3 @@
 
 # Format the frontend and repo text files with Prettier
 c8a6241894ec8b247d1adb2de668a748409ed9a7
-
-# Format the backend with ruff format
-cec2d8d4567529a68172133d9ec5495f6b541109
