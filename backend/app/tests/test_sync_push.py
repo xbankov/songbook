@@ -7,17 +7,21 @@ from uuid import uuid4
 import pytest
 from app.database import get_db
 from app.main import app
+from app.models.song import Song
 from app.schemas.song import SongOut
 from app.schemas.sync import (
     MAX_PUSH_BYTES,
+    SyncMutationIn,
     SyncMutationResult,
     SyncOverwritten,
     SyncSongbook,
     SyncSongbookData,
     SyncSongData,
 )
+from app.services import sync_push
 from app.services.auth import create_access_token
 from app.services.sync_pull import CursorResetError
+from app.services.sync_push import _Records
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -298,3 +302,34 @@ def test_a_stored_songbook_result_reads_back_as_it_was_answered():
     stored = json.loads(json.dumps(result.model_dump(mode="json")))
 
     assert SyncMutationResult.model_validate(stored) == result
+
+
+async def test_only_songs_the_push_created_and_kept_are_looked_up(monkeypatch):
+    kept, deleted = Song(id=uuid4()), Song(id=uuid4(), deleted_at=datetime.now(UTC))
+    records = _Records(has_cursor=True, songs={s.id: s for s in (kept, deleted)})
+    looked_up: list[list[Song]] = []
+
+    async def find(db, songs):
+        looked_up.append(list(songs))
+
+    monkeypatch.setattr(sync_push, "find_links_for_new_songs", find)
+
+    await sync_push._find_spotify_links(None, records, [kept.id, deleted.id])
+
+    assert looked_up == [[kept]]
+
+
+@pytest.mark.parametrize(
+    ("change", "status", "expected"),
+    [
+        ({}, "applied", True),
+        ({}, "rejected", False),
+        ({"op": "update", "base_seq": 1}, "applied", False),
+        ({"type": "songbook", "data": SONGBOOK}, "applied", False),
+    ],
+)
+def test_a_lookup_follows_only_an_applied_song_create(change, status, expected):
+    mutation = SyncMutationIn.model_validate(_mutation(**change))
+    result = SyncMutationResult(mutation_id=mutation.mutation_id, status=status)
+
+    assert sync_push._created_song(mutation, result) is expected
