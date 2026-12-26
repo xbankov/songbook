@@ -1,7 +1,7 @@
 repos:
   # Settings in backend/pyproject.toml, which cover these two folders.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff-check
         files: ^backend/(app|migrations)/
