@@ -37,3 +37,14 @@ repos:
         additional_dependencies: [prettier@3.10.2]
         entry: prettier --write --ignore-path .prettierignore
         types_or: [javascript, ts, vue, css, html, json, yaml, markdown]
+
+  # Runs the installed ESLint, because the type-aware rules need the packages
+  # in frontend/node_modules (`npm ci --prefix frontend`).
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        language: system
+        entry: npm run lint --prefix frontend
+        pass_filenames: false
+        files: ^frontend/.*\.(ts|vue|mjs)$

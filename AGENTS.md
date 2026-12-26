@@ -41,6 +41,7 @@ runs and must exit 0:
 | Python lint                          | `ruff check backend`                                                |
 | Backend tests                        | `pytest -q backend/app/tests`                                       |
 | Frontend and repo text format        | `npm run format:check --prefix frontend`                            |
+| Frontend lint (ESLint)               | `npm run lint --prefix frontend`                                    |
 | Frontend unit tests (Vitest)         | `npm run test:unit --prefix frontend`                               |
 | Frontend build (includes type check) | `npm run build --prefix frontend`                                   |
 | End-to-end                           | `cd frontend && CI=1 npm run test:e2e`                              |
