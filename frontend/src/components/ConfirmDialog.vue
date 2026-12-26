@@ -97,6 +97,7 @@ function onKeydown(event: KeyboardEvent) {
   margin: 0.5rem 0 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 .confirm-extra {
   min-height: 44px;

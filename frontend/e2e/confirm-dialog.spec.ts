@@ -122,6 +122,39 @@ test.describe('confirmation dialog', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
+  test('keeps a listening link until its removal is confirmed and saved', async ({ page }) => {
+    const url = 'https://example.org/listen'
+    await page.route(`**/api/songs/${song.id}`, (route) =>
+      route.fulfill({ json: { ...song, metadata: { listening_links: [{ url }] } } }),
+    )
+    let saves = 0
+    await page.route(`**/api/songs/${song.id}/listening-links`, (route) => {
+      saves += 1
+      return saves === 1
+        ? route.fulfill({ status: 503, json: { detail: 'Database unavailable' } })
+        : route.fulfill({ json: { ...song, metadata: {} } })
+    })
+    await page.goto(`/songs/${song.id}`)
+    const remove = page.getByRole('button', { name: 'Remove link: Open example.org' })
+    const link = page.locator('.listening-link')
+    const dialog = page.getByRole('dialog', { name: 'Remove the link “Open example.org”?' })
+
+    await remove.click()
+    await expect(dialog).toContainText(url)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    expect(saves).toBe(0)
+    await expect(link).toHaveCount(1)
+
+    await remove.click()
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await expect(dialog.getByText('Database unavailable')).toBeVisible()
+    await expect(link).toHaveCount(1)
+
+    await dialog.getByRole('button', { name: 'Remove' }).click()
+    await expect(link).toHaveCount(0)
+    await expect(dialog).toHaveCount(0)
+  })
+
   test('closes when the user goes back to another page', async ({ page }) => {
     await page.goto('/songs')
     await page.locator('.song-card').first().click()

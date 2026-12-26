@@ -35,4 +35,8 @@ defineProps<{ label: string }>()
 .delete-button:hover {
   border-color: var(--danger);
 }
+.delete-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 </style>
