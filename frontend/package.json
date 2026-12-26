@@ -17,8 +17,8 @@
     "format:check": "prettier --check --ignore-path ../.prettierignore .."
   },
   "dependencies": {
-    "vue": "^3.5.47",
-    "vue-router": "^5.7.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6",
     "pinia": "^4.1.0",
     "pinia-plugin-persistedstate": "^4.7.1",
     "@vueuse/core": "^15.1.0",
@@ -27,18 +27,18 @@
     "@capacitor/android": "^9.2.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0",
     "vue-tsc": "^3.4.1",
     "typescript": "^6.0.3",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "eslint": "10.17.0",
     "eslint-plugin-vue": "10.14.0",
     "fake-indexeddb": "^6.2.9",
     "@coderline/alphatab-vite": "^1.9.0",
     "vitest": "^5.1.2",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "@capacitor/cli": "^9.2.0",
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@vue/eslint-config-typescript": "14.9.0",
