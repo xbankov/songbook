@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import AppNotice from './AppNotice.vue'
+import DeleteButton from './DeleteButton.vue'
 import {
   chooseSpotifyLink,
   findSpotifyLink,
@@ -9,6 +10,7 @@ import {
   type SongResponse,
   type SpotifyTrack,
 } from '../api/songs'
+import { confirmAction } from '../composables/useConfirmDialog'
 import { readListeningLinks } from '../utils/listeningLinks'
 
 const props = defineProps<{ song: SongResponse }>()
@@ -42,7 +44,7 @@ function togglePlayer(url: string) {
   openPlayers.value = next
 }
 
-async function save(urls: string[]) {
+async function storeLinks(urls: string[]) {
   error.value = ''
   saving.value = true
   try {
@@ -53,10 +55,16 @@ async function save(urls: string[]) {
     lookupNote.value = ''
     candidates.value = []
     emit('updated', updated)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Could not save the listening links'
   } finally {
     saving.value = false
+  }
+}
+
+async function save(urls: string[]) {
+  try {
+    await storeLinks(urls)
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Could not save the listening links'
   }
 }
 
@@ -110,8 +118,16 @@ function chooseSpotify(track: SpotifyTrack) {
   })
 }
 
-function remove(index: number) {
-  void save(links.value.filter((_, i) => i !== index).map((link) => link.url))
+async function remove(index: number) {
+  const { label, url } = links.value[index]
+  const rest = links.value.filter((_, i) => i !== index).map((link) => link.url)
+  await confirmAction({
+    title: `Remove the link “${label}”?`,
+    message: `${url} is removed from this song.`,
+    confirmLabel: 'Remove',
+    danger: true,
+    action: () => storeLinks(rest),
+  })
 }
 </script>
 
@@ -139,15 +155,11 @@ function remove(index: number) {
       >
         Change
       </button>
-      <button
-        class="btn-danger-sm"
-        :title="`Remove link: ${link.label}`"
-        :aria-label="`Remove link: ${link.label}`"
+      <DeleteButton
+        :label="`Remove link: ${link.label}`"
         :disabled="saving"
         @click="remove(index)"
-      >
-        ×
-      </button>
+      />
       <div v-if="link.spotifyTrackId && openPlayers.has(link.url)" class="spotify-player">
         <iframe
           :src="`https://open.spotify.com/embed/track/${link.spotifyTrackId}`"

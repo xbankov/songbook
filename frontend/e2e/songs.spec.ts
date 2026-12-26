@@ -1136,6 +1136,7 @@ test.describe('Songbook UI', () => {
     await expect(page.locator('.spotify-player iframe')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Remove link: Open in Spotify' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
     await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveCount(0)
     expect(saved.slice(1)).toEqual([[`spotify:track:${second}`], []])
   })
@@ -1232,6 +1233,7 @@ test.describe('Songbook UI', () => {
 
     // After removing it, a certain match is attached at once.
     await page.getByRole('button', { name: 'Remove link: Open in Spotify' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
     await page.getByRole('button', { name: 'Find Spotify link' }).click()
     await expect(
       page.getByText('Spotify link found: Test Song · Test Artist (from catalog)'),
@@ -1322,6 +1324,7 @@ test.describe('Songbook UI', () => {
 
     await page.goto(`/songs/${song.id}`)
     await page.getByRole('button', { name: 'Remove link: Open example.org' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
 
     // An edit started now would be built from the old list and undo the removal.
     await expect(page.getByRole('button', { name: 'Change link: Open example.org' })).toBeDisabled()
