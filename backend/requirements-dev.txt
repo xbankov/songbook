@@ -12,4 +12,4 @@ httpx==0.29.0
 pyyaml==6.0.5
 
 # Formatting and linting
-ruff==0.17.7
+ruff==0.17.8
